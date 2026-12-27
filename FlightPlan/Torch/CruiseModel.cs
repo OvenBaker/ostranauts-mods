@@ -255,8 +255,11 @@ namespace FlightPlan
     internal static class CruiseLayout
     {
         internal static readonly string[] Labels = { "Altitude", "Airspeed" }, Presses = { "--", "-", "+", "++" }, Bars = { "Fwd / Back", "Side" };
+        internal const string Name = "Cruise", Engages = "ENGAGE", Short = "Short of thrust";       // printed, like the labels: no words but the figures in the windows ever change
         internal static readonly Layout.Box Title = new Layout.Box(0f, 0.85f, 1f, 0.98f), Set = new Layout.Box(0.2f, 0.735f, 0.4125f, 0.825f), Now = new Layout.Box(0.42f, 0.735f, 0.6325f, 0.825f);
-        internal static readonly Layout.Box Hazard = new Layout.Box(0.715f, 0.055f, 0.94f, 0.365f), Engage = new Layout.Box(0.731f, 0.09f, 0.924f, 0.33f), Foot = new Layout.Box(0.06f, 0.055f, 0.7f, 0.175f);
+        internal static readonly Layout.Box Hazard = new Layout.Box(0.715f, 0.055f, 0.94f, 0.365f), Engage = new Layout.Box(0.731f, 0.09f, 0.924f, 0.33f);
+        internal static readonly Layout.Box Lamp = new Layout.Box(0.057f, 0.06f, 0.123f, 0.18f), LampLabel = new Layout.Box(0.135f, 0.06f, 0.41f, 0.18f);
+        internal static readonly Layout.Box Face = new Layout.Box(0.13f, 0.12f, 0.87f, 0.88f), Legend = new Layout.Box(0.2f, 0.2f, 0.8f, 0.8f);       // on the engage key: what lights up, and the word printed on it
 
         internal const float Lettering = 11.5f;     // the figures: small enough that any of up to 999.99 km or 999.9 m/s has room round it, so all four are of one size
 

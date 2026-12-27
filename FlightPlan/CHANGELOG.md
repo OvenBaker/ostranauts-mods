@@ -13,8 +13,8 @@ Test build. Not released.
 - **ENGAGE** holds the altitude and airspeed you have at that moment. Then tune them with the keys. It keeps the ship's angle to the horizon by itself.
 - **It only tunes your thrust,** forward and back and sideways, on rotors or gas as your engine mode says.
 - **It is gentle:** every change comes on smoothly, so the crew keep their feet. Coming out of a dive it pulls up to 1 g more than level flight, and a 300 m/s fall costs about 5 km.
-- **Short of thrust,** it puts the altitude first and shows what it cannot hold in amber.
-- **Touch a thrust or turn key** and it lets go. It also lets go, and says why, when you dock, start another autopilot, or lose the console's power.
+- **Short of thrust,** it puts the altitude first and shows what it cannot hold in amber. The SHORT OF THRUST lamp lights too.
+- **Touch a thrust or turn key** and it lets go. It also lets go when you dock, start another autopilot, or lose the console's power. The button goes dark, and the reason goes in the ship's log and yours.
 - **It works up to 16x.** Super fast-forward is refused while it is on.
 - On a stock ship built for air it goes in the empty space at the console's lower left, with room beside it for Air Data. Sold where Flight Plan is.
 

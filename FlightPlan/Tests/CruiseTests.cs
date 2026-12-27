@@ -3,7 +3,8 @@
 // on the air, the rotors and the step fitted by the real Harmony. Stood in for: a ship's mass (the saved mass with Ad Aspera's
 // tanks), its tank of jet gas, how its rotors spin up, the void room that holds the outside air, and what the ship's step does
 // besides moving it (wear, sparks, skills). Also: the board, made from the game's own data and put through the game's own tests
-// for the console, the hand and the workbench. Not tried here: the drawing of the panel, which needs the engine. Run by
+// for the console, the hand and the workbench. The panel's own code is run on parts that only remember what was done to them. Not tried here: how it is
+// drawn, which needs the engine. Run by
 // tools/flightplan-tests.sh.
 using System;
 using System.Collections.Generic;
@@ -18,7 +19,9 @@ using HarmonyLib;
 using Ostranauts.Inventory;
 using Ostranauts.Core.Models;
 using SolarSystem;
+using TMPro;
 using UnityEngine;
+using UnityEngine.UI;
 
 internal static class CruiseTests
 {
@@ -338,7 +341,7 @@ internal static class CruiseTests
         internal double Rise { get { return (X * VX + Y * VY) / R; } }
         internal double Along { get { return (X * VY - Y * VX) / R; } }
         internal double Lean { get { return CruiseLaw.Lean(X, Y, Ship.objSS.fRot) * 180 / Math.PI; } }
-        internal string Lines { get { return string.Join(" | ", CruisePanel.Lines(Ship, On, Cruise.Said(Nav))); } }
+        internal string Lines { get { return string.Join(" | ", CruisePanel.Lines(Ship, On)); } }
     }
 
     /// <summary>A frame's worth of time, uneven as real frames are.</summary>
@@ -459,7 +462,7 @@ internal static class CruiseTests
             for (int i = 0; i < 5; i++) Cruise.Tune(w.On, 0, true, 1, false);
             Hold(w, 40, step, 0, 0, 0);
             if (step == Play) Console.WriteLine("        panel, climbing: " + w.Lines + ", thrust " + w.On.Last.Y.ToString("0.000") + " forward " + w.On.Last.X.ToString("0.000") + " side");
-            if (step == Play) Check("on the way up the airspeed shown is the part that is held, and off it is what ENGAGE would take", w.Lines.Split('|')[3].Trim() == "60.0 m/s" && w.Rise > 49 && CruisePanel.Lines(w.Ship, null, "").ElementAt(3) == "60.0 m/s", w.Lines);
+            if (step == Play) Check("on the way up the airspeed shown is the part that is held, and off it is what ENGAGE would take", w.Lines.Split('|')[3].Trim() == "60.0 m/s" && w.Rise > 49 && CruisePanel.Lines(w.Ship, null)[3] == "60.0 m/s", w.Lines);
             double t = Until(w, 55000, 60, step, 1200, out past, out quick);
             Check("5 km up" + at, t > 0 && past < 2 && quick <= 50.5 && calm, (t + 40).ToString("0") + " s, at most " + quick.ToString("0.0") + " m/s, " + past.ToString("0.00") + " m past it; " + crew);
             for (int i = 0; i < 10; i++) Cruise.Tune(w.On, 0, true, -1, false);
@@ -633,7 +636,7 @@ internal static class CruiseTests
         e = Hold(w, 120, Play, 50000, 30, 20);
         Check("  cargo loaded into her meanwhile makes no odds", e.High < 2, e.ToString());
         w.Others[0].Maneuver(0.5f, 0f, 0f, 0, 0.03f, Ship.EngineMode.RCS);
-        Check("  a hand on the other ship's controls lets go too: they move as one", w.On == null, Cruise.Said(w.Nav));
+        Check("  a hand on the other ship's controls lets go too: they move as one", w.On == null, log.LastOrDefault());
     }
 
     // ------------------------------------------------------------- letting go
@@ -641,22 +644,27 @@ internal static class CruiseTests
     private static void Lets(string what, Action<World> how, string says, bool alarmed, bool thrustLeft = false)
     {
         World w = new World(Squall, 50, 0, 30, 20) { Open = false };
-        CondOwner crew = Alive<CondOwner>();
-        crew.strName = "crew";
-        Set(crew, typeof(CondOwner).GetFields(Any).First(f => f.FieldType == typeof(Ship)).Name, w.Ship);
-        CrewSim.coPlayer = crew;
+        CrewSim.coPlayer = Aboard(w.Ship);
         w.Engage();
         Hold(w, 5, Play, 0, 0, 0);
-        log.Clear();
+        log.Clear(); alarm.Clear();
         how(w);
         for (int i = 0; i < 5; i++) w.Tick(Play);
         double t = 5 * Play;
         if (!thrustLeft) for (; t < 30 && w.Ship.objSS.vAccRCS.magnitude > 0f; t += Play) w.Tick(Play);
         bool gentle = thrustLeft || w.Calm;
-        string said = Cruise.Said(w.Nav);
-        bool off = w.On == null, once = log.Count == 1 && crewLog.Count == (alarmed ? 1 : 0);
-        Check(what, off && said == "OFF: " + says && once && gentle && (thrustLeft || w.Ship.objSS.vAccRCS.magnitude == 0f), said + (thrustLeft ? "" : "; its thrust gone in " + t.ToString("0.0") + " s, " + w.Crew) + (once ? "" : "; ship's log " + log.Count + ", crew " + crewLog.Count));
+        string said = string.Join(" / ", log), should = "Cruise is off: " + says.ToLowerInvariant() + ".";
+        bool off = w.On == null, once = log.Count == 1 && crewLog.SequenceEqual(log) && w.Memory.Keys.All(k => !k.StartsWith("cr"));
+        Check(what, off && said == should && once && gentle && (thrustLeft || w.Ship.objSS.vAccRCS.magnitude == 0f), said + (thrustLeft ? "" : "; its thrust gone in " + t.ToString("0.0") + " s, " + w.Crew) + (once ? "" : "; ship's log " + log.Count + ", crew's " + crewLog.Count));
         CrewSim.coPlayer = null;
+    }
+
+    private static CondOwner Aboard(Ship ship)
+    {
+        CondOwner crew = Alive<CondOwner>();
+        crew.strName = "crew";
+        Set(crew, typeof(CondOwner).GetFields(Any).First(f => f.FieldType == typeof(Ship)).Name, ship);
+        return crew;
     }
 
     private static void Hand(bool down, World w)
@@ -691,6 +699,8 @@ internal static class CruiseTests
         Lets("the module taken out", w => { fitted = false; Cruise.Look(); }, "MODULE REMOVED", true);
         Lets("the module damaged", w => { Give(board, "IsDamaged", 1); Cruise.Look(); }, "MODULE DAMAGED", true);
         Lets("over another body", w => w.Ship.objSS.strBOPORShip = "Earth", "NEARER EARTH NOW", true);
+        Lets("out of reach of any planet", w => w.Ship.objSS.strBOPORShip = "Sol", "NO PLANET TO HOLD TO", true);
+        Lets("the console carried off to another ship", w => Set(w.Nav, typeof(CondOwner).GetFields(Any).First(f => f.FieldType == typeof(Ship)).Name, w.Make("H-ELSE", Myna, 60, 0, 30, 20, 0.7)), "CONSOLE REMOVED", true);
         Lets("a jump of hours", w => { double was = w.Rise; w.On.Ship = w.Ship; Cruise.Step(sky, 3600); }, "CANNOT HOLD THROUGH A TIME SKIP", true, true);
 
         World x = new World(Squall, 50, 0, 30, 20);
@@ -720,6 +730,11 @@ internal static class CruiseTests
         Check("while a flight plan runs", Cruise.Engage(n.Nav) == "FLIGHT PLAN IS RUNNING");
         Flights.Stop(Flights.On(n.Ship), "STOPPED");
         Check("  and does once there is nothing in the way", Cruise.Engage(n.Nav) == null && n.On != null && Cruise.Engage(n.Nav) == "ANOTHER CRUISE IS ON");
+        log.Clear(); crewLog.Clear();
+        CrewSim.coPlayer = Aboard(n.Ship);
+        Cruise.Refuse(n.Ship, "AUTOPILOT IS ON");
+        CrewSim.coPlayer = null;
+        Check("  the reason goes in the ship's log and the crew's, once", log.Count == 1 && log[0] == "Cruise did not engage: autopilot is on." && crewLog.SequenceEqual(log), string.Join(" / ", crewLog));
 
         Console.WriteLine("The skip screen");
         GUIFFWD skip = Alive<GUIFFWD>();
@@ -815,7 +830,7 @@ internal static class CruiseTests
         Console.WriteLine("The panel");
         List<KeyValuePair<string, Layout.Box>> all = new List<KeyValuePair<string, Layout.Box>>();
         Action<string, Layout.Box> put = (n, b) => all.Add(new KeyValuePair<string, Layout.Box>(n, b));
-        put("title", CruiseLayout.Title); put("set", CruiseLayout.Set); put("now", CruiseLayout.Now); put("hazard", CruiseLayout.Hazard); put("foot", CruiseLayout.Foot);
+        put("title", CruiseLayout.Title); put("set", CruiseLayout.Set); put("now", CruiseLayout.Now); put("hazard", CruiseLayout.Hazard); put("lamp", CruiseLayout.Lamp); put("lamp label", CruiseLayout.LampLabel);
         for (int r = 0; r < 2; r++)
         {
             put("label " + r, CruiseLayout.Label(r)); put("bar label " + r, CruiseLayout.BarLabel(r)); put("bar " + r, CruiseLayout.Bar(r));
@@ -842,11 +857,86 @@ internal static class CruiseTests
         string off = w.Lines;
         w.Engage();
         w.Tick(Play);
-        Check("off, the set figures are dashes; on, they are what it took", off == "- | 50.00 km | - | 60.0 m/s | " && w.Lines == "50.00 km | 50.00 km | 60.0 m/s | 60.0 m/s | ", off + " then " + w.Lines);
+        Check("off, the set figures are dashes; on, they are what it took", off == "- | 50.00 km | - | 60.0 m/s" && w.Lines == "50.00 km | 50.00 km | 60.0 m/s | 60.0 m/s", off + " then " + w.Lines);
         CruiseOrder o = w.On.Last;
         double c = Math.Cos(w.Ship.objSS.fRot);
         double got = w.Ship.objSS.vAccRCS.magnitude / Metre, full = 900.0 * ((Ship)w.Ship).CurrentRotorEfficiency / Km * Cruise.Metres / Squall.Wet;
         Check("the bars show what the ship was really given", Math.Abs(got - full * Math.Sqrt(o.X * o.X + o.Y * o.Y)) < 0.01 * got, got.ToString("0.00") + " m/s2 from " + o.Y.ToString("0.0000") + " forward, " + o.X.ToString("0.0000") + " side");
+        Printed();
+    }
+
+    // What the panel would do to the parts on it, written down instead of drawn.
+    private static class Parts
+    {
+        internal static readonly List<object> Written = new List<object>();
+        internal static bool Lit;
+        internal static bool Text(object __instance, string __0) { Written.Add(__instance); Field(__instance.GetType(), "m_text").SetValue(__instance, __0); return false; }
+        internal static bool Tint(object __instance, Color __0) { Field(__instance.GetType(), "m_fontColor").SetValue(__instance, __0); return false; }
+        internal static bool Press(object __instance, bool __0) { Field(__instance.GetType(), "m_IsOn").SetValue(__instance, __0); return false; }
+        internal static bool IsLit(ref bool __result) { __result = Lit; return false; }
+        internal static bool Light(bool __0) { Lit = __0; return false; }
+        internal static bool Skip() { return false; }
+        internal static bool Zero(ref Vector2 __result) { __result = new Vector2(); return false; }
+    }
+
+    private static T Of<T>(object on, string field) { return (T)Field(on.GetType(), field).GetValue(on); }
+
+    /// <summary>The panel's own code, run on parts that remember what was done to them: what is printed on it is never written to.</summary>
+    private static void Printed()
+    {
+        Harmony h = new Harmony("parts");
+        Action<Type, string, string> stub = (t, m, s) => h.Patch(AccessTools.DeclaredMethod(t, m), new HarmonyMethod(typeof(Parts).GetMethod(s, Any)));
+        stub(typeof(TMP_Text), "set_text", "Text");
+        stub(typeof(TMP_Text), "set_color", "Tint");
+        stub(typeof(Toggle), "set_isOn", "Press");
+        stub(typeof(GameObject), "get_activeSelf", "IsLit");
+        stub(typeof(GameObject), "SetActive", "Light");
+        stub(typeof(GUILamp), "SetImage", "Skip");
+        foreach (string a in new[] { "anchorMin", "anchorMax" }) { stub(typeof(RectTransform), "get_" + a, "Zero"); stub(typeof(RectTransform), "set_" + a, "Skip"); }
+        try
+        {
+            World w = new World(Squall, 50, 0, 60, -20).Trim();
+            CruisePanel p = Alive<CruisePanel>();
+            Field(p.GetType(), "COSelf").SetValue(p, w.Nav);
+            TMP_Text[,] figures = new TMP_Text[2, 2];
+            for (int i = 0; i < 4; i++) figures[i / 2, i % 2] = Alive<TextMeshProUGUI>();
+            TMP_Text legend = Alive<TextMeshProUGUI>();
+            Field(legend.GetType(), "m_text").SetValue(legend, CruiseLayout.Engages);
+            GUILamp warn = Alive<GUILamp>();
+            Set(p, "values", figures); Set(p, "legend", legend); Set(p, "warn", warn); Set(p, "face", Alive<GameObject>()); Set(p, "engage", Alive<Toggle>());
+            Set(p, "lit", new[] { Alive<RectTransform>(), Alive<RectTransform>() });
+            Set(p, "wired", true);
+            Parts.Lit = false; Parts.Written.Clear();
+            List<string> saw = new List<string>();
+            Func<string, bool, bool, bool> shows = (state, on, amber) =>
+            {
+                typeof(CruisePanel).GetMethod("Show", Any).Invoke(p, null);
+                string word = Of<string>(legend, "m_text");
+                saw.Add(state + ": " + word + (Parts.Lit ? " lit" : " dark") + ", lamp " + (warn.State == GUILamp.STATE_ON ? "lit" : "dark"));
+                return word == "ENGAGE" && Parts.Lit == on && Of<bool>(Of<object>(p, "engage"), "m_IsOn") == on && (warn.State == GUILamp.STATE_ON) == amber && legend.color == (on ? CruisePanels.Ink : CruisePanels.Grey);
+            };
+            bool good = shows("off", false, false);
+            w.Engage();
+            w.Tick(Play);
+            good &= shows("on", true, false);
+            w.On.High.On = true;
+            good &= shows("short of height", true, true) && figures[0, 1].color == CruisePanels.Amber && figures[1, 1].color == CruisePanels.Pale;
+            w.On.High.On = false; w.On.Fast.On = true;
+            good &= shows("short of airspeed", true, true) && figures[0, 1].color == CruisePanels.Pale && figures[1, 1].color == CruisePanels.Amber;
+            Cruise.Drop(w.On, "SWITCHED OFF", true);
+            good &= shows("off again", false, false);
+            Check("the button says ENGAGE throughout, dark when off and lit when on; the lamp lights when either figure is short", good, string.Join("; ", saw));
+            Check("only the four windows are ever written to, never anything printed", Parts.Written.Count >= 8 && Parts.Written.All(x => figures.Cast<object>().Any(f => ReferenceEquals(f, x))), Parts.Written.Count + " times");
+        }
+        finally { h.UnpatchSelf(); }
+
+        // A sound panel and a damaged one are put together by the same routine, which does not look at which it is until all the print is on.
+        List<CodeInstruction> lay = PatchProcessor.GetOriginalInstructions(AccessTools.Method(typeof(CruisePanels), "Lay"));
+        ParameterInfo[] given = AccessTools.Method(typeof(CruisePanels), "Lay").GetParameters();
+        int works = Array.FindIndex(given, g => g.Name == "works");
+        int last = lay.FindLastIndex(c => c.operand is MethodInfo && (((MethodInfo)c.operand).Name == "Word" || ((MethodInfo)c.operand).Name == "set_text"));
+        int asks = lay.FindIndex(c => c.opcode.Name.StartsWith("ldarg") && (c.opcode.Name == "ldarg." + works || (c.operand != null && Convert.ToString(c.operand) == works.ToString())));
+        Check("a damaged panel has the same words on it as a sound one", works == 4 && last > 0 && asks > last, "last print at " + last + ", first asked at " + asks + " of " + lay.Count);
     }
 
     // ------------------------------------------------------------- the board

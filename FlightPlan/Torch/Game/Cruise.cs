@@ -38,7 +38,7 @@ namespace FlightPlan
 
     internal static class Cruise
     {
-        internal const string OnKey = "crOn", SayKey = "crSay";
+        internal const string OnKey = "crOn";
         internal const double Metres = 1.0 / 6.6845869117759804E-12;        // in an AU: the game's figure, for speeds
         private const double KmPerAu = 149597872.0;                         // and for bodies' sizes
 
@@ -214,14 +214,7 @@ namespace FlightPlan
 
         // ------------------------------------------------------------- engaging, tuning and letting go
 
-        internal static string Said(CondOwner nav)
-        {
-            Dictionary<string, string> map = Flights.Memory(nav);
-            string v;
-            return map != null && map.TryGetValue(SayKey, out v) ? v : "";
-        }
-
-        /// <summary>Holds this console's ship as it goes now. Null if it does, else why not, in the panel's words.</summary>
+        /// <summary>Holds this console's ship as it goes now. Null if it does, else why not.</summary>
         internal static string Engage(CondOwner nav)
         {
             Ship ship = nav == null ? null : nav.ship;
@@ -242,9 +235,16 @@ namespace FlightPlan
             Cruising going = Over(ship, true);      // on again while still letting go
             if (going != null) All.Remove(going);
             Begin(c);
-            Dictionary<string, string> map = Flights.Memory(nav);
-            if (map != null) map.Remove(SayKey);
             return null;
+        }
+
+        /// <summary>ENGAGE was pressed and nothing will come of it: the button stays dark, and this says why.</summary>
+        internal static void Refuse(Ship ship, string why)
+        {
+            string say = "Cruise did not engage: " + why.ToLowerInvariant() + ".";
+            if (ship != null) ship.LogAdd(say, StarSystem.fEpoch, true);
+            Say.Crew(ship, say, "Bad");
+            Say.Alarm(ship, say);
         }
 
         private static void Begin(Cruising c)
@@ -279,8 +279,8 @@ namespace FlightPlan
         }
 
         /// <summary>
-        /// Lets go, and says why once: on the panel and in the ship's log, and unless it was the pilot's own hand on the
-        /// console, on the console with its alarm and to the crew. idle: nobody else is thrusting, so its thrust dies away gently, or stops if there is no flying left to do.
+        /// Lets go, and says why once: in the ship's log and the crew's, and unless it was the pilot's own hand on the
+        /// console, on the console's screen with its alarm. Never on the panel, which has only print and lamps. idle: nobody else is thrusting, so its thrust dies away gently, or stops if there is no flying left to do.
         /// </summary>
         internal static void Drop(Cruising c, string why, bool own = false, bool idle = true)
         {
@@ -289,13 +289,13 @@ namespace FlightPlan
             // A console that loses its power is a new thing under the old one's name.
             if (nav == null || nav.bDestroyed) { nav = null; if (DataHandler.mapCOs != null && c.NavId != null) DataHandler.mapCOs.TryGetValue(c.NavId, out nav); }
             Dictionary<string, string> map = Flights.Memory(nav);
-            if (map != null) { map.Remove(OnKey); map[SayKey] = "OFF: " + why; }
+            if (map != null) map.Remove(OnKey);
             if (c.Ship == null || c.Ship.bDestroyed || c.Ship.objSS == null) return;
             if (idle) { c.Off = true; All.Add(c); }
             string say = "Cruise is off: " + why.ToLowerInvariant() + ".";
             c.Ship.LogAdd(say, StarSystem.fEpoch, true);
-            if (own) return;
-            Say.Alarm(c.Ship, say);
+            Say.Crew(c.Ship, say, own ? "Neutral" : "Bad");
+            if (!own) Say.Alarm(c.Ship, say);
         }
 
         // ------------------------------------------------------------- each tick
@@ -442,11 +442,16 @@ namespace FlightPlan
             return nav != null && nav.ship != null && (ReferenceEquals(nav.ship, ship) || (ship.objSS._dockGroup != null && nav.ship.objSS != null && ReferenceEquals(nav.ship.objSS._dockGroup, ship.objSS._dockGroup)));
         }
 
-        /// <summary>To the crew aboard, and on the console with its alarm if its screen is open.</summary>
-        internal static void Alarm(Ship ship, string say)
+        /// <summary>To the crew's log, for whoever is aboard.</summary>
+        internal static void Crew(Ship ship, string say, string colour)
         {
             CondOwner crew = CrewSim.coPlayer;
-            if (crew != null && ReferenceEquals(crew.ship, ship)) crew.LogMessage(say, "Bad", crew.strName);
+            if (crew != null && ReferenceEquals(crew.ship, ship)) crew.LogMessage(say, colour, crew.strName);
+        }
+
+        /// <summary>On the console's screen with its alarm, if it is open.</summary>
+        internal static void Alarm(Ship ship, string say)
+        {
             GUIOrbitDraw nav = GUIOrbitDraw.Instance;
             if (!ReferenceEquals(nav, null) && nav != null && Same(nav.COSelfBase(), ship)) nav.CGClampWarning(say.ToUpperInvariant(), true);
         }

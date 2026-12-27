@@ -10,7 +10,7 @@ A second Polaris module in this mod, new in 0.2.0. It holds a ship at the altitu
 | `Torch/Game/CruisePanel.cs` | The panel, made from Flight Dynamics' plate and Course Plot's keys |
 | `Tests/CruiseTests.cs` | Run by `tools/flightplan-tests.sh` |
 
-**The names must not change.** The item is `ItmNavModCruise` (damaged, `ItmNavModCruiseDmg`), its panel `NavModCruise`, and the console keeps `crOn` (what is held, in the save alone) and `crSay` (why it last let go) under "Panel A".
+**The names must not change.** The item is `ItmNavModCruise` (damaged, `ItmNavModCruiseDmg`), its panel `NavModCruise`, and the console keeps `crOn` (what is held, in the save alone) under "Panel A".
 
 ## The author's rulings (27 December 2026)
 
@@ -22,6 +22,7 @@ A second Polaris module in this mod, new in 0.2.0. It holds a ship at the altitu
 - "If I turn the ship, I'm assuming manual control and the cruise control disengages."
 - "Accel and decel need to ease between values. This falling over constantly thing is no good. A short ease is fine." Said of the torch; Cruise keeps to it too.
 - "No need for settings switch to turn it off. If you opt in, you're in."
+- "Text can't change on a lit button, only illumination." (27 December 2026) So the button says ENGAGE, off and on.
 
 ## Ours, not rulings
 
@@ -40,8 +41,9 @@ A second Polaris module in this mod, new in 0.2.0. It holds a ship at the altitu
 - **From a hover,** an airspeed set later goes the way the nose leans, or anticlockwise with the nose straight up or down.
 - **A super fast-forward is refused** while any ship is on Cruise. The game takes one as a single step of hours, and does not charge the rotors' electricity for it. Any other jump of a minute or more makes it let go and say so. 2x to 16x are held.
 - **AIRSPEED NOW is the level part,** the thing that is held, so that SET and NOW can be compared. Air Data and Target Data show her whole speed. The two agree in level flight. Climbing at 50 m/s with 60 along, Cruise shows 60.0 and Air Data 78.1. A minus means she is going the other way.
-- **The button says ENGAGE, dark, or ENGAGED, lit.** A lit OFF could be read as "it is off".
-- **Two ways of letting go:** by the pilot's own hand it is written on the panel and in the ship's log. Anything else also sounds the console's alarm and tells the crew.
+- **The same goes for everything printed on the panel.** No label changes its words, and only the figures in the four windows do. A warning is a lamp with a fixed label: SHORT OF THRUST, dark until either figure falls short, then amber. Which one it is, the figure itself shows by turning amber. The checks run the panel's own code and fail if it writes anywhere but in those windows.
+- **Lit is a bright face behind the word,** with the print dark against it, as on the game's own DOCK SYS CLAMP lamp. The game's lit rim alone is hard to tell from dark at game size. Both lamps are the game's pictures; the warning's is tinted amber.
+- **Why it let go is never on the panel.** It is written once in the ship's log and once in the crew's. If it was not the pilot's own doing, the console's alarm sounds too and its screen says so. The same goes for why ENGAGE was refused: the button stays dark.
 - The price ($380, damaged $80), the shops, the place on the console, the pictures.
 
 ## Its place on the console

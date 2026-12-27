@@ -72,7 +72,7 @@ The skip screen looks ahead along the plan, and refuses the skip if it ends in a
 
 The Polaris Navigation Cruise Module holds your ship where she is in the air: same altitude, same airspeed. It does it by tuning your thrust, and nothing else.
 
-**Press ENGAGE** and it holds the altitude and airspeed you have at that moment. Engaged in a dive or a climb, it levels off and comes back to that altitude. If you are hardly moving, it hovers. Then tune:
+**Press ENGAGE** and the button lights up: it holds the altitude and airspeed you have at that moment. If the button stays dark, the ship's log and yours say why. Engaged in a dive or a climb, it levels off and comes back to that altitude. If you are hardly moving, it hovers. Then tune:
 
 | | - and + | -- and ++ |
 |---|---|---|
@@ -88,10 +88,10 @@ Hold a key down and it repeats; after two seconds the - and + go in the larger s
 - **It keeps the ship's angle to the horizon** as it was when you engaged. Any angle will do.
 - **Rotors or gas** as the engine mode on your console says. On gas it burns your tanks to stay up. Rotors need their electricity.
 - **Your throttle** stays where you set it, and does not limit Cruise.
-- **Not enough thrust?** It gives the altitude all it can, and the airspeed what is left. The one it cannot hold turns amber. It does not let go: in air too thin for your rotors you sink until they bite.
+- **Not enough thrust?** It gives the altitude all it can, and the airspeed what is left. The one it cannot hold turns amber, and the SHORT OF THRUST lamp lights. It does not let go: in air too thin for your rotors you sink until they bite.
 - **With another ship docked** it holds the pair.
 
-**It lets go** if you press the lit ENGAGED button, touch a thrust or turn key, start another autopilot or a flight plan, or dock or moor. Also if the console loses power, the module is taken out or damaged, or another planet or moon becomes the nearest. It tells you once, and why.
+**It lets go** if you press the lit button again, touch a thrust or turn key, start another autopilot or a flight plan, or dock or moor. Also if the console loses power, the module is taken out or damaged, or another planet or moon becomes the nearest. The button goes dark, and the reason goes in the ship's log and yours. If it was not your own doing, the console sounds its alarm too.
 
 **Super fast-forward is refused** while it is on: the game would take you through hours in one step, and nothing would hold you up. Up to 16x is fine. A saved game carries on holding.
 

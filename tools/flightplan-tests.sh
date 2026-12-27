@@ -35,8 +35,9 @@ cp out/AdAspera.dll out/Torchship.dll "$B"/*.dll "$T"/
 for f in "$M"/*.dll; do
   case "$(basename "$f")" in mscorlib.dll|System.dll|System.*.dll|Mono.*.dll) ;; *) cp --update=none "$f" "$T"/ ;; esac
 done
-# A copy, never the game's own file.
+# Copies, never the game's own files.
 mono "$T/no-engine.exe" "$T/UnityEngine.CoreModule.dll"
+mono "$T/no-engine.exe" "$T/Unity.TextMeshPro.dll"
 DATA="$GAME/Ostranauts_Data/StreamingAssets/data"
 # Mono grumbles about each Unity routine there is no engine to answer. Each part of Cruise's flying is a run of its own, all at once.
 parts=(places keys holding clocks changing weak jets wings company go saved)
