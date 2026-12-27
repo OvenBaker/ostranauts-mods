@@ -20,6 +20,7 @@ A second Polaris module in this mod, new in 0.2.0. It holds a ship at the altitu
 - "You hold on rotors, not gas. Usually. If you do it on gas, erm, well done? Cruise will let you regardless."
 - "Why would you steer? You're in horizontal flight at a set altitude. There is no steering to do." So it keeps the nose's angle to the horizon by itself.
 - "If I turn the ship, I'm assuming manual control and the cruise control disengages."
+- "Accel and decel need to ease between values. This falling over constantly thing is no good. A short ease is fine." Said of the torch; Cruise keeps to it too.
 - "No need for settings switch to turn it off. If you opt in, you're in."
 
 ## Ours, not rulings
@@ -27,7 +28,12 @@ A second Polaris module in this mod, new in 0.2.0. It holds a ship at the altitu
 - **The airspeed held is the level part.** Diving at 180 m/s with 620 along, it holds 620. A straight fall becomes a hover. Under 1 m/s along is a hover.
 - **The slider does not cap it.** She would sink, and nothing on the panel would say why.
 - **Steps:** altitude 0.1 km, or to the next whole km; airspeed 1 m/s, or to the next ten. No lower than 100 m.
-- **Changes:** at most 50 m/s up or down, gathering way at 2 m/s2 and stopping a dive or climb at 10, or harder close to the ground. The airspeed changes at 2 m/s2, or faster if drag does it.
+- **Gentle changes:** at most 50 m/s up or down. It gathers way at 2 m/s2 and stops a dive or climb at 2.4, so the crew feel no more than a quarter of a g beyond level flight. The airspeed changes at 2 m/s2. Pulling out of a steep dive takes a lot of height: from 300 m/s straight down at 60 km, about 19 km.
+- **Harder only near the ground.** If a quarter g would not stop her 50 m up, it uses what will. A dive at 250 m/s from 1 km is stopped at 50 m, with about 2.2 g felt.
+- **The thrust is eased:** what the crew feel changes by at most 2 g a second, and by at most 0.19 g in one game step however long, at any clock rate. The game knocks down anybody on their feet at 1 g a step and shakes the view at 0.2.
+- **Hard air is the exception.** Engage in a fast dive with the air already braking her at several g, and that air letting up can change by more than 1 g a step, with Cruise or without it. It adds no thrust to that, and softens it where it can do so without pushing her backwards.
+- **Letting go is eased too,** in about half a second, unless somebody else takes the ship: the pilot's keys, an autopilot, a flight plan, a mooring or a time skip. Those get her at once.
+- **A tenth of the thrust is kept in hand for the height** before any goes to gathering airspeed. With none, a winged ship at the end of her thrust swings up and down by a kilometre or two.
 - **Height first,** but never at the price of running away. Thrust for height may slow her to a stop, but not push her past the airspeed that is set, nor backwards. Without that rule a ship lying nearly level in thin air got 15% more lift by accelerating along the horizon, to 3.5 km/s.
 - **From a hover,** an airspeed set later goes the way the nose leans, or anticlockwise with the nose straight up or down.
 - **A super fast-forward is refused** while any ship is on Cruise. The game takes one as a single step of hours, and does not charge the rotors' electricity for it. Any other jump of a minute or more makes it let go and say so. 2x to 16x are held.
@@ -41,10 +47,11 @@ Every tick, just before the game moves the solar system on, it reads what the sh
 
 - What full thrust gives is worked out as `Ship.Maneuver` does it, from `Ship.CurrentRotorEfficiency`, which is where Ad Aspera puts its own figure (`Rotors.Efficiency`), and `Ship.RCSAccelMax`. What the thrusters really gave is measured each tick and carried into the next, so worn or hot-gas jets are allowed for.
 - A turn order adds its amount times the step to the spin, and the ship's step the same again. Running rotors add `Ship.GetRotorMomentum()` to every order, so it is taken off first.
+- The easing works on what the crew feel, not on the thrust: the sum of thrust, lift and drag that the game itself uses in `Ship.Gravity`. So when the air changes the thrust answers at once.
 - The climb is held to what 20 seconds of the thrust to spare could stop. Without that a ship bobs at its ceiling.
 - The game puts a ship that is not thrusting on rails, where thrust does nothing; `CanFollowOrbit` and `LockToOrbit` are told no while it is on.
 
-On a game update look again at `Ship.Maneuver`, `StarSystem.UpdateShip`, `DockGroup`'s lift and drag, `GUIFFWD.GetCollisionInfo` and `SetSlider`.
+On a game update look again at `Ship.Maneuver`, `StarSystem.UpdateShip`, `DockGroup`'s lift and drag, `Ship.Gravity` (the knock-down), `GUIFFWD.GetCollisionInfo` and `SetSlider`.
 
 ## Tested outside the game only
 

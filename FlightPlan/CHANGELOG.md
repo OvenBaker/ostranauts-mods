@@ -12,6 +12,7 @@ Test build. Not released.
 
 - **ENGAGE** holds the altitude and airspeed you have at that moment. Then tune them with the keys. It keeps the ship's angle to the horizon by itself.
 - **It only tunes your thrust,** forward and back and sideways, on rotors or gas as your engine mode says.
+- **It is gentle:** every change comes on smoothly, so the crew keep their feet. Coming out of a steep dive takes a lot of height.
 - **Short of thrust,** it puts the altitude first and shows what it cannot hold in amber.
 - **Touch a thrust or turn key** and it lets go. It also lets go, and says why, when you dock, start another autopilot, or lose the console's power.
 - **It works up to 16x.** Super fast-forward is refused while it is on.

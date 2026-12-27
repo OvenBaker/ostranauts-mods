@@ -81,6 +81,8 @@ The Polaris Navigation Cruise Module holds your ship where she is in the air: sa
 
 Hold a key down and it repeats; after two seconds the - and + go in the larger steps. It climbs and descends at up to 50 m/s.
 
+**It is gentle.** Changes come on smoothly, and the crew feel no more than about a quarter of a g beyond level flight, so nobody is thrown off their feet. The price is room: coming out of a steep dive can take many kilometres. Close to the ground it pulls harder if it must. If you engage while the air is already braking you hard, it cannot spare you that.
+
 - **SET and NOW:** what it is holding, and what you are doing. Off, SET is dashes. Both go by the same planet as Target Data. NOW is your whole speed, so on the way up it is more than the level speed you set.
 - **The two bars** show the thrust it is using, forward or back and to the side, out from the middle. At the end of the bar is full thrust. A light ship on big rotors shows only a sliver.
 - **It keeps the ship's angle to the horizon** as it was when you engaged. Any angle will do.

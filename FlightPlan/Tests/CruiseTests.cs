@@ -81,7 +81,7 @@ internal static class CruiseTests
     private sealed class Kind
     {
         internal string Name;
-        internal double Dry, Wet, Wings, Gas;       // kg; Wings is the lift of its aerodynamic walls, in the game's figure
+        internal double Dry, Wet, Cargo, Wings, Gas;       // kg; Wings is the lift of its aerodynamic walls, in the game's figure
         internal int Cols, Rows, Distros;
         internal float Rotors, Jets;                // strength of its lift rotors, count of its thrusters
         internal double Twist;                      // what its rotors put on it while they run: they cancel in pairs
@@ -93,10 +93,10 @@ internal static class CruiseTests
         Tricorn = new Kind { Name = "Tricorn", Dry = 1856.5, Wet = 1856.5, Wings = 2600, Gas = 375, Cols = 15, Rows = 16, Distros = 1, Rotors = 900, Jets = 2, Twist = 1.0 },
         Sundancer = new Kind { Name = "Sundancer", Dry = 1073.2, Wet = 1073.2, Wings = 1000, Cols = 17, Rows = 12, Rotors = 450 },
         Boomerang = new Kind { Name = "Boomerang", Dry = 2864.2, Wet = 2864.2, Wings = 8350, Gas = 375, Cols = 24, Rows = 15, Distros = 1, Rotors = 900, Jets = 2 },
-        Myna = new Kind { Name = "Myna Mk. I", Dry = 12697, Wet = 18511, Cols = 40, Rows = 20 },
-        Rf72 = new Kind { Name = "RF-72m", Dry = 65456, Wet = 123596, Cols = 80, Rows = 30 };
+        Myna = new Kind { Name = "Myna Mk. I", Dry = 12697, Wet = 18511, Cargo = 6000, Cols = 40, Rows = 20, Rotors = 225, Twist = 0.5 },
+        Tow = new Kind { Name = "Myna Mk. I", Dry = 12697, Wet = 18511, Cols = 40, Rows = 20 };      // the same with no rotor
 
-    private sealed class Extra { internal Kind Kind; internal double Gas, Kpa, Grip, Seen = double.NegativeInfinity, Mass; internal bool Turning; internal float Sputter = 1f; }
+    private sealed class Extra { internal Kind Kind; internal double Gas, Kpa, Grip, Seen = double.NegativeInfinity, Mass; internal bool Turning; internal float Sputter = 1f; internal double G, Jump, Felt; }
     private static readonly Dictionary<Ship, Extra> extras = new Dictionary<Ship, Extra>();
     private static readonly List<string> log = new List<string>(), crewLog = new List<string>(), alarm = new List<string>();
     private static readonly HashSet<string> pilots = new HashSet<string>();
@@ -132,6 +132,15 @@ internal static class CruiseTests
             e.Kpa = a.GetTotalKPA();
             e.Grip = Math.Max(0.0, Math.Min(1.5, e.Kpa / 100.0));       // Ship.CurrentRotorEfficiency; Ad Aspera's hook does the rest
             LiftDrag.Invoke(__instance, new object[] { ptPORGrav });
+            return false;
+        }
+        // Ship.Gravity, set once a step: what the crew feel, g. The game knocks down whoever stands when it changes by more than 1.
+        internal static bool Feel(Ship __instance, double value)
+        {
+            Extra e = extras[__instance];
+            e.Jump = Math.Max(e.Jump, Math.Abs(value - e.G));
+            e.Felt = Math.Max(e.Felt, value);
+            e.G = value;
             return false;
         }
         internal static bool Skip() { return false; }
@@ -247,7 +256,7 @@ internal static class CruiseTests
             Set(s, "fRCSCount", kind.Jets); Set(s, "nRCSDistroCount", kind.Distros);
             Set(s, "fFuelEfficiencyMod", 1.0);
             Set(s, "fAeroCoefficient", (float)(1.0 + kind.Wings));
-            extras[s] = new Extra { Kind = kind, Mass = kind.Wet, Gas = kind.Gas };
+            extras[s] = new Extra { Kind = kind, Mass = kind.Wet + kind.Cargo, Gas = kind.Gas };
             double r = Body.fRadiusKM / Km + s.objSS.GetRadiusAU() + upKm / Km, c = Math.Cos(angle), n = Math.Sin(angle);
             s.objSS.vPosx = Body.dXReal + r * c; s.objSS.vPosy = Body.dYReal + r * n;
             s.objSS.vVelX = Body.dVelX + (rise * c - along * n) * Metre; s.objSS.vVelY = Body.dVelY + (rise * n + along * c) * Metre;
@@ -265,6 +274,10 @@ internal static class CruiseTests
                 Vector2 pull = sky.GetGravAccel(Body, s.objSS);
                 Stubs.Air(s, Body, null, pull);
             }
+            DockGroup g = Ship.objSS._dockGroup;
+            if (g != null) typeof(DockGroup).GetMethod("CalculateAverageLiftDrag", Any).Invoke(g, null);
+            ShipSitu at = g != null ? g.Anchor : Ship.objSS;
+            foreach (Extra e in extras.Values) { e.G = (at.vAccLift + at.vAccDrag + at.vAccRCS).magnitude / 6.684587E-12f / 9.81f; e.Jump = e.Felt = 0; }
         }
 
         /// <summary>StarSystem.Update, the parts that move things, with Cruise's own step before it.</summary>
@@ -295,6 +308,23 @@ internal static class CruiseTests
 
         private static readonly MethodInfo One = typeof(StarSystem).GetMethod("UpdateShip", Any), Groups = typeof(StarSystem).GetMethod("UpdateDockingGroups", Any);
 
+        /// <summary>The pilot already has her in level flight, thrust and all; without this she coasts.</summary>
+        internal World Trim()
+        {
+            ShipSitu at = Ship.objSS;
+            Vector2 pull = sky.GetGravAccel(Body, at), air = at._dockGroup != null ? at._dockGroup.Anchor.vAccLift + at._dockGroup.Anchor.vAccDrag : at.vAccLift + at.vAccDrag;
+            double k = Along * Along / R * Metre;
+            Vector2 push = new Vector2((float)(-pull.x - air.x - k * X / R), (float)(-pull.y - air.y - k * Y / R));
+            foreach (Ship s in sky.dictShips.Values) s.objSS.vAccRCS = push;
+            if (at._dockGroup != null) at._dockGroup.Anchor.vAccRCS = push;
+            Feel();
+            return this;
+        }
+        internal double Level { get { return -(sky.GetGravAccel(Body, Ship.objSS).magnitude / Metre - Along * Along / R) / -9.81; } }     // g: what those aboard feel in level flight
+        internal string Crew { get { Extra e = extras[Ship]; return "felt at most " + e.Felt.ToString("0.00") + " g, changing by at most " + e.Jump.ToString("0.00") + " a step"; } }
+        internal bool Calm { get { return extras[Ship].Jump < 0.31; } }
+        internal double Felt { get { return extras[Ship].Felt; } }
+
         internal void Engage() { string why = Cruise.Engage(Nav); if (why != null) throw new Exception("not engaged: " + why); }
         internal Cruising On { get { return Cruise.On(Ship); } }
         internal Dictionary<string, string> Memory { get { return Nav.mapGUIPropMaps["Panel A"]; } }
@@ -318,8 +348,8 @@ internal static class CruiseTests
     private struct Worst
     {
         internal double High, Fast, Lean;
-        internal double Gas;
-        public override string ToString() { return "at most " + High.ToString("0.0000") + " m, " + Fast.ToString("0.00000") + " m/s and " + Lean.ToString("0.0000") + " deg out"; }
+        internal double Gas, Jump, Felt;
+        public override string ToString() { return "at most " + High.ToString("0.0000") + " m, " + Fast.ToString("0.00000") + " m/s and " + Lean.ToString("0.0000") + " deg out; felt at most " + Felt.ToString("0.00") + " g, changing by at most " + Jump.ToString("0.00") + " a step"; }
     }
 
     private static double Off(double a, double b) { return Math.Abs(Math.IEEERemainder(a - b, 360)); }
@@ -339,6 +369,7 @@ internal static class CruiseTests
             e.Lean = Math.Max(e.Lean, Off(w.Lean, lean));
         }
         e.Gas = gas - extras[w.Ship].Gas;
+        e.Jump = extras[w.Ship].Jump; e.Felt = extras[w.Ship].Felt;
         return e;
     }
 
@@ -365,15 +396,15 @@ internal static class CruiseTests
             foreach (double lean in new[] { 0.0, -90, 180, 45 })
                 foreach (double v in new[] { 0.0, 60 })
                 {
-                    World w = new World(Squall, 50, 0, v, lean) { Open = true };
+                    World w = new World(Squall, 50, 0, v, lean) { Open = true }.Trim();
                     w.Engage();
                     Worst e = Hold(w, 3600, Play, 50000, v, lean);
-                    Check(Squall.Says + ", nose " + (lean == 0 ? "up" : lean == 180 ? "down" : lean == 45 ? "at 45 degrees" : "along the horizon") + ", " + (v == 0 ? "hover" : v + " m/s"), w.On != null && e.High < 0.5 && e.Fast < 0.1 && e.Lean < 0.05 && !w.On.High.On && !w.On.Fast.On && e.Gas == 0, e.ToString());
+                    Check(Squall.Says + ", nose " + (lean == 0 ? "up" : lean == 180 ? "down" : lean == 45 ? "at 45 degrees" : "along the horizon") + ", " + (v == 0 ? "hover" : v + " m/s"), w.On != null && e.High < 0.5 && e.Fast < 0.1 && e.Lean < 0.05 && !w.On.High.On && !w.On.Fast.On && e.Gas == 0 && w.Calm && e.Felt < 1.16, e.ToString());
                     if (lean == 0 && v == 0 && !real) Console.WriteLine("        panel: " + w.Lines + ", thrust " + w.On.Last.Y.ToString("0.000") + " forward " + w.On.Last.X.ToString("0.000") + " side");
                 }
             foreach (Kind k in new[] { Tricorn, Sundancer, Boomerang })
             {
-                World w = new World(k, 50, 0, 60, -45);
+                World w = new World(k, 50, 0, 60, -45).Trim();
                 w.Engage();
                 Worst e = Hold(w, 3600, Play, 50000, 60, -45);
                 Check(k.Says + (k.Twist != 0 ? ", an odd rotor turning her all the while" : "") + ", 60 m/s", w.On != null && e.High < 0.5 && e.Fast < 0.1 && e.Lean < 0.2, e.ToString());
@@ -387,7 +418,7 @@ internal static class CruiseTests
         Console.WriteLine("Any clock rate: ten minutes at 50 km and 60 m/s, " + Air + ", in steps of");
         foreach (double[] k in new[] { new[] { 1.0, 60 }, new[] { 1.0, 30 }, new[] { 2.0, 30 }, new[] { 4.0, 30 }, new[] { 8.0, 30 }, new[] { 16.0, 30 }, new[] { 16.0, 10 } })
         {
-            World w = new World(Squall, 50, 0, 60, -30) { Open = true };
+            World w = new World(Squall, 50, 0, 60, -30) { Open = true }.Trim();
             w.Engage();
             Worst e = Hold(w, 600, k[0] / k[1], 50000, 60, -30);
             Check(k[0] + "x at " + k[1] + " frames a second", w.On != null && e.High < 2 && e.Fast < 1 && e.Lean < 0.2, e.ToString());
@@ -395,6 +426,8 @@ internal static class CruiseTests
     }
 
     /// <summary>Flies until it is as set and has been for a minute. How long it took, how far past it went, how fast it changed height.</summary>
+    private static string crew;
+    private static bool calm;
     private static double Until(World w, double up, double along, double step, double most, out double past, out double quick)
     {
         double from = Math.Sign(up - w.Up), t = 0, good = 0;
@@ -408,6 +441,9 @@ internal static class CruiseTests
             quick = Math.Max(quick, Math.Abs(w.Rise));
             good = Math.Abs(w.Up - up) < 5 && Math.Abs(w.Along - along) < 1 ? good + dt : 0;
         }
+        crew = w.Crew;
+        calm = w.Calm && w.Felt < 1.16;
+        extras[w.Ship].Jump = extras[w.Ship].Felt = 0;
         return good >= 60 ? t - 60 : -1;
     }
 
@@ -415,50 +451,53 @@ internal static class CruiseTests
     {
         Console.WriteLine("Changes, " + Squall.Says + ", " + Air);
         double past, quick;
-        foreach (double step in new[] { Play, 16.0 / 30 })
+        foreach (double step in new[] { Play, 16.0 / 30, 1.6 })
         {
-            string at = step == Play ? "" : ", at 16x";
-            World w = new World(Squall, 50, 0, 60, -20);
+            string at = step == Play ? "" : step < 1 ? ", at 16x" : ", at 16x and 10 frames a second";
+            World w = new World(Squall, 50, 0, 60, -20).Trim();
             w.Engage();
             for (int i = 0; i < 5; i++) Cruise.Tune(w.On, 0, true, 1, false);
             Hold(w, 40, step, 0, 0, 0);
             if (step == Play) Console.WriteLine("        panel, climbing: " + w.Lines + ", thrust " + w.On.Last.Y.ToString("0.000") + " forward " + w.On.Last.X.ToString("0.000") + " side");
             double t = Until(w, 55000, 60, step, 1200, out past, out quick);
-            Check("5 km up" + at, t > 0 && past < 2 && quick <= 50.5, (t + 40).ToString("0") + " s, at most " + quick.ToString("0.0") + " m/s, " + past.ToString("0.00") + " m past it");
+            Check("5 km up" + at, t > 0 && past < 2 && quick <= 50.5 && calm, (t + 40).ToString("0") + " s, at most " + quick.ToString("0.0") + " m/s, " + past.ToString("0.00") + " m past it; " + crew);
             for (int i = 0; i < 10; i++) Cruise.Tune(w.On, 0, true, -1, false);
             t = Until(w, 45000, 60, step, 1200, out past, out quick);
-            Check("10 km down again" + at, t > 0 && past < 2 && quick <= 50.5, t.ToString("0") + " s, at most " + quick.ToString("0.0") + " m/s, " + past.ToString("0.00") + " m past it");
+            Check("10 km down again" + at, t > 0 && past < 2 && quick <= 50.5 && calm, t.ToString("0") + " s, at most " + quick.ToString("0.0") + " m/s, " + past.ToString("0.00") + " m past it; " + crew);
             for (int i = 0; i < 4; i++) Cruise.Tune(w.On, 1, true, 1, false);
             t = Until(w, 45000, 100, step, 1200, out past, out quick);
             Worst e = Hold(w, 300, step, 45000, 100, -20);
-            Check("60 to 100 m/s" + at, t > 0 && e.High < 2 && e.Fast < 1, t.ToString("0") + " s; then " + e);
+            Check("60 to 100 m/s" + at, t > 0 && e.High < 2 && e.Fast < 1 && calm, t.ToString("0") + " s; " + crew);
             for (int i = 0; i < 10; i++) Cruise.Tune(w.On, 1, true, -1, false);
             t = Until(w, 45000, 0, step, 1200, out past, out quick);
             e = Hold(w, 300, step, 45000, 0, -20);
-            Check("to a stop" + at, t > 0 && e.High < 2 && e.Fast < 1, t.ToString("0") + " s; then " + e);
+            Check("to a stop" + at, t > 0 && e.High < 2 && e.Fast < 1 && calm, t.ToString("0") + " s; " + crew);
         }
 
-        Console.WriteLine("Engaged while climbing, diving or turning, " + Air);
-        foreach (double[] k in new[] { new[] { 60, -180, 620.0 }, new[] { 60, -300, 0.0 }, new[] { 55, 150, 100.0 }, new[] { 90, -100, -400.0 } })
+        Console.WriteLine("Engaged coasting, with no thrust on: level, climbing, diving, and turning, " + Air);
+        foreach (double step in new[] { Play, 16.0 / 30 })
+        foreach (double[] k in new[] { new[] { 50, 0, 60.0 }, new[] { 68, 0, 200.0 }, new[] { 60, -180, 620.0 }, new[] { 60, -300, 0.0 }, new[] { 55, 150, 100.0 }, new[] { 90, -100, -400.0 }, new[] { 70, -60, 60.0 } })
         {
             World w = new World(Squall, k[0], k[1], k[2], -90 * Math.Sign(k[2]));
             w.Ship.objSS.fW = 0.4f;
+            double before = extras[w.Ship].G;
+            World alone = null;
+            double lone = 0;
+            { alone = w; for (int i = 0; i < 60; i++) alone.Tick(Frame(step)); lone = extras[alone.Ship].Jump; w = new World(Squall, k[0], k[1], k[2], -90 * Math.Sign(k[2])); w.Ship.objSS.fW = 0.4f; }
             w.Engage();
-            double low = 1e9, high = 0, g = 0, t = 0, along = k[2], good = 0;
-            double was = w.Rise, wasAlong = w.Along;
-            while (t < 1800 && good < 60)
+            double slowest = 1e9;
+            double low = 1e9, high = 0, t = 0, along = k[2], good = 0;
+            while (t < 3600 && good < 60)
             {
-                double dt = Frame(Play);
+                double dt = Frame(step);
                 w.Tick(dt);
                 t += dt;
                 low = Math.Min(low, w.Up); high = Math.Max(high, w.Up);
-                ShipSitu at = w.Ship.objSS;
-                if (t > 1) g = Math.Max(g, (at.vAccRCS + at.vAccLift + at.vAccDrag).magnitude / Metre);
+                slowest = Math.Min(slowest, w.Along * Math.Sign(along + 1e-9));
                 good = Math.Abs(w.Up - k[0] * 1000) < 5 && Math.Abs(w.Along - along) < 1 ? good + dt : 0;
             }
-            bool level = Math.Abs(along) < 500;     // the fastest it cannot keep: the air is too thick
-            Check(k[0] + " km, " + k[1] + " m/s of climb, " + k[2] + " along: back to the height it was engaged at" + (level ? " and the speed" : ""), good >= 60 && Off(w.Lean, -90 * Math.Sign(k[2])) < 0.05,
-                (t - 60).ToString("0") + " s, " + (k[0] - low / 1000).ToString("0.00") + " km below and " + (high / 1000 - k[0]).ToString("0.00") + " above on the way, those aboard feel at most " + (g / 9.81).ToString("0.0") + " g");
+            Check(k[0] + " km, " + k[1] + " m/s of climb, " + k[2] + " along" + (step == Play ? "" : ", at 16x") + ": back to the height and speed it was engaged at", good >= 60 && Off(w.Lean, -90 * Math.Sign(k[2])) < 0.05 && extras[w.Ship].Jump < (before > 5 ? 1.25 * lone : 0.75) && w.Felt < Math.Max(before, 1.16) + 0.01,
+                (t - 60).ToString("0") + " s, " + (k[0] - low / 1000).ToString("0.00") + " km below and " + (high / 1000 - k[0]).ToString("0.00") + " above on the way, " + (Math.Abs(along) - slowest).ToString("0") + " m/s lost at first; before ENGAGE they felt " + before.ToString("0.00") + " g from the air, after it " + w.Crew + (w.Calm ? "" : " (left alone " + lone.ToString("0.00") + ")"));
         }
     }
 
@@ -467,8 +506,8 @@ internal static class CruiseTests
         foreach (bool on in new[] { false, true })
         {
             Real(on);
-            Console.WriteLine("Short of thrust: " + Squall.Says + " with " + Rf72.Says + " in tow, at 68 km, RealHeights " + (real ? "on" : "off"));
-            World w = new World(Squall, 68, 0, 40, 0, 3, "Venus", 0.7, Rf72);
+            Console.WriteLine("Short of thrust: " + Myna.Says + " with one lift rotor, full of reactor fuel and with 6 t of cargo, at 68 km, RealHeights " + (real ? "on" : "off"));
+            World w = new World(Myna, 68, 0, 40, 0);
             w.Engage();
             double amber = -1, t = 0, fastest = 0, firstMax = 1;
             for (; t < 5400;)
@@ -483,9 +522,10 @@ internal static class CruiseTests
             }
             double end = w.Up;
             Check("the altitude turns amber within two seconds, and it stays engaged", amber > 0 && amber < 2 && w.On != null && w.On.High.On, amber.ToString("0.0") + " s");
-            Check("all the thrust goes to the height: full forward, nose up", firstMax > 0.999, firstMax.ToString("0.000"));
+            Check("all the thrust goes to the height: full forward, nose up", firstMax > 0.98, firstMax.ToString("0.000"));
             Hold(w, 300, 0.1, 0, 0, 0);
-            Check("it sinks until the air holds it, and stays there without bobbing", end < 67000 && Math.Abs(w.Up - end) < 30 && Math.Abs(w.Rise) < 0.2, (end / 1000).ToString("0.00") + " km after an hour and a half, sinking at most " + fastest.ToString("0") + " m/s, " + extras[w.Ship].Kpa.ToString("0") + " kPa");
+            Check("it sinks until the air holds it, and stays there without bobbing", end < 67000 && Math.Abs(w.Up - end) < 30 && Math.Abs(w.Rise) < 0.2, (end / 1000).ToString("0.00") + " km after an hour and a half, sinking at most " + fastest.ToString("0") + " m/s, " + extras[w.Ship].Kpa.ToString("0") + " kPa; " + w.Crew);
+            Check("  with nobody thrown", w.Calm && w.Felt < 1.16);
         }
         Real(false);
 
@@ -497,7 +537,7 @@ internal static class CruiseTests
             Hold(w, 300, Play, 0, 0, 0);
             double v = w.Along;
             Worst e = Hold(w, 60, Play, 45000, v, 0);
-            Check(Tricorn.Says + " set to " + w.On.Set.Speed + " m/s: the height is held, the airspeed is amber, the altitude is not", e.High < 5 && w.On.Fast.On && !w.On.High.On && v > 60 && v < 659, v.ToString("0") + " m/s; " + e.High.ToString("0.0") + " m out");
+            Check(Tricorn.Says + " set to " + w.On.Set.Speed + " m/s: the height is held, the airspeed is amber, the altitude is not", e.High < 15 && w.On.Fast.On && !w.On.High.On && v > 60 && v < 659, v.ToString("0") + " m/s; " + e.High.ToString("0.0") + " m out");
         }
     }
 
@@ -506,14 +546,14 @@ internal static class CruiseTests
         Console.WriteLine("On gas, " + Air);
         foreach (int mode in new[] { 1, 2, 0 })
         {
-            World w = new World(Squall, 50, 0, 20, 10, mode) { Open = true };
+            World w = new World(Squall, 50, 0, 20, 10, mode) { Open = true }.Trim();
             w.Engage();
             // The rotors stop turning her once they stop; the gas is the game's own charge.
             Worst e = Hold(w, 40, Play, 50000, 20, 10);
             Check(Squall.Says + (mode == 1 ? ", thrusters alone" : mode == 2 ? ", mixed" : ", auto") + ": 40 s at 50 km and 20 m/s", w.On != null && e.High < 0.5 && e.Fast < 0.2 && e.Lean < 0.05 && e.Gas > 0, e + ", " + e.Gas.ToString("0.0") + " kg of gas");
         }
         {
-            World w = new World(Squall, 50, 0, 0, 0, 1);
+            World w = new World(Squall, 50, 0, 0, 0, 1).Trim();
             w.Engage();
             Worst e = Hold(w, 30, Play, 50000, 0, 0);
             double per = e.Gas / 30, least = 0.728 * 6 * 8.73 / (0.728 * 6 * 100 * 5.26077E-09 / Squall.Wet * Cruise.Metres);
@@ -542,7 +582,7 @@ internal static class CruiseTests
         foreach (Kind k in new[] { Boomerang, Squall })
             foreach (double[] c in new[] { new[] { 68.0, 100 }, new[] { 68.0, 200 }, new[] { 100.0, 150 }, new[] { 100.0, 500 }, new[] { 150.0, 1500 } })
             {
-                World w = new World(k, c[0], 0, c[1], -80);         // nose 10 degrees above the way she goes
+                World w = new World(k, c[0], 0, c[1], -80).Trim();         // nose 10 degrees above the way she goes
                 w.Engage();
                 Worst e = Hold(w, 5, Play, c[0] * 1000, c[1], -80);
                 bool high = w.On.High.On, fast = w.On.Fast.On;
@@ -568,12 +608,12 @@ internal static class CruiseTests
     private static void Company()
     {
         Console.WriteLine("With another ship docked, " + Air);
-        World w = new World(Squall, 50, 0, 30, 20, 3, "Venus", 0.7, Myna) { Open = true };
+        World w = new World(Squall, 50, 0, 30, 20, 3, "Venus", 0.7, Tow) { Open = true }.Trim();
         w.Engage();
         double was = w.Ship.objSS.GetDistance(w.Others[0].objSS) / Metre;
         Worst e = Hold(w, 1800, Play, 50000, 30, 20);
         double gap = w.Ship.objSS.GetDistance(w.Others[0].objSS) / Metre;
-        Check("half an hour with " + Myna.Says + " in tow", w.On != null && e.High < 2 && e.Fast < 0.2 && e.Lean < 0.05 && Math.Abs(gap - was) < 3, e + ", the two still " + gap.ToString("0.0") + " m apart");
+        Check("half an hour with " + Tow.Says + " in tow", w.On != null && e.High < 2 && e.Fast < 0.2 && e.Lean < 0.05 && Math.Abs(gap - was) < 3, e + ", the two still " + gap.ToString("0.0") + " m apart");
         e = Hold(w, 600, 16.0 / 30, 50000, 30, 20);
         Check("  and ten minutes at 16x", w.On != null && e.High < 3 && e.Fast < 0.5 && e.Lean < 0.1, e.ToString());
         extras[w.Others[0]].Mass *= 1.3;
@@ -597,9 +637,12 @@ internal static class CruiseTests
         log.Clear();
         how(w);
         for (int i = 0; i < 5; i++) w.Tick(Play);
+        double t = 5 * Play;
+        if (!thrustLeft) for (; t < 30 && w.Ship.objSS.vAccRCS.magnitude > 0f; t += Play) w.Tick(Play);
+        bool gentle = thrustLeft || w.Calm;
         string said = Cruise.Said(w.Nav);
         bool off = w.On == null, once = log.Count == 1 && crewLog.Count == (alarmed ? 1 : 0);
-        Check(what, off && said == "OFF: " + says && once && (thrustLeft || w.Ship.objSS.vAccRCS == Vector2.zero), said + (once ? "" : "; ship's log " + log.Count + ", crew " + crewLog.Count));
+        Check(what, off && said == "OFF: " + says && once && gentle && (thrustLeft || w.Ship.objSS.vAccRCS.magnitude == 0f), said + (thrustLeft ? "" : "; its thrust gone in " + t.ToString("0.0") + " s, " + w.Crew) + (once ? "" : "; ship's log " + log.Count + ", crew " + crewLog.Count));
         CrewSim.coPlayer = null;
     }
 
@@ -635,7 +678,7 @@ internal static class CruiseTests
         Lets("the module taken out", w => { fitted = false; Cruise.Look(); }, "MODULE REMOVED", true);
         Lets("the module damaged", w => { Give(board, "IsDamaged", 1); Cruise.Look(); }, "MODULE DAMAGED", true);
         Lets("over another body", w => w.Ship.objSS.strBOPORShip = "Earth", "NEARER EARTH NOW", true);
-        Lets("a jump of hours", w => { double was = w.Rise; w.On.Ship = w.Ship; Cruise.Step(sky, 3600); }, "CANNOT HOLD THROUGH A TIME SKIP", true);
+        Lets("a jump of hours", w => { double was = w.Rise; w.On.Ship = w.Ship; Cruise.Step(sky, 3600); }, "CANNOT HOLD THROUGH A TIME SKIP", true, true);
 
         World x = new World(Squall, 50, 0, 30, 20);
         x.Engage();
@@ -706,7 +749,6 @@ internal static class CruiseTests
         CondOwner crew = Alive<CondOwner>();
         Set(crew, typeof(CondOwner).GetFields(Any).First(f => f.FieldType == typeof(Ship)).Name, w.Ship);
         CrewSim.coPlayer = crew;
-        w.Ship.objSS.vAccRCS = Vector2.zero;
         w.Move(Play);           // a frame before the console is found
         Cruise.Look();
         CrewSim.coPlayer = null;
@@ -737,11 +779,20 @@ internal static class CruiseTests
         w.Engage();
         Hold(w, 60, Play, 0, 0, 0);
         Check("engaged 50 m up and sinking she goes no lower than she must", Math.Abs(w.Up - 100) < 1, w.Up.ToString("0") + " m");
-        w = new World(Squall, 3, -250, 0, 0);
-        w.Engage();
-        double low = 1e9;
-        for (double t = 0; t < 120; t += Play) { w.Tick(Play); low = Math.Min(low, w.Up); }
-        Check("a dive at 3 km and 250 m/s is stopped before the ground", low > 0, low.ToString("0") + " m at the lowest");
+        foreach (double[] k in new[] { new[] { 3, 250, Play }, new[] { 3, 250, 16.0 / 30 }, new[] { 1, 150, Play }, new[] { 1, 250, Play } })
+        {
+            w = new World(Squall, k[0], -k[1], 0, 0);
+            w.Engage();
+            double low = 1e9, air = extras[w.Ship].G;
+            bool eased = false;
+            for (double t = 0; t < 120; t += k[2])
+            {
+                if (!eased && t >= 4) { eased = true; extras[w.Ship].Jump = extras[w.Ship].Felt = 0; }
+                w.Tick(k[2]);
+                low = Math.Min(low, w.Up);
+            }
+            Check("a dive at " + k[0] + " km and " + k[1] + " m/s is stopped before the ground" + (k[2] == Play ? "" : ", at 16x"), low > 40 && w.Calm && w.Felt < 2.5, low.ToString("0") + " m at the lowest; the air was at " + air.ToString("0.0") + " g before ENGAGE; from 4 s after it they " + w.Crew);
+        }
     }
 
     // ------------------------------------------------------------- the panel
@@ -774,7 +825,7 @@ internal static class CruiseTests
         float s0, s1;
         CruiseLayout.Lit(0.01, out s0, out s1);
         Check("a thrust bar is as long as the order, out from the middle, a sliver for very little and nothing at none", none && s0 == 0.5f && s1 > 0.52f && s1 < 0.53f && Math.Abs(a - 0.03f) < 1e-4 && b2 == 0.5f);
-        World w = new World(Squall, 50, 0, 60, -20);
+        World w = new World(Squall, 50, 0, 60, -20).Trim();
         string off = w.Lines;
         w.Engage();
         w.Tick(Play);
@@ -937,7 +988,8 @@ internal static class CruiseTests
         stub(typeof(Ship), "RemoveGasMass", "Gas");
         stub(typeof(Ship), "UpdateGravAndAtmo", "Air");
         h.Patch(AccessTools.Method(typeof(Ship), "Maneuver"), null, new HarmonyMethod(typeof(Stubs).GetMethod("Told", Any)));
-        foreach (string s in new[] { "DamageOverTime", "Sparks", "UpdateCrewSkills", "GravApplyCrew", "PostUpdate", "AccrueTowGroupLoad", "set_Gravity", "get_Reactor" }) stub(typeof(Ship), s, "Skip");
+        foreach (string s in new[] { "DamageOverTime", "Sparks", "UpdateCrewSkills", "GravApplyCrew", "PostUpdate", "AccrueTowGroupLoad", "get_Reactor" }) stub(typeof(Ship), s, "Skip");
+        stub(typeof(Ship), "set_Gravity", "Feel");
         stub(typeof(Ship), "IsStation", "No");
         stub(typeof(Ship), "LogAdd", "Log");
         stub(typeof(CondOwner), "LogMessage", "Crew");

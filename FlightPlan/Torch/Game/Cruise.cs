@@ -27,6 +27,11 @@ namespace FlightPlan
         internal CruiseOrder Last;          // what was ordered for the step just flown, as it went out
         internal Amber High, Fast;
         internal double Jets = 1.0;         // what the thrusters really give, over what the ship's figures say
+        internal double FeltX = double.NaN, FeltY, HadX, HadY;      // what those aboard felt through the last step and the thrust in it, m/s2; NaN before the first
+        internal double Borne = double.PositiveInfinity;            // the most they have had to feel ever since it was engaged, m/s2
+        internal bool Dead;                 // there was no thrust to be had
+        internal Ship.EngineMode Mode;      // the console's, as last read
+        internal bool Off;                  // it has let go, and its thrust is dying away
         internal readonly HashSet<string> Alongside = new HashSet<string>();        // what was docked when it began
     }
 
@@ -45,22 +50,28 @@ namespace FlightPlan
 
         internal static Cruising On(Ship ship)
         {
-            for (int i = 0; i < All.Count; i++) if (ReferenceEquals(All[i].Ship, ship)) return All[i];
+            for (int i = 0; i < All.Count; i++) if (!All[i].Off && ReferenceEquals(All[i].Ship, ship)) return All[i];
             return null;
+        }
+
+        /// <summary>Whether it is thrusting on this ship: on, or letting go gently.</summary>
+        internal static bool Pushing(Ship ship)
+        {
+            for (int i = 0; i < All.Count; i++) if (ReferenceEquals(All[i].Ship, ship)) return true;
+            return false;
         }
 
         internal static Cruising From(CondOwner nav)
         {
-            for (int i = 0; i < All.Count; i++) if (ReferenceEquals(All[i].Nav, nav)) return All[i];
+            for (int i = 0; i < All.Count; i++) if (!All[i].Off && ReferenceEquals(All[i].Nav, nav)) return All[i];
             return null;
         }
 
-        /// <summary>The one flying this ship, or one docked to it: they move as one.</summary>
-        private static Cruising Over(Ship ship)
+        /// <summary>The one flying this ship, or one docked to it: they move as one. off: the one letting go of it.</summary>
+        private static Cruising Over(Ship ship, bool off = false)
         {
-            Cruising c = On(ship);
-            if (c != null || ship == null || ship.objSS == null || ship.objSS._dockGroup == null) return c;
-            for (int i = 0; i < All.Count; i++) if (ReferenceEquals(All[i].Ship.objSS._dockGroup, ship.objSS._dockGroup)) return All[i];
+            DockGroup g = ship == null || ship.objSS == null ? null : ship.objSS._dockGroup;
+            for (int i = 0; i < All.Count; i++) if (All[i].Off == off && (ReferenceEquals(All[i].Ship, ship) || (g != null && All[i].Ship.objSS != null && ReferenceEquals(All[i].Ship.objSS._dockGroup, g)))) return All[i];
             return null;
         }
 
@@ -137,13 +148,15 @@ namespace FlightPlan
             ShipSitu at = ship.objSS;
             double ax, ay;
             Air(ship, out ax, out ay);
+            ax += at.vAccIn.x * Metres;
+            ay += at.vAccIn.y * Metres;
             Vector2 pull = CrewSim.system.GetGravAccel(body, at);
             return new CruiseSight
             {
                 X = (at.vPosx - body.dXReal) * Metres, Y = (at.vPosy - body.dYReal) * Metres,
                 VX = (at.vVelX - body.dVelX) * Metres, VY = (at.vVelY - body.dVelY) * Metres,
                 Rot = at.fRot, Spin = at.fW, Dt = dt,
-                PullX = (pull.x + at.vAccIn.x) * Metres + ax, PullY = (pull.y + at.vAccIn.y) * Metres + ay,
+                PullX = pull.x * Metres + ax, PullY = pull.y * Metres + ay, AirX = ax, AirY = ay,
                 Floor = Ground(ship, body) + CruiseKeys.LowestKm * 500.0
             };
         }
@@ -153,14 +166,22 @@ namespace FlightPlan
         {
             Ship ship = c.Ship;
             ShipSitu at = ship.objSS;
-            Ship.EngineMode mode = Mode(c.Nav);
+            if (!c.Off) c.Mode = Mode(c.Nav);
+            Ship.EngineMode mode = c.Mode;
             double rotors, jets;
             Power(ship, ref mode, out rotors, out jets);
             CruiseSight s = See(ship, body, dt);
             s.Full = rotors + jets * c.Jets;
             s.Twist = mode == Ship.EngineMode.RCS || Momentum == null ? 0.0 : Momentum(ship);
-            CruiseOrder o = CruiseLaw.Step(c.Set, s);
-            c.High.Tell(o.HighShort, dt);
+            if (double.IsNaN(c.FeltX)) Feel(c, s, at.vAccRCS.x * Metres, at.vAccRCS.y * Metres);
+            s.FeltX = c.FeltX;
+            s.FeltY = c.FeltY;
+            c.Borne = Math.Min(c.Borne, Math.Sqrt(c.FeltX * c.FeltX + c.FeltY * c.FeltY));
+            s.Borne = c.Borne;
+            s.HadX = c.HadX;
+            s.HadY = c.HadY;
+            CruiseOrder o = c.Off ? CruiseLaw.Fade(s) : CruiseLaw.Step(c.Set, s);
+            c.High.Tell(o.HighShort || c.Dead, dt);
             c.Fast.Tell(o.SpeedShort, dt);
             at.vAccRCS = Vector2.zero;
             at.fA = 0f;
@@ -171,9 +192,21 @@ namespace FlightPlan
             if (float.IsNaN(at.vAccRCS.x) || float.IsNaN(at.vAccRCS.y)) at.vAccRCS = Vector2.zero;
             double got = at.vAccRCS.magnitude * Metres, asked = Math.Sqrt(o.X * o.X + o.Y * o.Y);
             if (rotors + jets <= 0.0) o.X = o.Y = 0.0;
-            // Hot-gas jets push harder than the ship's figures say, worn or empty ones less.
-            else if (jets > 0.0 && asked > 0.02) c.Jets += (Math.Max(0.02, Math.Min(5.0, (got / asked - rotors) / jets)) - c.Jets) * dt / (dt + 2.0);
+            // Hot-gas jets push harder than the ship's figures say, worn ones less.
+            c.Dead = got < 0.05 * asked * s.Full;
+            double cos = Math.Cos(s.Rot), sin = Math.Sin(s.Rot), sure = c.Dead ? 0.0 : s.Full;
+            Feel(c, s, (o.X * cos - o.Y * sin) * sure, (o.X * sin + o.Y * cos) * sure);
+            if (!c.Dead && jets > 0.0 && asked > 0.002) c.Jets += (Math.Max(0.02, Math.Min(5.0, (got / asked - rotors) / jets)) - c.Jets) * dt / (dt + 2.0);
             c.Last = o;
+        }
+
+        /// <summary>Remembers what those aboard feel with this thrust: the sum the game takes for it.</summary>
+        private static void Feel(Cruising c, CruiseSight s, double x, double y)
+        {
+            c.HadX = x;
+            c.HadY = y;
+            c.FeltX = x + s.AirX;
+            c.FeltY = y + s.AirY;
         }
 
         // ------------------------------------------------------------- engaging, tuning and letting go
@@ -203,6 +236,8 @@ namespace FlightPlan
             // From a hover, a speed set later goes the way the nose leans, or anticlockwise with the nose straight up or down.
             c.Set = new CruiseSet { Body = body.strName, Radius = Math.Max(r, Ground(ship, body) + CruiseKeys.LowestKm * 1000.0), Speed = hover ? 0.0 : Math.Abs(along), Angle = lean,
                 Way = hover ? (Math.Sin(lean) < -0.05 ? -1 : 1) : along < 0.0 ? -1 : 1 };
+            Cruising going = Over(ship, true);      // on again while still letting go
+            if (going != null) All.Remove(going);
             Begin(c);
             Dictionary<string, string> map = Flights.Memory(nav);
             if (map != null) map.Remove(SayKey);
@@ -213,7 +248,7 @@ namespace FlightPlan
         {
             foreach (Ship d in c.Ship.GetAllDockedShips()) if (d != null) c.Alongside.Add(d.strRegID);
             All.Add(c);         // first, so the ship cannot be put back on rails
-            if (c.Ship.objSS.bOrbitLocked) c.Ship.UnlockFromOrbit();
+            if (c.Ship.objSS.bOrbitLocked) { c.FeltX = c.FeltY = 0.0; c.Ship.UnlockFromOrbit(); }       // held to an orbit nothing is felt
         }
 
         internal static double AltitudeKm(Cruising c)
@@ -242,23 +277,18 @@ namespace FlightPlan
 
         /// <summary>
         /// Lets go, and says why once: on the panel and in the ship's log, and unless it was the pilot's own hand on the
-        /// console, on the console with its alarm and to the crew. idle: nobody else is thrusting, so the thrusters stop.
+        /// console, on the console with its alarm and to the crew. idle: nobody else is thrusting, so its thrust dies away gently, or stops if there is no flying left to do.
         /// </summary>
         internal static void Drop(Cruising c, string why, bool own = false, bool idle = true)
         {
-            if (!All.Remove(c)) return;
+            if (c.Off || !All.Remove(c)) return;
             CondOwner nav = c.Nav;
             // A console that loses its power is a new thing under the old one's name.
             if (nav == null || nav.bDestroyed) { nav = null; if (DataHandler.mapCOs != null && c.NavId != null) DataHandler.mapCOs.TryGetValue(c.NavId, out nav); }
             Dictionary<string, string> map = Flights.Memory(nav);
             if (map != null) { map.Remove(OnKey); map[SayKey] = "OFF: " + why; }
             if (c.Ship == null || c.Ship.bDestroyed || c.Ship.objSS == null) return;
-            if (idle)
-            {
-                Ours = true;
-                try { c.Ship.Maneuver(0f, 0f, 0f, 0, 0.01f); }
-                finally { Ours = false; }
-            }
+            if (idle) { c.Off = true; All.Add(c); }
             string say = "Cruise is off: " + why.ToLowerInvariant() + ".";
             c.Ship.LogAdd(say, StarSystem.fEpoch, true);
             if (own) return;
@@ -278,15 +308,35 @@ namespace FlightPlan
 
         internal static void Step(StarSystem sys, double dt)
         {
-            for (int i = All.Count - 1; i >= 0; i--)
+            for (int i = All.Count - 1; i >= 0; i--) if (!All[i].Off) Hold(All[i], dt);
+            for (int i = All.Count - 1; i >= 0; i--) if (All[i].Off) Ease(All[i], dt);
+        }
+
+        private static void Hold(Cruising c, double dt)
+        {
+            bool own, idle;
+            string why = Trouble(c, dt, out own, out idle);
+            if (why != null) { Drop(c, why, own, idle); return; }
+            if (c.Ship.objSS.bOrbitLocked) c.Ship.UnlockFromOrbit();
+            Fly(c, Body(c.Ship), dt);
+        }
+
+        /// <summary>One more step of letting go: until the thrust is gone, or there is somebody else flying or nothing left to fly.</summary>
+        private static void Ease(Cruising c, double dt)
+        {
+            Ship ship = c.Ship;
+            if (ship == null || ship.bDestroyed || ship.objSS == null) { All.Remove(c); return; }
+            if (Say.Hand(ship) || Flights.On(ship) != null || Piloted(ship)) { All.Remove(c); return; }
+            BodyOrbit body = Body(ship);
+            if (body != null && !Flights.Held(ship) && dt < Flights.SkipFrom)
             {
-                Cruising c = All[i];
-                bool own, idle;
-                string why = Trouble(c, dt, out own, out idle);
-                if (why != null) { Drop(c, why, own, idle); continue; }
-                if (c.Ship.objSS.bOrbitLocked) c.Ship.UnlockFromOrbit();
-                Fly(c, Body(c.Ship), dt);
+                Fly(c, body, dt);
+                if (Math.Abs(c.Last.X) + Math.Abs(c.Last.Y) > 1e-5) return;
             }
+            All.Remove(c);
+            Ours = true;
+            try { ship.Maneuver(0f, 0f, 0f, 0, 0.01f); }
+            finally { Ours = false; }
         }
 
         /// <summary>Why it must let go now, or null.</summary>
@@ -314,7 +364,7 @@ namespace FlightPlan
         internal static void Look()
         {
             for (int i = All.Count - 1; i >= 0; i--)
-                if (All[i].Nav != null && !All[i].Nav.bDestroyed && !CruiseChip.In(All[i].Nav, false)) Drop(All[i], CruiseChip.In(All[i].Nav, true) ? "MODULE DAMAGED" : "MODULE REMOVED");
+                if (!All[i].Off && All[i].Nav != null && !All[i].Nav.bDestroyed && !CruiseChip.In(All[i].Nav, false)) Drop(All[i], CruiseChip.In(All[i].Nav, true) ? "MODULE DAMAGED" : "MODULE REMOVED");
             if (CrewSim.coPlayer == null || CrewSim.coPlayer.ship == null) return;
             Resume(CrewSim.coPlayer.ship);
             foreach (Ship s in CrewSim.coPlayer.ship.GetAllDockedShips()) Resume(s);
@@ -349,13 +399,13 @@ namespace FlightPlan
         internal static string Names()
         {
             List<string> all = new List<string>();
-            foreach (Cruising c in All) if (c.Ship != null && !c.Ship.bDestroyed) all.Add(c.Ship.strRegID);
+            foreach (Cruising c in All) if (!c.Off && c.Ship != null && !c.Ship.bDestroyed) all.Add(c.Ship.strRegID);
             return all.Count == 0 ? null : string.Join(", ", all.ToArray());
         }
 
         internal static BodyOrbit Under()
         {
-            foreach (Cruising c in All) { BodyOrbit b = Body(c.Ship); if (b != null) return b; }
+            foreach (Cruising c in All) if (!c.Off) { BodyOrbit b = Body(c.Ship); if (b != null) return b; }
             return null;
         }
 
@@ -363,9 +413,10 @@ namespace FlightPlan
         internal static bool Asked(Ship ship, float x, float y, float r)
         {
             if (Ours || All.Count == 0) return true;
-            Cruising c = Over(ship);
-            if (c == null) return true;
+            Cruising c = Over(ship), going = c == null ? Over(ship, true) : null;
+            if (c == null && going == null) return true;
             if (!Flights.Ours && Math.Abs(x) + Math.Abs(y) + Math.Abs(r) <= 1E-05f) return false;        // the console, with nothing pressed
+            if (c == null) { All.Remove(going); return true; }
             Drop(c, Flights.Ours ? "FLIGHT PLAN RUNNING" : Piloted(ship) ? "AUTOPILOT HAS THE SHIP" : "HAND ON THE CONTROLS", true, false);
             return true;
         }
@@ -426,7 +477,7 @@ namespace FlightPlan
     [HarmonyPatch(typeof(Ship), "CanFollowOrbit")]
     internal static class CruiseNoRailsPatch
     {
-        private static void Postfix(Ship __instance, ref bool __result) { if (__result && Cruise.Any && Cruise.On(__instance) != null) __result = false; }
+        private static void Postfix(Ship __instance, ref bool __result) { if (__result && Cruise.Any && Cruise.Pushing(__instance)) __result = false; }
     }
 
     [HarmonyPatch(typeof(DockGroup), "CanFollowOrbit")]
@@ -435,7 +486,7 @@ namespace FlightPlan
         private static void Postfix(DockGroup __instance, ref bool __result)
         {
             if (!__result || !Cruise.Any) return;
-            foreach (DockGroupMember m in __instance.DockedShips) if (m != null && Cruise.On(m.Ship) != null) { __result = false; return; }
+            foreach (DockGroupMember m in __instance.DockedShips) if (m != null && Cruise.Pushing(m.Ship)) { __result = false; return; }
         }
     }
 
@@ -444,7 +495,7 @@ namespace FlightPlan
     {
         private static bool Prefix(Ship __instance, ref BodyOrbit __result)
         {
-            if (!Cruise.Any || Cruise.On(__instance) == null) return true;
+            if (!Cruise.Any || !Cruise.Pushing(__instance)) return true;
             __result = null;
             return false;
         }
