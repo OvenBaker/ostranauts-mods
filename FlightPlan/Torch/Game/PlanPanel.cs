@@ -48,11 +48,11 @@ namespace FlightPlan
                 holder.SetActive(false);
                 UnityEngine.Object.DontDestroyOnLoad(holder);
             }
-            good = Lay(stock, Chip.Panel, true);
             bad = Lay(stock, Chip.Panel + "Dmg", false);
             GameObject broken = Resources.Load<GameObject>("GUIShip/GUIOrbitDraw/NavModCoursePlotDmg");
             Transform cover = broken == null ? null : broken.transform.Find("Container/pnlDamage");
             if (cover != null) UnityEngine.Object.Instantiate(cover.gameObject, bad.transform.Find("Container"), false).name = "pnlDamage";
+            good = Lay(stock, Chip.Panel, true);
             return true;
         }
 
@@ -103,8 +103,7 @@ namespace FlightPlan
             run.SetAsLastSibling();
             run.name = "chkRun";
             run.GetComponent<Toggle>().onValueChanged = new Toggle.ToggleEvent();
-            Word(run.Find("Background/lblOff"), "RUN");
-            Word(run.Find("Background/Checkmark/lblOn"), "STOP");
+            Print(run, Layout.Run);
 
             foreach (Transform t in new[] { title, screen, key, toLeft, toRight }) UnityEngine.Object.DestroyImmediate(t.gameObject);
             if (works) go.AddComponent<PlanPanel>();
@@ -116,12 +115,42 @@ namespace FlightPlan
             return go;
         }
 
-        internal static void Word(Transform t, string text)
+        /// <summary>
+        /// Prints one word on a stock lit key, made as the game makes its own: the same word on its dark half and its lit half, which
+        /// the game's GUIBtnLitRim shows when the key is on. What is on a key never changes, only the light. To the game's bright rim and letters this
+        /// adds a glow behind the word, a lit lamp's off its Warnings panel, since at this size the rim alone is hard to tell from dark.
+        /// </summary>
+        internal static void Print(Transform key, string word)
         {
-            TMP_Text w = t == null ? null : t.GetComponent<TMP_Text>();
-            if (w == null) return;
-            w.enableWordWrapping = false;
-            w.text = text;
+            Transform dark = key.Find("Background/lblOff"), lit = key.Find("Background/Checkmark/lblOn");
+            GameObject half = new GameObject("lblOn", typeof(RectTransform));       // the name GUIBtnLitRim looks for
+            half.transform.SetParent(lit.parent, false);
+            Place(half.transform, 0f, 0f, 1f, 1f);
+            half.layer = key.gameObject.layer;
+            GameObject warns = Resources.Load<GameObject>("GUIShip/GUIOrbitDraw/NavModWarnings");
+            Transform lamp = warns == null ? null : warns.transform.Find("Container/bmpEngageDock");
+            if (lamp != null)
+            {
+                GameObject glow = new GameObject("glow", typeof(RectTransform), typeof(Image));
+                glow.layer = half.layer;
+                glow.transform.SetParent(half.transform, false);
+                Place(glow.transform, Layout.Glow);
+                Image i = glow.GetComponent<Image>();
+                i.sprite = lamp.GetComponent<GUILamp>().aSprites[1];
+                i.color = new Color(Layout.GlowTint, Layout.GlowTint, Layout.GlowTint);
+                i.raycastTarget = false;
+            }
+            lit.name = "word";
+            lit.SetParent(half.transform, false);
+            half.SetActive(false);
+            foreach (Transform t in new[] { dark, lit })
+            {
+                TMP_Text w = t.GetComponent<TMP_Text>();
+                w.enableWordWrapping = false;
+                w.text = word;
+                Place(t, Layout.Word);
+            }
+            dark.GetComponent<TMP_Text>().color = new Color(0.625f, 0.625f, 0.625f);       // the stock key's own dark grey cannot be read at this size
         }
 
         /// <summary>A stock key with nothing of its old work left on it.</summary>
@@ -175,7 +204,7 @@ namespace FlightPlan
     /// <summary>
     /// The screen has two pages. The plan: up to ten steps, each beside its key, which opens it. A step: what it is on the
     /// left, what can be done with it on the right, and the - and + keys for its amount. While the plan is flown it is the plan
-    /// page that shows, and only STOP answers.
+    /// page that shows, and only the lit RUN key answers: pressed again, it stops the plan.
     /// </summary>
     internal sealed class PlanPanel : NavModBase
     {

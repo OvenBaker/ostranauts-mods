@@ -551,6 +551,11 @@ namespace FlightPlan
         internal static readonly Box Hazard = new Box(0.74f, 0.028f, 0.865f, 0.182f), RunKey = new Box(0.7555f, 0.041f, 0.8495f, 0.169f);
         internal static readonly string[] Presses = { "--", "-", "+", "++" };
 
+        // On a lit key: its word, and the glow behind it when it is on, white times this.
+        internal const string Run = "RUN";
+        internal static readonly Box Word = new Box(0.2f, 0.2f, 0.8f, 0.8f), Glow = new Box(0.13f, 0.12f, 0.87f, 0.88f);
+        internal const float GlowTint = 0.55f;
+
         /// <summary>The key beside a line of the screen; side 0 is the left.</summary>
         internal static Box Key(int side, int row)
         {

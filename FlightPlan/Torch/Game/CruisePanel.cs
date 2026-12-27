@@ -1,5 +1,5 @@
 // Cruise's panel on the nav console, a quarter of it wide and a fifth high. The plate, title, small lettering and black windows
-// are Flight Dynamics' own; the keys, the engage button and its hazard stripes are Course Plot's; the lamp and the light behind the button are Warnings'.
+// are Flight Dynamics' own; the keys, the engage button and its hazard stripes are Course Plot's; the glow behind the button is a Warnings lamp's.
 // What is printed is put on by Lay, the same on a sound panel and a damaged one, and never changes: only the light behind it does,
 // and the figures in the four windows. Nothing is drawn but the
 // lit part of the two thrust bars, which is a plain strip as long as the order it stands for. Where things go is in
@@ -17,9 +17,7 @@ namespace FlightPlan
 {
     internal static class CruisePanels
     {
-        internal static readonly Color Pale = new Color(0.8275f, 0.8275f, 0.8275f), Amber = new Color(1f, 0.8471f, 0f), Grey = new Color(0.625f, 0.625f, 0.625f), Green = new Color(0.35f, 0.72f, 0.42f);
-        internal static readonly Color Ink = new Color(0.06f, 0.05f, 0.04f);        // the print on the button with the light behind it
-        private static readonly Color Glow = new Color(1f, 0.78f, 0.2f);            // the warning lamp's amber glass, over the game's white lamp
+        internal static readonly Color Pale = new Color(0.8275f, 0.8275f, 0.8275f), Grey = new Color(0.625f, 0.625f, 0.625f), Green = new Color(0.35f, 0.72f, 0.42f);
         private static GameObject holder, good, bad;
 
         /// <summary>Puts this console's Cruise panel where the console will find it.</summary>
@@ -33,24 +31,23 @@ namespace FlightPlan
 
         private static bool Build()
         {
-            GameObject plate = Resources.Load<GameObject>("GUIShip/GUIOrbitDraw/NavModFlightDynamics"), keys = Resources.Load<GameObject>("GUIShip/GUIOrbitDraw/NavModCoursePlot"), warns = Resources.Load<GameObject>("GUIShip/GUIOrbitDraw/NavModWarnings");
-            Transform lamp = warns == null ? null : warns.transform.Find("Container/bmpEngageDock");
-            if (plate == null || keys == null || lamp == null) { Report.Once("The panels to build Cruise's from were not found", new Exception("no prefab")); return false; }
+            GameObject plate = Resources.Load<GameObject>("GUIShip/GUIOrbitDraw/NavModFlightDynamics"), keys = Resources.Load<GameObject>("GUIShip/GUIOrbitDraw/NavModCoursePlot");
+            if (plate == null || keys == null) { Report.Once("The panels to build Cruise's from were not found", new Exception("no prefab")); return false; }
             if (holder == null)
             {
                 holder = new GameObject("CruisePanels");
                 holder.SetActive(false);
                 UnityEngine.Object.DontDestroyOnLoad(holder);
             }
-            bad = Lay(plate, keys.transform.Find("Container"), lamp, CruiseChip.Panel + CruiseChip.Dmg, false);
+            bad = Lay(plate, keys.transform.Find("Container"), CruiseChip.Panel + CruiseChip.Dmg, false);
             GameObject broken = Resources.Load<GameObject>("GUIShip/GUIOrbitDraw/NavModFlightDynamicsDmg");
             Transform cover = broken == null ? null : broken.transform.Find("Container/pnlDamage");
             if (cover != null) UnityEngine.Object.Instantiate(cover.gameObject, bad.transform.Find("Container"), false).name = "pnlDamage";
-            good = Lay(plate, keys.transform.Find("Container"), lamp, CruiseChip.Panel, true);
+            good = Lay(plate, keys.transform.Find("Container"), CruiseChip.Panel, true);
             return true;
         }
 
-        private static GameObject Lay(GameObject plate, Transform keys, Transform lamp, string name, bool works)
+        private static GameObject Lay(GameObject plate, Transform keys, string name, bool works)
         {
             GameObject go = UnityEngine.Object.Instantiate(plate, holder.transform, false);     // the holder is off, so nothing on it wakes
             go.name = name;
@@ -73,6 +70,7 @@ namespace FlightPlan
                     TMP_Text v = Window(well, box, "well" + row + i, CruiseLayout.Well(row, i));
                     Panels.Place(v.transform, 0.03f, 0f, 0.97f, 1f);
                     v.fontSizeMax = CruiseLayout.Lettering;
+                    v.color = Pale;
                 }
                 for (int i = 0; i < 4; i++)
                 {
@@ -93,26 +91,10 @@ namespace FlightPlan
                 mid.anchorMax = new Vector2(0.505f, 0.9f);
                 UnityEngine.Object.DestroyImmediate(none.gameObject);
             }
-            Transform warn = Panels.Copy(lamp, box, "lampShort", CruiseLayout.Lamp);
-            for (int i = warn.childCount - 1; i >= 0; i--) UnityEngine.Object.DestroyImmediate(warn.GetChild(i).gameObject);        // its label is beside it, to be read lit or dark
-            warn.GetComponent<Image>().color = Glow;
-            warn.GetComponent<Image>().raycastTarget = false;
-            Word(label, box, "lblShort", CruiseLayout.Short, CruiseLayout.LampLabel, TextAlignmentOptions.Left);
             Panels.Copy(keys.Find("bmpCourseCaution"), box, "bmpCaution", CruiseLayout.Hazard);
             Transform run = Panels.Copy(keys.Find("chkCourseEngage"), box, "chkEngage", CruiseLayout.Engage);
             run.GetComponent<Toggle>().onValueChanged = new Toggle.ToggleEvent();
-            // The stock key has a word for off and another for on. This has one, printed over the light.
-            UnityEngine.Object.DestroyImmediate(run.Find("Background/Checkmark/lblOn").gameObject);
-            RectTransform face = Strip(run.Find("Background"), "face", Color.white);
-            face.GetComponent<Image>().sprite = lamp.GetComponent<GUILamp>().aSprites[1];
-            Panels.Place(face, CruiseLayout.Face);
-            face.gameObject.SetActive(false);
-            Transform legend = run.Find("Background/lblOff");
-            legend.name = "legend";
-            legend.SetAsLastSibling();
-            Panels.Word(legend, CruiseLayout.Engages);
-            Panels.Place(legend, CruiseLayout.Legend);
-            legend.GetComponent<TMP_Text>().color = Grey;       // the stock key's own dark grey cannot be read at this size
+            Panels.Print(run, CruiseLayout.Engages);
             UnityEngine.Object.DestroyImmediate(label.gameObject);
             UnityEngine.Object.DestroyImmediate(well.gameObject);
             if (works) go.AddComponent<CruisePanel>();
@@ -164,9 +146,6 @@ namespace FlightPlan
         private readonly Button[,] presses = new Button[2, 4];
         private readonly GUIPointerListener[,] held = new GUIPointerListener[2, 4];
         private readonly RectTransform[] lit = new RectTransform[2];
-        private TMP_Text legend;
-        private GameObject face;
-        private GUILamp warn;
         private Toggle engage;
         private bool wired, setting;
         private int down = -1;              // the key being held: four to a row
@@ -188,9 +167,6 @@ namespace FlightPlan
                     }
                     lit[row] = (RectTransform)box.Find("bar" + row + "/lit");
                 }
-                warn = box.Find("lampShort").GetComponent<GUILamp>();
-                legend = box.Find("chkEngage/Background/legend").GetComponent<TMP_Text>();
-                face = box.Find("chkEngage/Background/face").gameObject;
                 engage = box.Find("chkEngage").GetComponent<Toggle>();
                 engage.onValueChanged.AddListener(isOn => { if (!setting) { if (isOn) On(); else Off(); } });
                 wired = true;
@@ -261,12 +237,7 @@ namespace FlightPlan
                 try { engage.isOn = c != null; } finally { setting = false; }
             }
             string[] s = Lines(COSelf.ship, c);
-            for (int i = 0; i < 4; i++) Figure(values[i / 2, i % 2], s[i], i % 2 == 1 && c != null && (i < 2 ? c.High.On : c.Fast.On) ? CruisePanels.Amber : CruisePanels.Pale);
-            // Lit or dark, and nothing else.
-            if (face.activeSelf != (c != null)) face.SetActive(c != null);
-            Color ink = c != null ? CruisePanels.Ink : CruisePanels.Grey;
-            if (legend.color != ink) legend.color = ink;
-            warn.State = c != null && (c.High.On || c.Fast.On) ? GUILamp.STATE_ON : GUILamp.STATE_OFF;
+            for (int i = 0; i < 4; i++) if (values[i / 2, i % 2].text != s[i]) values[i / 2, i % 2].text = s[i];
             for (int i = 0; i < 2; i++)
             {
                 float a, b;
@@ -274,12 +245,6 @@ namespace FlightPlan
                 if (lit[i].anchorMin.x != a) lit[i].anchorMin = new Vector2(a, lit[i].anchorMin.y);
                 if (lit[i].anchorMax.x != b) lit[i].anchorMax = new Vector2(b, lit[i].anchorMax.y);
             }
-        }
-
-        private static void Figure(TMP_Text t, string s, Color c)
-        {
-            if (t.text != s) t.text = s;
-            if (t.color != c) t.color = c;
         }
 
         /// <summary>The altitude set and present, the airspeed set and present: what the four windows show. Both airspeeds are the part along the horizon, which is what is held.</summary>

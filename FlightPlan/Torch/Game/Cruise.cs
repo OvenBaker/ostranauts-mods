@@ -25,12 +25,10 @@ namespace FlightPlan
         internal string NavId;              // its name, for when losing power has put another in its place
         internal CruiseSet Set;
         internal CruiseOrder Last;          // what was ordered for the step just flown, as it went out
-        internal Amber High, Fast;
         internal double Jets = 1.0;         // what the thrusters really give, over what the ship's figures say
         internal double FeltX = double.NaN, FeltY, HadX, HadY;      // what those aboard felt through the last step and the thrust in it, m/s2; NaN before the first
         internal double Borne = double.PositiveInfinity;            // the most they have had to feel ever since it was engaged, m/s2
         internal bool Levelling = true;     // it has yet to come out of the climb or dive it was engaged in
-        internal bool Dead;                 // there was no thrust to be had
         internal Ship.EngineMode Mode;      // the console's, as last read
         internal bool Off;                  // it has let go, and its thrust is dying away
         internal readonly HashSet<string> Alongside = new HashSet<string>();        // what was docked when it began
@@ -184,8 +182,6 @@ namespace FlightPlan
             s.HadY = c.HadY;
             CruiseOrder o = c.Off ? CruiseLaw.Fade(s) : CruiseLaw.Step(c.Set, s);
             c.Levelling = o.Levelling;
-            c.High.Tell(o.HighShort || c.Dead, dt);
-            c.Fast.Tell(o.SpeedShort, dt);
             at.vAccRCS = Vector2.zero;
             at.fA = 0f;
             Ours = true;
@@ -196,10 +192,10 @@ namespace FlightPlan
             double got = at.vAccRCS.magnitude * Metres, asked = Math.Sqrt(o.X * o.X + o.Y * o.Y);
             if (rotors + jets <= 0.0) o.X = o.Y = 0.0;
             // Hot-gas jets push harder than the ship's figures say, worn ones less.
-            c.Dead = got < 0.05 * asked * s.Full;
-            double cos = Math.Cos(s.Rot), sin = Math.Sin(s.Rot), sure = c.Dead ? 0.0 : s.Full;
+            bool dead = got < 0.05 * asked * s.Full;
+            double cos = Math.Cos(s.Rot), sin = Math.Sin(s.Rot), sure = dead ? 0.0 : s.Full;
             Feel(c, s, (o.X * cos - o.Y * sin) * sure, (o.X * sin + o.Y * cos) * sure);
-            if (!c.Dead && jets > 0.0 && asked > 0.002) c.Jets += (Math.Max(0.02, Math.Min(5.0, (got / asked - rotors) / jets)) - c.Jets) * dt / (dt + 2.0);
+            if (!dead && jets > 0.0 && asked > 0.002) c.Jets += (Math.Max(0.02, Math.Min(5.0, (got / asked - rotors) / jets)) - c.Jets) * dt / (dt + 2.0);
             c.Last = o;
         }
 

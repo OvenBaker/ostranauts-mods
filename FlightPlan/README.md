@@ -51,7 +51,7 @@ It reckons with the thrust and mass you have now, a steady torch, and gas and fu
 
 ## Flying it
 
-**RUN** first stops the ship's spin, then starts step 1. The key lights and becomes **STOP**, which ends the plan at once: thrusters off, and the torch back to standby if the plan lit it. While it runs, the step in hand is amber and counts down, and the other keys do nothing.
+**RUN** first stops the ship's spin, then starts step 1. The button lights. To stop the plan at once, press the lit RUN button: thrusters off, and the torch back to standby if the plan lit it. While it runs, the step in hand is amber and counts down, and the other keys do nothing.
 
 The plan also stops if you touch the flight controls, move the torch lever, start another autopilot or dock, or if the module is taken out or damaged. It will not start while the ship is docked to a station, another autopilot is on, or the torch is lit.
 
@@ -88,7 +88,7 @@ Hold a key down and it repeats; after two seconds the - and + go in the larger s
 - **It keeps the ship's angle to the horizon** as it was when you engaged. Any angle will do.
 - **Rotors or gas** as the engine mode on your console says. On gas it burns your tanks to stay up. Rotors need their electricity.
 - **Your throttle** stays where you set it, and does not limit Cruise.
-- **Not enough thrust?** It gives the altitude all it can, and the airspeed what is left. The one it cannot hold turns amber, and the SHORT OF THRUST lamp lights. It does not let go: in air too thin for your rotors you sink until they bite.
+- **Not enough thrust?** It gives the altitude all it can, and the airspeed what is left. It says nothing about it: NOW does not reach SET. It does not let go either, and keeps trying. In air too thin for your rotors you sink until they bite, and if you get lighter or stronger it takes you back up by itself.
 - **With another ship docked** it holds the pair.
 
 **It lets go** if you press the lit button again, touch a thrust or turn key, start another autopilot or a flight plan, or dock or moor. Also if the console loses power, the module is taken out or damaged, or another planet or moon becomes the nearest. The button goes dark, and the reason goes in the ship's log and yours. If it was not your own doing, the console sounds its alarm too.

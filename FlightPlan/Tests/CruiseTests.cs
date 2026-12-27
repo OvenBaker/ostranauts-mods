@@ -402,7 +402,7 @@ internal static class CruiseTests
                     World w = new World(Squall, 50, 0, v, lean) { Open = true }.Trim();
                     w.Engage();
                     Worst e = Hold(w, 3600, Play, 50000, v, lean);
-                    Check(Squall.Says + ", nose " + (lean == 0 ? "up" : lean == 180 ? "down" : lean == 45 ? "at 45 degrees" : "along the horizon") + ", " + (v == 0 ? "hover" : v + " m/s"), w.On != null && e.High < 0.5 && e.Fast < 0.1 && e.Lean < 0.05 && !w.On.High.On && !w.On.Fast.On && e.Gas == 0 && w.Calm && e.Felt < 1.16, e.ToString());
+                    Check(Squall.Says + ", nose " + (lean == 0 ? "up" : lean == 180 ? "down" : lean == 45 ? "at 45 degrees" : "along the horizon") + ", " + (v == 0 ? "hover" : v + " m/s"), w.On != null && e.High < 0.5 && e.Fast < 0.1 && e.Lean < 0.05 && e.Gas == 0 && w.Calm && e.Felt < 1.16, e.ToString());
                     if (lean == 0 && v == 0 && !real) Console.WriteLine("        panel: " + w.Lines + ", thrust " + w.On.Last.Y.ToString("0.000") + " forward " + w.On.Last.X.ToString("0.000") + " side");
                 }
             foreach (Kind k in new[] { Tricorn, Sundancer, Boomerang })
@@ -522,26 +522,29 @@ internal static class CruiseTests
         foreach (bool on in new[] { false, true })
         {
             Real(on);
-            Console.WriteLine("Short of thrust: " + Myna.Says + " with one lift rotor, full of reactor fuel and with 6 t of cargo, at 68 km, RealHeights " + (real ? "on" : "off"));
-            World w = new World(Myna, 68, 0, 40, 0);
+            int set = on ? 60 : 68;         // with the thinner air of RealHeights her one rotor holds her at 64 km at the most, however light
+            Console.WriteLine("Short of thrust: " + Myna.Says + " with one lift rotor, full of reactor fuel and with 6 t of cargo, at " + set + " km, RealHeights " + (real ? "on" : "off"));
+            World w = new World(Myna, set, 0, 40, 0);
             w.Engage();
-            double amber = -1, t = 0, fastest = 0, firstMax = 1;
+            double t = 0, fastest = 0, firstMax = 1;
             for (; t < 5400;)
             {
                 double dt = Frame(0.1), was = w.Up;
                 w.Tick(dt);
                 t += dt;
-                if (amber < 0 && w.On.High.On) amber = t;
                 if (t > 3 && t < 60) firstMax = Math.Min(firstMax, w.On.Last.Y);
                 fastest = Math.Max(fastest, -w.Rise);
-                if (Math.Abs(t - 120) < dt / 2) Console.WriteLine("        panel, two minutes on: " + w.Lines + ", altitude " + (w.On.High.On ? "amber" : "pale") + ", airspeed " + (w.On.Fast.On ? "amber" : "pale") + ", thrust " + w.On.Last.Y.ToString("0.000") + " forward " + w.On.Last.X.ToString("0.000") + " side");
+                if (Math.Abs(t - 120) < dt / 2) Console.WriteLine("        panel, two minutes on: " + w.Lines + ", thrust " + w.On.Last.Y.ToString("0.000") + " forward " + w.On.Last.X.ToString("0.000") + " side");
             }
             double end = w.Up;
-            Check("the altitude turns amber within two seconds, and it stays engaged", amber > 0 && amber < 2 && w.On != null && w.On.High.On, amber.ToString("0.0") + " s");
+            Check("it stays engaged, still set to what it was, and nothing is said about it", w.On != null && w.Lines.StartsWith(set + ".00 km | ") && w.Lines.Split('|')[2].Trim() == "40.0 m/s" && log.Count + crewLog.Count + alarm.Count == 0, w.Lines);
             Check("all the thrust goes to the height: full forward, nose up", firstMax > 0.98, firstMax.ToString("0.000"));
             Hold(w, 300, 0.1, 0, 0, 0);
-            Check("it sinks until the air holds it, and stays there without bobbing", end < 67000 && Math.Abs(w.Up - end) < 30 && Math.Abs(w.Rise) < 0.2, (end / 1000).ToString("0.00") + " km after an hour and a half, sinking at most " + fastest.ToString("0") + " m/s, " + extras[w.Ship].Kpa.ToString("0") + " kPa; " + w.Crew);
+            Check("it sinks until the air holds it, and stays there without bobbing", end < set * 1000 - 1000 && Math.Abs(w.Up - end) < 30 && Math.Abs(w.Rise) < 0.2, (end / 1000).ToString("0.00") + " km after an hour and a half, sinking at most " + fastest.ToString("0") + " m/s, " + extras[w.Ship].Kpa.ToString("0") + " kPa; " + w.Crew);
             Check("  with nobody thrown", w.Calm && w.Felt < 1.16);
+            extras[w.Ship].Mass = Myna.Dry;
+            t = Until(w, set * 1000, 40, Play, 3600, out double past, out double quick);
+            Check("  the cargo and the fuel gone, she climbs to " + set + " km and goes on at 40 m/s, with no key pressed", t > 0 && past < 5 && calm && log.Count + crewLog.Count + alarm.Count == 0, t.ToString("0") + " s; " + w.Lines + "; " + crew);
         }
         Real(false);
 
@@ -553,9 +556,12 @@ internal static class CruiseTests
             Hold(w, 300, Play, 0, 0, 0);
             double v = w.Along;
             Worst e = Hold(w, 60, Play, 45000, v, 0);
-            Check(Tricorn.Says + " set to " + w.On.Set.Speed + " m/s: the height is held, the airspeed is amber, the altitude is not", e.High < 15 && w.On.Fast.On && !w.On.High.On && v > 60 && v < 659, v.ToString("0") + " m/s; " + e.High.ToString("0.0") + " m out");
+            Check(Tricorn.Says + " set to " + w.On.Set.Speed + " m/s: the height is held and she goes as fast as she can, at full thrust", e.High < 15 && w.On != null && Flat(w) && v > 60 && v < 659, v.ToString("0") + " m/s; " + e.High.ToString("0.0") + " m out");
         }
     }
+
+    /// <summary>Giving all there is, but for the tenth kept in hand for the height.</summary>
+    private static bool Flat(World w) { return Math.Max(Math.Abs(w.On.Last.X), Math.Abs(w.On.Last.Y)) > 0.85; }
 
     private static void Jets()
     {
@@ -576,7 +582,7 @@ internal static class CruiseTests
             Check("nose up it burns what holding her weight takes and no more", per < least * 1.02 && per > least * 0.98, per.ToString("0.00") + " kg a second");
             extras[w.Ship].Gas = 0;
             Hold(w, 5, Play, 0, 0, 0);
-            Check("out of gas: amber, still engaged, falling honestly", w.On != null && w.On.High.On && w.Rise < -20, w.Rise.ToString("0") + " m/s");
+            Check("out of gas: still engaged, falling honestly", w.On != null && w.Rise < -20, w.Rise.ToString("0") + " m/s");
             extras[w.Ship].Gas = 1e6;
             double past, quick, t = Until(w, 50000, 0, Play, 600, out past, out quick);
             Check("  with gas again she goes back up", t > 0, t.ToString("0") + " s");
@@ -601,7 +607,6 @@ internal static class CruiseTests
                 World w = new World(k, c[0], 0, c[1], -80).Trim();         // nose 10 degrees above the way she goes
                 w.Engage();
                 Worst e = Hold(w, 5, Play, c[0] * 1000, c[1], -80);
-                bool high = w.On.High.On, fast = w.On.Fast.On;
                 double fastest = 0, slowest = 0;
                 Worst then = new Worst();
                 for (int i = 0; i < 360; i++)
@@ -610,14 +615,12 @@ internal static class CruiseTests
                     then.High = Math.Max(then.High, b.High); then.Fast = Math.Max(then.Fast, b.Fast); then.Lean = Math.Max(then.Lean, b.Lean);
                     fastest = Math.Max(fastest, w.Along);
                     slowest = Math.Min(slowest, w.Along);
-                    high |= w.On.High.On; fast |= w.On.Fast.On;
                 }
                 e.High = Math.Max(e.High, then.High); e.Fast = Math.Max(e.Fast, then.Fast); e.Lean = Math.Max(e.Lean, then.Lean);
                 double lift = w.Ship.objSS.vAccLift.magnitude / Metre, drag = w.Ship.objSS.vAccDrag.magnitude / Metre;
-                bool kept = !w.On.Fast.On && !w.On.High.On && !high && !fast;
-                double away = Math.Abs(w.Up - c[0] * 1000);
-                Check(k.Name + " at " + c[0] + " km and " + c[1] + " m/s for half an hour", w.On != null && (kept ? e.High < 1 && e.Fast < 0.5 : fastest < c[1] + 1 && slowest > -1 && (away < 5 || w.On.High.On)),
-                    (kept ? e.ToString() : "short of thrust: " + (high ? "altitude" : "") + (high && fast ? " and " : "") + (fast ? "airspeed" : "") + " amber; at the end " + w.Along.ToString("0") + " m/s along, " + (w.Up / 1000).ToString("0.00") + " km up, never faster than " + fastest.ToString("0") + (slowest < 0 ? ", " + (-slowest).ToString("0.0") + " backwards" : "")) + "; lift " + lift.ToString("0.0") + ", drag " + drag.ToString("0.0") + " m/s2");
+                bool kept = e.High < 1 && e.Fast < 0.5;
+                Check(k.Name + " at " + c[0] + " km and " + c[1] + " m/s for half an hour", w.On != null && (kept || (Flat(w) && fastest < c[1] + 1 && slowest > -1)),
+                    (kept ? e.ToString() : "short of thrust, giving all she has: at the end " + w.Along.ToString("0") + " m/s along, " + (w.Up / 1000).ToString("0.00") + " km up, never faster than " + fastest.ToString("0") + (slowest < 0 ? ", " + (-slowest).ToString("0.0") + " backwards" : "")) + "; lift " + lift.ToString("0.0") + ", drag " + drag.ToString("0.0") + " m/s2");
             }
     }
 
@@ -830,7 +833,7 @@ internal static class CruiseTests
         Console.WriteLine("The panel");
         List<KeyValuePair<string, Layout.Box>> all = new List<KeyValuePair<string, Layout.Box>>();
         Action<string, Layout.Box> put = (n, b) => all.Add(new KeyValuePair<string, Layout.Box>(n, b));
-        put("title", CruiseLayout.Title); put("set", CruiseLayout.Set); put("now", CruiseLayout.Now); put("hazard", CruiseLayout.Hazard); put("lamp", CruiseLayout.Lamp); put("lamp label", CruiseLayout.LampLabel);
+        put("title", CruiseLayout.Title); put("set", CruiseLayout.Set); put("now", CruiseLayout.Now); put("hazard", CruiseLayout.Hazard);
         for (int r = 0; r < 2; r++)
         {
             put("label " + r, CruiseLayout.Label(r)); put("bar label " + r, CruiseLayout.BarLabel(r)); put("bar " + r, CruiseLayout.Bar(r));
@@ -865,23 +868,22 @@ internal static class CruiseTests
         Printed();
     }
 
-    // What the panel would do to the parts on it, written down instead of drawn.
+    // What a panel would do to the parts on it, written down instead of drawn.
     private static class Parts
     {
-        internal static readonly List<object> Written = new List<object>();
-        internal static bool Lit;
+        internal static readonly List<object> Written = new List<object>(), Tinted = new List<object>();
         internal static bool Text(object __instance, string __0) { Written.Add(__instance); Field(__instance.GetType(), "m_text").SetValue(__instance, __0); return false; }
-        internal static bool Tint(object __instance, Color __0) { Field(__instance.GetType(), "m_fontColor").SetValue(__instance, __0); return false; }
+        internal static bool Tint(object __instance, Color __0) { Tinted.Add(__instance); Field(__instance.GetType(), "m_fontColor").SetValue(__instance, __0); return false; }
         internal static bool Press(object __instance, bool __0) { Field(__instance.GetType(), "m_IsOn").SetValue(__instance, __0); return false; }
-        internal static bool IsLit(ref bool __result) { __result = Lit; return false; }
-        internal static bool Light(bool __0) { Lit = __0; return false; }
         internal static bool Skip() { return false; }
         internal static bool Zero(ref Vector2 __result) { __result = new Vector2(); return false; }
+        internal static bool None(ref Transform __result) { __result = null; return false; }
     }
 
     private static T Of<T>(object on, string field) { return (T)Field(on.GetType(), field).GetValue(on); }
+    private static TMP_Text[,] Figures(int a, int b) { TMP_Text[,] t = new TMP_Text[a, b]; for (int i = 0; i < a * b; i++) t[i / b, i % b] = Alive<TextMeshProUGUI>(); return t; }
 
-    /// <summary>The panel's own code, run on parts that remember what was done to them: what is printed on it is never written to.</summary>
+    /// <summary>The two panels' own code, run on parts that remember what was done to them: nothing printed on a panel is ever written to.</summary>
     private static void Printed()
     {
         Harmony h = new Harmony("parts");
@@ -889,54 +891,80 @@ internal static class CruiseTests
         stub(typeof(TMP_Text), "set_text", "Text");
         stub(typeof(TMP_Text), "set_color", "Tint");
         stub(typeof(Toggle), "set_isOn", "Press");
-        stub(typeof(GameObject), "get_activeSelf", "IsLit");
-        stub(typeof(GameObject), "SetActive", "Light");
-        stub(typeof(GUILamp), "SetImage", "Skip");
+        stub(typeof(Component), "get_transform", "None");
+        stub(typeof(TMP_Text), "get_transform", "None");
+        h.Patch(AccessTools.Method(typeof(Panels), "Place", new[] { typeof(Transform), typeof(Layout.Box) }), new HarmonyMethod(typeof(Parts).GetMethod("Skip", Any)));
         foreach (string a in new[] { "anchorMin", "anchorMax" }) { stub(typeof(RectTransform), "get_" + a, "Zero"); stub(typeof(RectTransform), "set_" + a, "Skip"); }
         try
         {
             World w = new World(Squall, 50, 0, 60, -20).Trim();
             CruisePanel p = Alive<CruisePanel>();
-            Field(p.GetType(), "COSelf").SetValue(p, w.Nav);
-            TMP_Text[,] figures = new TMP_Text[2, 2];
-            for (int i = 0; i < 4; i++) figures[i / 2, i % 2] = Alive<TextMeshProUGUI>();
-            TMP_Text legend = Alive<TextMeshProUGUI>();
-            Field(legend.GetType(), "m_text").SetValue(legend, CruiseLayout.Engages);
-            GUILamp warn = Alive<GUILamp>();
-            Set(p, "values", figures); Set(p, "legend", legend); Set(p, "warn", warn); Set(p, "face", Alive<GameObject>()); Set(p, "engage", Alive<Toggle>());
-            Set(p, "lit", new[] { Alive<RectTransform>(), Alive<RectTransform>() });
-            Set(p, "wired", true);
-            Parts.Lit = false; Parts.Written.Clear();
+            Set(p, "COSelf", w.Nav);
+            TMP_Text[,] figures = Figures(2, 2);
+            Toggle key = Alive<Toggle>();
+            Set(p, "values", figures); Set(p, "engage", key); Set(p, "lit", new[] { Alive<RectTransform>(), Alive<RectTransform>() }); Set(p, "wired", true);
+            Parts.Written.Clear(); Parts.Tinted.Clear();
             List<string> saw = new List<string>();
-            Func<string, bool, bool, bool> shows = (state, on, amber) =>
+            Func<object, string, Toggle, bool, bool> shows = (panel, state, button, on) =>
             {
-                typeof(CruisePanel).GetMethod("Show", Any).Invoke(p, null);
-                string word = Of<string>(legend, "m_text");
-                saw.Add(state + ": " + word + (Parts.Lit ? " lit" : " dark") + ", lamp " + (warn.State == GUILamp.STATE_ON ? "lit" : "dark"));
-                return word == "ENGAGE" && Parts.Lit == on && Of<bool>(Of<object>(p, "engage"), "m_IsOn") == on && (warn.State == GUILamp.STATE_ON) == amber && legend.color == (on ? CruisePanels.Ink : CruisePanels.Grey);
+                panel.GetType().GetMethod("Show", Any).Invoke(panel, null);
+                bool lit = Of<bool>(button, "m_IsOn");
+                saw.Add(state + ": " + (lit ? "lit" : "dark"));
+                return lit == on;
             };
-            bool good = shows("off", false, false);
+            bool good = shows(p, "off", key, false);
             w.Engage();
             w.Tick(Play);
-            good &= shows("on", true, false);
-            w.On.High.On = true;
-            good &= shows("short of height", true, true) && figures[0, 1].color == CruisePanels.Amber && figures[1, 1].color == CruisePanels.Pale;
-            w.On.High.On = false; w.On.Fast.On = true;
-            good &= shows("short of airspeed", true, true) && figures[0, 1].color == CruisePanels.Pale && figures[1, 1].color == CruisePanels.Amber;
+            good &= shows(p, "on", key, true);
+            extras[w.Ship].Mass *= 200;
+            Hold(w, 20, Play, 0, 0, 0);
+            good &= shows(p, "falling for want of thrust", key, true) && figures[0, 0].text == "50.00 km" && figures[0, 1].text != "50.00 km";
             Cruise.Drop(w.On, "SWITCHED OFF", true);
-            good &= shows("off again", false, false);
-            Check("the button says ENGAGE throughout, dark when off and lit when on; the lamp lights when either figure is short", good, string.Join("; ", saw));
-            Check("only the four windows are ever written to, never anything printed", Parts.Written.Count >= 8 && Parts.Written.All(x => figures.Cast<object>().Any(f => ReferenceEquals(f, x))), Parts.Written.Count + " times");
+            good &= shows(p, "off again", key, false);
+            Check("Cruise's button is dark when off and lit when on", good, string.Join("; ", saw));
+            Check("only its four windows are ever written to, and nothing on it changes colour", Parts.Written.Count >= 8 && Parts.Written.All(x => figures.Cast<object>().Contains(x)) && Parts.Tinted.Count == 0, Parts.Written.Count + " times");
+
+            w = new World(Squall, 50, 0, 60, -20).Trim();
+            PlanPanel q = Alive<PlanPanel>();
+            Set(q, "COSelf", w.Nav);
+            Toggle run = Alive<Toggle>();
+            TMP_Text[,] labels = Figures(2, Layout.Rows), values = Figures(2, Layout.Rows);
+            TMP_Text head = Alive<TextMeshProUGUI>(), foot = Alive<TextMeshProUGUI>();
+            Set(q, "labels", labels); Set(q, "values", values); Set(q, "alone", new bool[2, Layout.Rows]); Set(q, "head", head); Set(q, "foot", foot); Set(q, "run", run);
+            Set(q, "plan", new List<Step>()); Set(q, "open", -1); Set(q, "look", -1); Set(q, "wired", true);
+            Parts.Written.Clear(); saw.Clear();
+            good = shows(q, "no plan", run, false);
+            List<Step> plan = Plan.Read("0 90 0 1;1 10 0 1;2 60 0 1");
+            Set(q, "plan", plan);
+            good &= shows(q, "ready", run, false);
+            for (int i = 0; i < 3; i++) { Set(q, "open", i); good &= shows(q, "step " + (i + 1), run, false); }
+            Set(q, "open", -1);
+            Flights.Keep(w.Nav, plan);
+            if (Start(w) != null) throw new Exception("no plan");
+            good &= shows(q, "running", run, true) && head.text.StartsWith("RUNNING");
+            Flights.Stop(Flights.From(w.Nav), "STOPPED");
+            good &= shows(q, "stopped", run, false) && foot.text == "STOPPED";
+            Check("Flight Plan's button is dark when idle and lit while the plan runs", good, string.Join("; ", saw));
+            List<object> screen = labels.Cast<object>().Concat(values.Cast<object>()).Concat(new object[] { head, foot }).ToList();
+            Check("only the lines on its screen are ever written to", Parts.Written.Count > 30 && Parts.Written.All(screen.Contains), Parts.Written.Count + " times");
         }
         finally { h.UnpatchSelf(); }
 
-        // A sound panel and a damaged one are put together by the same routine, which does not look at which it is until all the print is on.
-        List<CodeInstruction> lay = PatchProcessor.GetOriginalInstructions(AccessTools.Method(typeof(CruisePanels), "Lay"));
-        ParameterInfo[] given = AccessTools.Method(typeof(CruisePanels), "Lay").GetParameters();
-        int works = Array.FindIndex(given, g => g.Name == "works");
-        int last = lay.FindLastIndex(c => c.operand is MethodInfo && (((MethodInfo)c.operand).Name == "Word" || ((MethodInfo)c.operand).Name == "set_text"));
-        int asks = lay.FindIndex(c => c.opcode.Name.StartsWith("ldarg") && (c.opcode.Name == "ldarg." + works || (c.operand != null && Convert.ToString(c.operand) == works.ToString())));
-        Check("a damaged panel has the same words on it as a sound one", works == 4 && last > 0 && asks > last, "last print at " + last + ", first asked at " + asks + " of " + lay.Count);
+        // A lit key has two halves, dark and lit, and one word is given to both.
+        List<CodeInstruction> print = PatchProcessor.GetOriginalInstructions(AccessTools.Method(typeof(Panels), "Print"));
+        List<int> texts = Enumerable.Range(1, print.Count - 1).Where(i => print[i].operand is MethodInfo && ((MethodInfo)print[i].operand).Name == "set_text").ToList();
+        Check("both halves of a lit key are printed with the one word it is given", texts.Count == 1 && print[texts[0] - 1].opcode.Name == "ldarg.1");
+        foreach (KeyValuePair<Type, string> k in new Dictionary<Type, string> { { typeof(CruisePanels), "ENGAGE" }, { typeof(Panels), "RUN" } })
+        {
+            // A sound panel and a damaged one are put together by the same routine, which does not look at which it is until all the print is on.
+            MethodInfo m = AccessTools.Method(k.Key, "Lay");
+            List<CodeInstruction> lay = PatchProcessor.GetOriginalInstructions(m);
+            int works = Array.FindIndex(m.GetParameters(), g => g.Name == "works");
+            Func<CodeInstruction, string, bool> calls = (c, n) => c.operand is MethodInfo && ((MethodInfo)c.operand).Name == n;
+            int last = lay.FindLastIndex(c => calls(c, "Word") || calls(c, "Text") || calls(c, "Print") || calls(c, "set_text")), key = lay.FindIndex(c => calls(c, "Print"));
+            int asks = lay.FindIndex(c => c.opcode.Name == "ldarg." + works);
+            Check("the " + k.Value + " key says that, and a damaged panel has the same words on it as a sound one", key > 0 && k.Value.Equals(lay[key - 1].operand) && lay.Count(c => calls(c, "Print")) == 1 && works == 2 + (k.Value == "RUN" ? 0 : 1) && asks > last, "last print at " + last + ", first asked at " + asks + " of " + lay.Count);
+        }
     }
 
     // ------------------------------------------------------------- the board

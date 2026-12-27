@@ -58,7 +58,7 @@ namespace FlightPlan
     internal struct CruiseOrder
     {
         internal double X, Y, R;        // sideways (right is plus), forward, turn (anticlockwise is plus)
-        internal bool HighShort, SpeedShort, Levelling;
+        internal bool Levelling;
     }
 
     internal static class CruiseLaw
@@ -131,9 +131,6 @@ namespace FlightPlan
             q = Math.Max(least, Math.Min(most, q));
             o.X = Clamp(p * us + q * ts, 1.0);
             o.Y = Clamp(p * uf + q * tf, 1.0);
-            o.HighShort = Math.Abs(lift - full * p) > 0.01 || (off > 50.0 && spare < 0.25);
-            o.SpeedShort = Math.Abs(push - q * full) > 0.05 && Math.Abs(set.Speed - set.Way * along) > Math.Max(1.0, 0.01 * set.Speed);
-
             Slowly(ref o, s, full, cos, sin);
 
             // The horizon turns under the ship. An order of r adds r x step to the spin, and the ship's step the same again.
@@ -220,20 +217,6 @@ namespace FlightPlan
         }
     }
 
-    /// <summary>A figure turns amber when it has not been held for a second, and back when it has been for a second.</summary>
-    internal struct Amber
-    {
-        internal bool On;
-        private double since;
-
-        internal void Tell(bool isShort, double dt)
-        {
-            if (isShort == On) { since = 0.0; return; }
-            since += dt;
-            if (since >= 1.0) { On = isShort; since = 0.0; }
-        }
-    }
-
     internal static class CruiseKeys
     {
         internal const double LowestKm = 0.1, HighestKm = 1e6, Fastest = 1e5;
@@ -255,25 +238,23 @@ namespace FlightPlan
     internal static class CruiseLayout
     {
         internal static readonly string[] Labels = { "Altitude", "Airspeed" }, Presses = { "--", "-", "+", "++" }, Bars = { "Fwd / Back", "Side" };
-        internal const string Name = "Cruise", Engages = "ENGAGE", Short = "Short of thrust";       // printed, like the labels: no words but the figures in the windows ever change
-        internal static readonly Layout.Box Title = new Layout.Box(0f, 0.85f, 1f, 0.98f), Set = new Layout.Box(0.2f, 0.735f, 0.4125f, 0.825f), Now = new Layout.Box(0.42f, 0.735f, 0.6325f, 0.825f);
-        internal static readonly Layout.Box Hazard = new Layout.Box(0.715f, 0.055f, 0.94f, 0.365f), Engage = new Layout.Box(0.731f, 0.09f, 0.924f, 0.33f);
-        internal static readonly Layout.Box Lamp = new Layout.Box(0.057f, 0.06f, 0.123f, 0.18f), LampLabel = new Layout.Box(0.135f, 0.06f, 0.41f, 0.18f);
-        internal static readonly Layout.Box Face = new Layout.Box(0.13f, 0.12f, 0.87f, 0.88f), Legend = new Layout.Box(0.2f, 0.2f, 0.8f, 0.8f);       // on the engage key: what lights up, and the word printed on it
+        internal const string Name = "Cruise", Engages = "ENGAGE";       // printed, like the labels: no words but the figures in the windows ever change
+        internal static readonly Layout.Box Title = new Layout.Box(0f, 0.85f, 1f, 0.98f), Set = new Layout.Box(0.2f, 0.745f, 0.4125f, 0.835f), Now = new Layout.Box(0.42f, 0.745f, 0.6325f, 0.835f);
+        internal static readonly Layout.Box Hazard = new Layout.Box(0.715f, 0.07f, 0.94f, 0.365f), Engage = new Layout.Box(0.731f, 0.105f, 0.924f, 0.33f);
 
         internal const float Lettering = 11.5f;     // the figures: small enough that any of up to 999.99 km or 999.9 m/s has room round it, so all four are of one size
 
-        private static float Bottom(int row) { return 0.575f - row * 0.18f; }
+        private static float Bottom(int row) { return 0.57f - row * 0.195f; }
 
-        internal static Layout.Box Label(int row) { return new Layout.Box(0.055f, Bottom(row), 0.195f, Bottom(row) + 0.15f); }
+        internal static Layout.Box Label(int row) { return new Layout.Box(0.055f, Bottom(row), 0.195f, Bottom(row) + 0.165f); }
 
         /// <summary>A figure's window: 0 what is set, 1 what is so.</summary>
-        internal static Layout.Box Well(int row, int which) { float x = which == 0 ? 0.2f : 0.42f; return new Layout.Box(x, Bottom(row), x + 0.2125f, Bottom(row) + 0.15f); }
+        internal static Layout.Box Well(int row, int which) { float x = which == 0 ? 0.2f : 0.42f; return new Layout.Box(x, Bottom(row), x + 0.2125f, Bottom(row) + 0.165f); }
 
-        internal static Layout.Box Press(int row, int i) { float x = 0.642f + i * 0.0785f; return new Layout.Box(x, Bottom(row) - 0.005f, x + 0.077f, Bottom(row) + 0.155f); }
+        internal static Layout.Box Press(int row, int i) { float x = 0.642f + i * 0.0785f; return new Layout.Box(x, Bottom(row) - 0.005f, x + 0.077f, Bottom(row) + 0.17f); }
 
-        internal static Layout.Box BarLabel(int i) { float x = i == 0 ? 0.055f : 0.425f; return new Layout.Box(x, 0.215f, x + (i == 0 ? 0.14f : 0.065f), 0.335f); }
-        internal static Layout.Box Bar(int i) { return i == 0 ? new Layout.Box(0.2f, 0.225f, 0.41f, 0.325f) : new Layout.Box(0.49f, 0.225f, 0.7f, 0.325f); }
+        internal static Layout.Box BarLabel(int i) { float x = i == 0 ? 0.055f : 0.425f; return new Layout.Box(x, 0.1625f, x + (i == 0 ? 0.14f : 0.065f), 0.2975f); }
+        internal static Layout.Box Bar(int i) { return i == 0 ? new Layout.Box(0.2f, 0.165f, 0.41f, 0.295f) : new Layout.Box(0.49f, 0.165f, 0.7f, 0.295f); }
 
         /// <summary>The lit part of a thrust bar for an order from -1 to 1, out from the middle: shares of the bar. A light ship on strong rotors holds herself up on a few hundredths, so a little shows as a sliver, not as nothing.</summary>
         internal static void Lit(double order, out float from, out float to)

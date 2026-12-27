@@ -4,7 +4,7 @@ A second Polaris module in this mod, new in 0.2.0. It holds a ship at the altitu
 
 | File | What is in it |
 |---|---|
-| `Torch/CruiseModel.cs` | The sums: the thrust that holds her, when a figure turns amber, the keys, the panel's layout. No game code |
+| `Torch/CruiseModel.cs` | The sums: the thrust that holds her, the keys, the panel's layout. No game code |
 | `Torch/Game/Cruise.cs` | Engaging, letting go, each tick, the save, and the hooks |
 | `Torch/Game/CruiseChip.cs` | The module as a thing: definition, price, shops, pictures (`res/`) |
 | `Torch/Game/CruisePanel.cs` | The panel, made from Flight Dynamics' plate and Course Plot's keys |
@@ -23,11 +23,13 @@ A second Polaris module in this mod, new in 0.2.0. It holds a ship at the altitu
 - "Accel and decel need to ease between values. This falling over constantly thing is no good. A short ease is fine." Said of the torch; Cruise keeps to it too.
 - "No need for settings switch to turn it off. If you opt in, you're in."
 - "Text can't change on a lit button, only illumination." (27 December 2026) So the button says ENGAGE, off and on.
+- "I'm not sure about short of thrust. I kind of want to just see it never match and keep trying. You don't get told what is wrong, it tries and it fails and keeps trying. Same with altitude - if you don't have the thrust, you end up just... not there." (27 December 2026) So there is no warning of any kind: no lamp, no colour, no line in a log. SET and NOW not agreeing, and the thrust bars, are all the pilot sees.
+- "And we can fix flight plan - no magic text. Plenty of examples of how to do it that don't require cheating." (27 December 2026) So Flight Plan's button says RUN, idle and running.
 
 ## Ours, not rulings
 
 - **The airspeed held is the level part.** Diving at 180 m/s with 620 along, it holds 620. A straight fall becomes a hover. Under 1 m/s along is a hover.
-- **The slider does not cap it.** She would sink, and nothing on the panel would say why.
+- **The slider does not cap it.** She would sink with thrust to spare.
 - **Steps:** altitude 0.1 km, or to the next whole km; airspeed 1 m/s, or to the next ten. No lower than 100 m.
 - **Gentle changes:** at most 50 m/s up or down. It gathers way at 2 m/s2 and comes to a stop at 2.4, so the crew feel no more than a quarter of a g beyond level flight. The airspeed changes at 2 m/s2.
 - **Levelling off after ENGAGE is firmer.** Engaged in a dive, it pulls up to 1 g beyond level flight until she stops falling: about 1.9 g felt at Venus. From 300 m/s straight down at 60 km that takes about half a minute and 5 km. Engaged in a climb, it lets them be nearly weightless until she is level, as they were while she coasted. It eases in and out like everything else.
@@ -38,11 +40,12 @@ A second Polaris module in this mod, new in 0.2.0. It holds a ship at the altitu
 - **Letting go is eased too,** in about half a second, unless somebody else takes the ship: the pilot's keys, an autopilot, a flight plan, a mooring or a time skip. Those get her at once.
 - **A tenth of the thrust is kept in hand for the height** before any goes to gathering airspeed. With none, a winged ship at the end of her thrust swings up and down by a kilometre or two.
 - **Height first,** but never at the price of running away. Thrust for height may slow her to a stop, but not push her past the airspeed that is set, nor backwards. Without that rule a ship lying nearly level in thin air got 15% more lift by accelerating along the horizon, to 3.5 km/s.
+- **Short of thrust it goes on as before.** It gives what it has, never changes SET and never lets go for that. With the thrust back (cargo dropped, thicker air, a turbo on) she goes to her figures with no key pressed. The checks do this with an overloaded Myna.
 - **From a hover,** an airspeed set later goes the way the nose leans, or anticlockwise with the nose straight up or down.
 - **A super fast-forward is refused** while any ship is on Cruise. The game takes one as a single step of hours, and does not charge the rotors' electricity for it. Any other jump of a minute or more makes it let go and say so. 2x to 16x are held.
 - **AIRSPEED NOW is the level part,** the thing that is held, so that SET and NOW can be compared. Air Data and Target Data show her whole speed. The two agree in level flight. Climbing at 50 m/s with 60 along, Cruise shows 60.0 and Air Data 78.1. A minus means she is going the other way.
-- **The same goes for everything printed on the panel.** No label changes its words, and only the figures in the four windows do. A warning is a lamp with a fixed label: SHORT OF THRUST, dark until either figure falls short, then amber. Which one it is, the figure itself shows by turning amber. The checks run the panel's own code and fail if it writes anywhere but in those windows.
-- **Lit is a bright face behind the word,** with the print dark against it, as on the game's own DOCK SYS CLAMP lamp. The game's lit rim alone is hard to tell from dark at game size. Both lamps are the game's pictures; the warning's is tinted amber.
+- **The same goes for everything printed on the panel.** No label changes its words or its colour, and only the figures in the four windows change. The checks run both panels' own code and fail if it writes anywhere but in Cruise's windows or on Flight Plan's screen.
+- **A lit button is made the game's way.** Course Plot's COURSE ENGAGE, Mooring Control's TETHER and the Diagnostics keys each carry one word twice, in dark letters and in lit ones. The game's `GUIBtnLitRim` shows the lit half, and a bright rim, while the key is on. ENGAGE and RUN are printed by one routine (`Panels.Print`) that does the same. It adds a soft glow behind the lit word, the game's own lamp picture dimmed, because at game size the rim alone is hard to tell from dark, and it makes the dark letters a lighter grey than the game's so they can be read.
 - **Why it let go is never on the panel.** It is written once in the ship's log and once in the crew's. If it was not the pilot's own doing, the console's alarm sounds too and its screen says so. The same goes for why ENGAGE was refused: the button stays dark.
 - The price ($380, damaged $80), the shops, the place on the console, the pictures.
 
