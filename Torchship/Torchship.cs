@@ -34,13 +34,13 @@ namespace Torchship
     {
         public const string Guid = "com.badmojo.ostranauts.torchship";
         public const string Title = "Torchship";
-        public const string Version = "0.20.0";
+        public const string Version = "0.21.0";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> TraceTorch, NewTorch, TorchPanelOn, TorchLiner, TorchRates, TorchNoWake;
         internal static ConfigEntry<float> TorchIdle, TorchThrust, TorchTopG, TubeGlow;
         internal static ConfigEntry<string> LimiterList;
-        internal static ConfigEntry<bool> FuelPrices, WreckHelium, TwoPanel, Tandem;
+        internal static ConfigEntry<bool> FuelPrices, WreckHelium, TwoPanel, Tandem, AcidWear;
         internal static ConfigEntry<float> PriceHe3, PriceHeavyWater, PricePeroxide, SealedOdds, VentedMost, SealedLeast, FuelBuyback;
         internal static ConfigEntry<bool> PilotEntry, PilotAvoid;
         internal static ConfigEntry<float> PilotEntryKm, PilotEntryRealKm, PilotMargin, PilotSunAU;
@@ -106,6 +106,9 @@ namespace Torchship
                 "The most a tank that did not stay sealed still holds, as a share of what it held. Each holds a random amount from none up to this.");
             SealedLeast = Num("Economy", "SealedLeast", 0.5f, 0f, 1f,
                 "The least a sealed tank still holds, as a share of what it held. Each holds a random amount from this up to all of it.");
+
+            AcidWear = Flag("Jets", "AcidWear", true,
+                "Sulphuric acid in the gas a ship's jets burn wears them: 25 kg of it is the whole life of an S-Lift, and of each unit of a stronger jet's strength. It gets into the gas by scooping Venus's air below about 68 km, or pumping it aboard. Off = acid does the jets no harm.");
 
             TwoPanel = Flag("Console", "TwoPanelConsole", true,
                 "The Two-Panel Nav Console is sold, by San Diego's Polaris trader and now and then elsewhere, and found on some newly made ships. Off = neither; one already in your save keeps working. Takes effect at the next start.");

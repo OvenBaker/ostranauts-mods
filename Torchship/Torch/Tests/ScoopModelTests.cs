@@ -38,8 +38,11 @@ internal static partial class TorchTests
         Near("the mixture as the air's, by moles", c.Mols["N2"] / c.Mols["CO2"], 0.035 / 0.965, 1e-12);
         ScoopModel.Air sour = Venusian(80.0, 226.0, 150.0).With("H2SO4", 0.5).With("Smoke", 0.1);
         ScoopModel.Catch sc = ScoopModel.Take(sour, false);
-        True("acid and smoke are left out (for now)", !sc.Mols.ContainsKey("H2SO4") && !sc.Mols.ContainsKey("Smoke") && sc.Mols.ContainsKey("CO2"));
-        True("  though they still cross the mouth", sc.Crossing > c.Crossing);
+        True("smoke is left out", !sc.Mols.ContainsKey("Smoke") && sc.Mols.ContainsKey("CO2"));
+        Near("acid comes in by its share of the air", sc.Mols["H2SO4"] / sc.Mols["CO2"], 0.5 / (80.0 * 0.965), 1e-12);
+        Near("  and by weight as the panel says", sc.Mols["H2SO4"] * 0.0980785 / sc.Kg, ScoopModel.Acid(sour), 1e-12);
+        Near("  what is bottled and what goes by add up to what crossed", sc.Kg / sc.Share + 0.1 * 4.0 * 150.0 / (FittingModel.R * 226.0) * 0.0980785, sc.Crossing, 1e-12);
+        True("  though it still crosses the mouth", sc.Crossing > c.Crossing);
         Near("the game's density sum", new ScoopModel.Air { TempK = 300.0 }.With("N2", 100.0).Density, 100.0 * 0.0280134 / (FittingModel.R * 300.0), 1e-12);
 
         Console.WriteLine("Atmosphere scoop: nothing in, and why");

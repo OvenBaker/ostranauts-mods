@@ -35,10 +35,10 @@ namespace Torchship
         internal const double DeliveredK = 293.0;
 
         /// <summary>
-        /// Gases the scoop leaves out: the stock air's sulphuric acid and smoke. Acid in the tank below 68 km on Venus is
-        /// for later (the author's brief); for now the stages knock both out and they go overboard with the cooling air.
+        /// Gases the scoop leaves out: smoke, which goes overboard with the cooling air. It keeps the air's sulphuric acid
+        /// (the author, 27 December 2026), and burnt as jet gas that wears the jets (AcidModel).
         /// </summary>
-        internal static readonly string[] Left = { "H2SO4", "Smoke" };
+        internal static readonly string[] Left = { "Smoke" };
 
         // The draw. The physics wants 15 to 18 MW; in the game it draws 5,500 W, the author's figure for a big machine
         // running a long train of compressors and coolers (the stock CO2 AtmoScrubber draws 3,960 W, the air pump 273.6 W,
@@ -111,6 +111,15 @@ namespace Torchship
 
         /// <summary>Why a scoop takes nothing in, before the vessel on its outlet is looked at.</summary>
         internal enum Stop { None, NoAir, NoAirspeed, HotAir }
+
+        /// <summary>How much of what it would bottle from this air is acid, by weight.</summary>
+        internal static double Acid(Air air)
+        {
+            if (air == null) return 0.0;
+            Dictionary<string, double> kept = new Dictionary<string, double>(air.Kpa, StringComparer.Ordinal);
+            foreach (string gas in Left) kept.Remove(gas);
+            return AcidModel.Share(kept);
+        }
 
         /// <summary>What crosses the mouth and what is kept, each second.</summary>
         internal sealed class Catch

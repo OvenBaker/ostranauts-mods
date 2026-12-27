@@ -718,6 +718,7 @@ internal static partial class TorchTests
         PeroxideChecks();
         ScoopChecks();
         ExtractorChecks();
+        AcidChecks();
         ElectrojetChecks();
         RigChecks();
         PipeChecks();

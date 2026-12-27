@@ -32,6 +32,9 @@ namespace Torchship
         private static Reading now;
         private static double step;             // and for how long, s
 
+        /// <summary>The jets the game counts: fitted, whole and switched on.</summary>
+        internal static List<CondOwner> Thrusters(Ship ship) { return thrusters(ship); }
+
         private static bool Has(Ship ship) { return Ours.Count > 0 && ship != null && Ours.Contains(ship) && ship.LoadState > Ship.Loaded.Shallow; }
 
         /// <summary>A ship's jets as the game lists them, and the stream they burn from.</summary>
@@ -125,6 +128,7 @@ namespace Torchship
             JetStream.Fired f = fire();
             double gas = Gas(ship, f.Gas);
             if (gas < f.Gas * 0.9999) { s.Gas = gas; f = fire(); }          // the tanks had less than they showed
+            Acid.By(r.Parts, () => s.Gassed(f));
             double peroxide = f.Peroxide;
             foreach (double each in new[] { f.Peroxide / Math.Max(1, r.Feeds.Count), double.MaxValue })      // from each intake alike, and what one could not give from the others
                 foreach (KeyValuePair<CondOwner, CondOwner> feed in r.Feeds)
