@@ -6,11 +6,20 @@ Nothing has been released yet.
 
 ## 0.24.5
 
-Test build. Not released. Needs Ad Aspera 0.15.0. (0.24.4 is a separate build with changes to the info panel.)
+Test build. Not released. Needs Ad Aspera 0.15.0.
 
 - **Courses to ships now meet them.** A course to a ship flying free, by torch or thrusters, used to aim at a fixed point beside the nearest planet, and ended thousands of kilometres from the ship at the planet's speed instead of the ship's. It now goes to where the ship will be when you arrive, along its own plotted course or falling freely, and ends 300 km short of it at its speed. If the ship changes course after you plot, plot again.
 - **A faint contact is flown to where the map shows it.** Its place is a guess until your sensors have it clearly, so plot again when they do.
 - **Long courses no longer end in the wrong place now and then.** When a ship grew light enough on the way for the torch to step down from FULL to HALF under the torch safety or the course limit, roughly one course in ten was laid out wrongly and ended up to tens of thousands of kilometres off and still moving at hundreds of metres a second, stations included. It affected the laser reactors, not the Great Gong or the ring. All other courses to stations, planets and points are exactly as they were.
+- **A jet or gas heater kept cold by a computer pilot says so** on its info panel: "computer is flying" on the jet, "cold: computer flying" on the heater.
+
+## 0.24.4
+
+Test build. Not released. Needs Ad Aspera 0.15.0.
+
+- **Info panel lines no longer run off the panel.** On the scoop, the coolers, the peroxide parts, the extractors, the jets and the gas heaters, long ones are shortened or split in two. What a short word stands for is in the line's hover help.
+- **New lines of their own:** the scoop's ram temperature, what limits a jet's heat, what your jets can use of the gas heaters, each product of the gas extractor, and the acid in a vessel.
+- **Temperatures on these lines** follow your own choice of kelvin or Celsius, radiators' ratings too.
 
 ## 0.24.3
 

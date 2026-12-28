@@ -222,13 +222,15 @@ Looks only. It changes nothing in how the heaters work, there is no pipe to lay 
 
 ## 10. Info panel
 
-- **Heat**, on every jet of the family and the Chimera: what it gets out of a kilogram now, on any order. "1.75 times plain gas", "1.47 times plain gas: too few heaters", "1.33 times plain gas: 1 heater off", "1.72 times plain gas: too little hot gas" for one on peroxide with ordinary gas in it, or "cold" and why.
+- **Heat**, on every jet of the family and the Chimera: what it gets out of a kilogram now, on any order: "1.75 times plain gas", or "cold".
+- **Limited by**, on the same jets: what keeps that from being more: "nothing", "too few heaters", "1 heater off", "too little hot gas" for one on peroxide with ordinary gas in it, "nothing makes hot gas", "no power for the heaters", "not enough power" for its own heater, "computer is flying".
 - **Mode**, on a Serenade: "stock" or "performance". Its help text gives both factors and what each puts into the room.
 - **Pair**, on a Saetta: "yes, with a Bellandi Saetta S", or "no".
-- **Heater**, on a standing heater: hot, or cold and why: not enough power, no jet aboard takes hot gas, a computer pilot has the ship.
-- **Ship's heaters**, on a standing heater: what all those that are on are rated for, and what would bring every jet to 1.75, "1,050 kW for jets of 1,830 kW". Because the gas is one stream, it goes by the jet that has the least heat of its own.
+- **Heater**, on a standing heater: "hot", or "cold" and why: not enough power, no jet for hot gas, computer flying.
+- **Ship's heaters**, on a standing heater: what all those that are on are rated for, "1,050 kW".
+- **Jets can use**, on a standing heater: what would bring every jet to 1.75, "1,830 kW". Because the gas is one stream, it goes by the jet that has the least heat of its own.
 - **Last burn**, on a standing heater: what it drew the last time the jets fired, or "none yet".
-- **Feeding**, on a peroxide intake: "2 jets, before ordinary gas", or why nothing: "switched off", "no power", "tank empty". Its help text says how to stop it. With only stock jets aboard: "nothing: no jet aboard takes hot gas".
+- **Feeding**, on a peroxide intake: "2 jets, before ordinary gas", or why nothing: "switched off", "no power", "tank empty". Its help text says how to stop it. With only stock jets aboard: "nothing: no jet for hot gas".
 - **The nav console's reserves panel** says "jet gas x1.47" under the ship's power: the push in the ship's hot gas, plain gas being 1, wherever its heat comes from. 1.75 is all that heaters can give. What a jet's own heater adds is not in it, but on that jet's panel. "jet gas x1.47, 1 heater off" when a fitted unit is broken, switched off or short of power [the words tested; how they sit on the panel untested].
 - **A ship on which nothing is meant to heat the stream has no such line:** no jet that depends on it (Jiko, Cob), no gas heater and no peroxide. A ship with only Serenades would else always say "x1.00", as if something were wrong. Ours, for the author to judge.
 - Panel and console both round down, so 1.75 is enough and nothing less is.
@@ -311,11 +313,11 @@ Push at full thrust on one axis, an S-Lift's being 1. "Alone" is on its own heat
 15. **Placing.** Fit one of each beside a conduit. Do the pictures sit on the tiles the game marks, turned each way? Does the power reach the dark socket? Do the Nues go across a cut corner?
 16. **Saettas.** Put a needle, a spike, a needle and a spike along one wall, two tiles apart. Do they lock without overlapping? Click on each: does the game pick the right one, since their outlines overlap? Panel: "yes, with a Bellandi Saetta S" and 1.47. Switch one off, then uninstall it: do its neighbours drop to 1.40 within a second, unless they have another?
 17. Can the crew install, repair and take out each, the Shire from inside its C and from below? Walk through the free tiles of the Nue, the Serenade and the Shire, and stand something in them. The Nue's picture has a small bracket over a free tile outside: does it look right with something there?
-18. Nav console: note acceleration and delta-v. Cut the conduit: both drop within a second, the panel says "cold: not enough power" (a Nue Pro still 1.10), the glow in the picture goes out, and with its valves dead as well the head turns off. Join it again.
+18. Nav console: note acceleration and delta-v. Cut the conduit: both drop within a second, the panel says "cold" and "Limited by: not enough power" (a Nue Pro still 1.10), the glow in the picture goes out, and with its valves dead as well the head turns off. Join it again.
 19. Run the battery down with burns: the jets go cold at a tenth of its charge, the lights stay on, and the readout changes once.
 20. Fly with them beside CL-03s.
 21. Two Cobs on one peroxide intake, with no heater and no wiring: "jet gas x1.80", nothing drawn, peroxide goes first and the gas stays. Choose "Switch Off" on the intake's menu: within a second or two it says "switched off" and the jets burn ordinary gas, cold. "Switch On" again. Four of them: x1.45 without heaters, up to x1.75 with them.
-22. Peroxide aboard and only stock jets: the intake says "nothing: no jet aboard takes hot gas", and the console does not count the peroxide.
+22. Peroxide aboard and only stock jets: the intake says "nothing: no jet for hot gas", and the console does not count the peroxide.
 23. Look at a Chimera in a shop: $7,000 before the region's factor, and it says it heats its own gas a little.
 
 *Saves and long flights*

@@ -5,7 +5,6 @@ using AdAspera;
 using HarmonyLib;
 using Ostranauts.Ships.Commands;
 using Ostranauts.ShipGUIs.Utilities;
-using Ostranauts.UI.MegaToolTip.DataModules;
 using UnityEngine;
 
 namespace Torchship
@@ -210,31 +209,18 @@ namespace Torchship
             return all > 0.0 ? acid / all : 0.0;
         }
 
-        private const string IntakeHelp = "Sulphuric acid in the gas this intake draws, by weight.";
+        private const string IntakeHelp = "Sulphuric acid in the gas this intake draws, by weight.", VesselHelp = "Sulphuric acid in the gas in this vessel, by weight.";
 
-        /// <summary>These rows, and for a fitted thruster intake whose gas holds acid one more that says so.</summary>
+        /// <summary>These rows, and for a fitted thruster intake whose gas holds acid, or a vessel that holds some, one more that says how much.</summary>
         internal static IEnumerable<Radiators.Row> With(CondOwner co, IEnumerable<Radiators.Row> rows)
         {
-            if (co == null || !co.HasCond("IsRCSReg") || !co.HasCond("IsInstalled") || AcidModel.Clean(Fed(co))) return rows;
+            if (co == null) return rows;
+            bool intake = co.HasCond("IsRCSReg") && co.HasCond("IsInstalled");
+            Func<double> share = () => intake ? Fed(co) : Share(co.GasContainer);
+            if (!intake && (co.HasCond("IsRoom") || co.IsHumanOrRobot) || AcidModel.Clean(share())) return rows;
             List<Radiators.Row> all = rows == null ? new List<Radiators.Row>() : new List<Radiators.Row>(rows);
-            all.Add(Peroxide.Row("Acid", IntakeHelp, () => AcidModel.Percent(Fed(co))));
+            all.Add(Peroxide.Row("Acid", intake ? IntakeHelp : VesselHelp, () => AcidModel.Percent(share())));
             return all;
-        }
-
-        /// <summary>The game's own line for the acid in a vessel, its kilograms and pressure: with its share of the gas by weight.</summary>
-        [HarmonyPatch(typeof(GasModule), "UpdateGasString")]
-        internal static class VesselPatch
-        {
-            private static void Postfix(string cond2, CondOwner ____co, ref string __result)
-            {
-                if (cond2 != Mine || ____co == null || ____co.HasCond("IsRoom")) return;
-                try
-                {
-                    double share = Share(____co.GasContainer);
-                    if (!AcidModel.Clean(share)) __result = AcidModel.Percent(share) + " |  " + __result;
-                }
-                catch (Exception e) { Report.Once("The share of acid in a vessel could not be shown", e); }
-            }
         }
     }
 }

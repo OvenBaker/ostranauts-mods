@@ -64,7 +64,7 @@ How the game does it [code, data]:
 
 What we do [tested with the game's own `Powered` code and our patches, in `Tests/PeroxideRun.cs`]:
 
-- With no conduit at the outlet it runs and burns all the same, everything it makes is lost, and its Conduit row says "no conduit behind the cable box".
+- With no conduit at the outlet it runs and burns all the same, everything it makes is lost, and its Conduit row says "none: power is lost".
 - The running form is a producer copied from the RTG's entry. Just before the game runs it, we burn the peroxide for the time gone by and put exactly that power in.
 - If a consumer draws first after a gap, the generator is brought up to date first.
 - Two seconds of output may wait in it. Anything more that nothing took is lost.
@@ -82,7 +82,7 @@ What we do [tested with the game's own `Powered` code and our patches, in `Tests
 
 ## 5. The condenser
 
-- **Joined** when its wall tile and its floor tile are the next ones to the left of the generator's, turned the same way. There is one such place at each generator, so no second condenser can raise the limit. The right side, a gap, and a different turn are refused at all four turns [tested]. One that stands elsewhere can be fitted, and its panel says it is not joined and where it has to stand.
+- **Joined** when its wall tile and its floor tile are the next ones to the left of the generator's, turned the same way. There is one such place at each generator, so no second condenser can raise the limit. The right side, a gap, and a different turn are refused at all four turns [tested]. One that stands elsewhere can be fitted, and its panel says "not joined"; the row's help says where it has to stand.
 - **How much.** Each 1% of the flow is 212 W to shed. What the radiator sheds at 330 K is Ad Aspera's own sum: area, damage, clearance, sunlight, the air outside, or the room it stands in. The page's figures come out: about 17% for a 6 m2 radiator in shade, about 9% facing the sun at 1 AU [tested].
 - **Ad Aspera's sunlight, outside air and room heat are not public**, so they are looked up by name (`Peroxide.Sky`), all or nothing. The test run finds them all in the current build. If one is renamed, the condenser recovers nothing, the log says so, and the generator runs on without warming its room. A public method in Ad Aspera would be better. Ad Aspera was not changed.
 - **Radiators.** Coolers are given theirs first by the rules they always had. Only a radiator that a condenser already had, and that no cooler remembers or was given by hand, is kept out of their way. With no condenser aboard the old sum runs on the old lists [tested].
@@ -185,7 +185,7 @@ Freezing; bleeding oxygen when hot; spills and fire; a control panel for the gen
 - **Not with a condenser's oxygen vessel as well.** The intake's back row stands on the tile where that vessel goes, and where the condenser is worked from. The condenser still goes on the wall, but has nowhere to put its oxygen [that there is no room tested]. The 2x2 intake left that tile free. A ship that wants both needs a second tank for the intake.
 - **An intake fitted in a save of 0.13.0 has to be taken out before updating.** A save keeps a part's middle, and that of a 3x2 part is half a tile off that of a 2x2 one, so it would stand between tiles with its tank beside its feed [code; untested]. A loose one is fine. Nothing moves it.
 
-**With only stock jets aboard** nothing burns the peroxide. The console counts it neither as propellant nor in delta-v, though its mass is aboard, and the intake's panel says "nothing: no jet aboard takes hot gas" [tested]. The Chimera is a stock jet here too.
+**With only stock jets aboard** nothing burns the peroxide. The console counts it neither as propellant nor in delta-v, though its mass is aboard, and the intake's panel says "nothing: no jet for hot gas" [tested]. The Chimera is a stock jet here too.
 
 ### What the console shows
 

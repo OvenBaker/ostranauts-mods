@@ -123,10 +123,11 @@ internal static partial class PeroxideRun
     private static double Kpa(CondOwner c) { return c.GetCondAmount("StatGasPressure"); }
     private static double Mols(CondOwner c) { return Gases.Sum(g => Mol(c, g)); }
     private static string Lamp(CondOwner co) { return Items[co].ImgOverride.Substring(co.HasCond("IsTsExtractor") ? "ItmTsExtractor".Length : "ItmTsOxygen".Length); }
+    private static string Products(CondOwner co) { return RowOf(co, "Product A") + ", " + RowOf(co, "Product B"); }
     private static string RowOf(CondOwner co, string label)
     {
         foreach (object row in (System.Collections.IEnumerable)extractors.GetMethod("Rows", Any).Invoke(null, new object[] { co }))
-            if ((string)row.GetType().GetField("Label").GetValue(row) == label) return ((Func<string>)row.GetType().GetField("Value").GetValue(row))();
+            if ((string)row.GetType().GetField("Label").GetValue(row) == label) return Value(row);
         return null;
     }
     private static void Valve(CondOwner co, string setting) { foreach (string s in Settings) Set(co, s, s == "IsTsRegulator" + setting ? 1.0 : 0.0); }
@@ -260,7 +261,7 @@ internal static partial class PeroxideRun
             CondOwner x = Machine(true), feed = Bottled(0, 0, 1.0, "N2", 6000.0, "O2", 3000.0, "CO2", 900.0, "H2SO4", 100.0), a = Bottled(2, 2, 0.5), b = Bottled(2, 3, 0.5), waste = Bottled(0, 5, 0.5);
             double air = Mols(cabin);
             Goes(100);
-            Check("gas extractor, turned " + 90 * q + ": 800 mol in 100 s, the oxygen in the upper bottle on its right, the nitrogen in the lower, the rest in the bottle at the bottom (\"" + RowOf(x, "Products") + "\"; \"" + RowOf(x, "Doing") + "\"), and the room's air untouched",
+            Check("gas extractor, turned " + 90 * q + ": 800 mol in 100 s, the oxygen in the upper bottle on its right, the nitrogen in the lower, the rest in the bottle at the bottom (\"" + Products(x) + "\"; \"" + RowOf(x, "Doing") + "\"), and the room's air untouched",
                 Alike(Mols(feed), 9200.0, 1e-6) && Alike(Mols(a), 240.0, 1e-6) && Alike(Mol(a, "O2"), 240.0, 1e-6) && Alike(Mols(b), 480.0, 1e-6) && Alike(Mol(b, "N2"), 480.0, 1e-6) && Alike(Mol(waste, "CO2"), 72.0, 1e-6) && Alike(Mol(waste, "H2SO4"), 8.0, 1e-6)
                 && Mols(cabin) == air && Lamp(x) == "On", Mols(feed) + " " + Mols(a) + " " + Mols(b) + " " + Mols(waste) + " " + Lamp(x));
         }
@@ -285,14 +286,14 @@ internal static partial class PeroxideRun
         Check("the same gas on both: all of it to A", Alike(Mol(upper, "O2"), 80.0 / 3.0, 1e-6) && Mols(lower) == 0.0 && Alike(Mol(rest, "N2"), 160.0 / 3.0, 1e-6), Mols(upper) + " " + Mols(lower) + " " + Mols(rest));
         SetTo(m, 'A', "Off"); SetTo(m, 'B', "Off"); had = Mols(rest); double hadA = Mols(upper);
         Goes(10);
-        Check("both off: all of it to the waste ring", Alike(Mols(rest) - had, 80.0, 1e-6) && Mols(upper) == hadA && Mols(lower) == 0.0 && RowOf(m, "Products") == "A off, B off", RowOf(m, "Products"));
+        Check("both off: all of it to the waste ring", Alike(Mols(rest) - had, 80.0, 1e-6) && Mols(upper) == hadA && Mols(lower) == 0.0 && Products(m) == "off, off", Products(m));
 
         // Saves and changes of form.
         Cabin(500.0, 0); m = Machine(true); SetTo(m, 'A', "CH4"); SetTo(m, 'B', "NH3"); Valve(m, "300kPa");
-        Func<CondOwner, bool> same = c => (string)RowOf(c, "Products") == "A methane, B ammonia" && c.HasCond("IsTsRegulator300kPa");
+        Func<CondOwner, bool> same = c => Products(c) == "methane, ammonia" && c.HasCond("IsTsRegulator300kPa");
         CondOwner loaded = Again(m, "ItmTsExtractor", true), dark = Again(loaded, "ItmTsExtractorOff", false), packed = Again(dark, "ItmTsExtractorOffLoose", false), broken = Again(packed, "ItmTsExtractorDmgLoose", false), mended = Again(broken, "ItmTsExtractorOffLoose", false), fitted = Again(mended, "ItmTsExtractorOff", false), lit = Again(fitted, "ItmTsExtractor", false);
         Check("set to methane and ammonia with a valve on: the same after a save and load, off, unscrewed, broken, mended, refitted and switched on", new[] { m, loaded, dark, packed, broken, mended, fitted, lit }.All(same) && Offered(lit, 'A').SequenceEqual(new[] { "ACTTsProductACH4" }) && Offered(packed, 'A').Length == 0 && Offered(dark, 'B').Length == 1,
-            string.Join("; ", new[] { m, loaded, dark, packed, broken, mended, fitted, lit }.Select(c => RowOf(c, "Products") + " " + c.HasCond("IsTsRegulator300kPa")).ToArray()));
+            string.Join("; ", new[] { m, loaded, dark, packed, broken, mended, fitted, lit }.Select(c => Products(c) + " " + c.HasCond("IsTsRegulator300kPa")).ToArray()));
         from = Bottled(0, 0, 1.0, "CH4", 100.0, "NH3", 200.0, "CO2", 500.0); upper = Bottled(2, 2, 10.0); lower = Bottled(2, 3, 10.0); rest = Bottled(0, 5, 10.0);
         Goes(10);
         Check("  and it sorts by them", Alike(Mol(upper, "CH4"), 10.0, 1e-6) && Alike(Mols(upper), 10.0, 1e-6) && Alike(Mol(lower, "NH3"), 20.0, 1e-6) && Alike(Mol(rest, "CO2"), 50.0, 1e-6), Mols(upper) + " " + Mols(lower) + " " + Mols(rest));
@@ -309,7 +310,7 @@ internal static partial class PeroxideRun
             double moved = 12000.0 - Mols(from), into = outs.Sum(o => Mols(o));
             string name = new[] { "product A", "product B", "waste" }[which], doing = RowOf(m, "Doing");
             Goes(60);
-            Check("a valve at 300 kPa and " + name + "'s bottle full: all three stop, amber, \"" + doing + "\"; the others are nowhere near it", Lamp(m) == "Stop" && doing == "STOPPED: " + name + " is at the valve's setting" && Kpa(outs[which]) <= 300.0 * (1 + 1e-9) && Kpa(outs[which]) > 290.0
+            Check("a valve at 300 kPa and " + name + "'s bottle full: all three stop, amber, \"" + doing + "\"; the others are nowhere near it", Lamp(m) == "Stop" && doing == "STOPPED: " + name + " at limit" && Kpa(outs[which]) <= 300.0 * (1 + 1e-9) && Kpa(outs[which]) > 290.0
                 && outs.Where((o, i) => i != which).All(o => Kpa(o) < 5.0) && Alike(moved, into, 1e-6), string.Join(", ", outs.Select(Kpa).Select(k => k.ToString("0.0")).ToArray()) + " " + Lamp(m) + " " + doing);
         }
         Cabin(50.0, 0); m = Machine(true); Valve(m, "150kPa"); Bottled(0, 0, 5.0, "N2", 50000.0);

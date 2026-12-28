@@ -13,6 +13,7 @@ A course plotted to a ship that is flying free, by torch or thrusters, goes to w
 - **A ship on a plotted course** is met along that course, or falling freely from the end of it.
 - **Any other ship** is taken to go on falling as it is, round a planet or the Sun. One that fires its engines or plots a new course after you have plotted yours will not be where you arrive: plot again.
 - **A faint contact**, whose place the sensors only guess at, is flown to where the map draws it. That can be out by a fifth of its distance. Plot again once it is clear.
+- **A ship close round a planet** may be met by a course that gets there a little early and drifts beside its path until it comes. Now and then every course to such a ship runs too near the planet, and a pilot's check gives none.
 - As before, a torch course stops 300 km short, and moving the crosshair off the ship moves the end of the course with it.
 - Ships held on an orbit, stations, planets and points in space are plotted to as the game does it.
 
@@ -174,7 +175,7 @@ Thrust is an S-Lift's being 1, at full thrust in one direction. "On its own" is 
 - **On a ship with one of these jets each jet gives its own thrust.** The game averages all of a ship's jets alike, which would give your stock ones some of the heat. A ship with only Chimeras is as the game has it.
 - **A course plotted on the jets** counts on the heat you had when you plotted it. If the power or the peroxide runs out on the way, the course ends with the autopilot alarm.
 - **Computer pilots** always get a Chimera's 1.35, and only cold thrust from the others.
-- **Info panel.** What a jet gets out of a kilogram now, or why it is cold; on a Saetta whether it is paired; on a gas heater what it last drew, what all those aboard are rated for and what your jets need.
+- **Info panel.** What a jet gets out of a kilogram now, and what keeps that from being more; on a Saetta whether it is paired; on a gas heater what it last drew, what all those aboard are rated for and what your jets need.
 - **Sold** at the furnishings kiosks: the Jiko and the gas heaters where the S-Lift is, the other jets where the CL-03 is. The Cob is at the supply kiosks, with the peroxide parts. Damaged ones of all are at K-Leg's Scrap Kiosk. Masses, prices, work and shop chances are placeholders for tuning.
 
 ## Atmosphere Scoop
@@ -187,7 +188,7 @@ Bottles air while the ship flies through a planet's atmosphere. Test build: unte
 - **When nothing comes in.** Docked, held to a station, hovering or landed: no airspeed. In vacuum: no air. Above about 450 K of ram-heated air, about 726 m/s in the cold cloud layer or 518 m/s near Long Beach, it shuts its mouth by itself (HOT AIR) and opens it again once the air reaching it is below 440 K.
 - **Power.** 5.5 kW while it bottles gas, a trickle otherwise; with no power it takes nothing. Its heat leaves with the cooling air, so it does not warm the room it stands in (it needs Ad Aspera, which Torchship requires, for the air outside).
 - **The mouth lever** is in its menu: Shut Mouth and Open Mouth. Shut, it draws nothing.
-- **Info panel.** Mouth open or shut; the catch in kg/s, or why nothing is coming in (mouth shut, no power, HOT AIR, no airspeed, no air outside, no vessel on its outlet, vessel full); the share of acid in the air outside, open or shut; the airspeed and the temperature of the air reaching it; the vessel's pressure against its rating. The Air Data module below shows the air on the nav console as you fly.
+- **Info panel.** Mouth open or shut; the catch in kg/s, or why nothing is coming in (mouth shut, no power, too hot, no airspeed, no air outside, no vessel, vessel full); the share of acid in the air outside, open or shut; the airspeed; the ram temperature, which is that of the air reaching its coolers; the vessel's pressure against its rating. The Air Data module below shows the air on the nav console as you fly.
 - **Sold** loose only at the atmospheric docks, the Venus cloud cities: one restock in five at the supply kiosks of Long Beach Terminal, Cloudbreak and Porto do Encantado and at the Kang trader in the San Diego Mall; damaged, about three restocks in a hundred at the Aerostat scrap kiosk (Cloudbreak and Porto do Encantado). 1,200 kg, $80,000 ($10,341 damaged). Its running picture is the author's design; the other forms (off, damaged, loose) are made from it by script.
 
 ## Air Data module
