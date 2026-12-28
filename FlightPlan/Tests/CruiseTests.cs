@@ -567,6 +567,48 @@ internal static class CruiseTests
         Real(false);
         Lifting(true);
 
+        Console.WriteLine("From 60 to 200 m/s and back at 50 km: the nose against the best angle for the speed of the moment");
+        Lifting(true);
+        foreach (double step in new[] { Play, 16.0 / 30 })
+        foreach (Kind kind in new[] { Squall, Boomerang, Heavy })
+        {
+            World w = new World(kind, 50, 0, 60, 90).Trim();
+            w.Engage();
+            Fly(w, 60, step, 50000, 60);
+            double off = 0, more = 0, quick = 0, back = 0, high = 0;
+            foreach (double v in new[] { 200.0, 60 })
+            {
+                w.On.Set.Speed = v;
+                double best = w.Lean, far = w.Lean;
+                for (double t = 0, next = 5; t < 110;)
+                {
+                    double dt = Frame(step), was = w.Lean;
+                    w.Tick(dt);
+                    t += dt;
+                    double by = w.Lean - was;
+                    quick = Math.Max(quick, Math.Abs(by) / dt);
+                    far = v > 100 ? Math.Max(far, w.Lean) : Math.Min(far, w.Lean);
+                    back = Math.Max(back, Math.Abs(w.Lean - far));
+                    high = Math.Max(high, Math.Abs(w.Up - 50000));
+                    if (t < next) continue;
+                    next += 5;
+                    Func<double, double> work = a =>
+                    {
+                        double up, on, c = Math.Cos(a * Math.PI / 180), s = Math.Sin(a * Math.PI / 180);
+                        Vector2 pull = sky.GetGravAccel(w.Body, w.Ship.objSS);
+                        AirAhead.Lying(w.Ship, w.Body, pull, a * Math.PI / 180, w.Along, 0, out up, out on);
+                        double lift = pull.magnitude / Metre - w.Along * w.Along / (6.05e6 + 5e4) - up;
+                        return (Math.Abs(lift * s + on * c) + Math.Abs(lift * c - on * s)) / 9.81;
+                    };
+                    double least = 1e9;
+                    for (double a = 5; a <= 92; a += 0.05) { double k = work(a); if (k < least) { least = k; best = a; } }
+                    off = Math.Max(off, Math.Abs(w.Lean - best));
+                    more = Math.Max(more, work(w.Lean) - least);
+                }
+            }
+            Check(kind.Says + (step == Play ? "" : ", at 16x"), more < 0.2 && back < 0.5 && high < 1 && w.Calm && quick < 7, "at most " + off.ToString("0.0") + " degrees off, which costs at most " + more.ToString("0.00") + " g; the nose turned at up to " + quick.ToString("0.0") + " degrees a second, never more than " + back.ToString("0.00") + " back the other way; " + high.ToString("0.00") + " m out; " + w.Crew);
+        }
+
         Console.WriteLine("Too heavy for her thrust with the nose level");
         foreach (double[] k in new[] { new[] { 300.0, 200, 200 }, new[] { 260.0, 200, 200 }, new[] { 240.0, 60, 200 }, new[] { 240.0, 120, 200 } })
         {

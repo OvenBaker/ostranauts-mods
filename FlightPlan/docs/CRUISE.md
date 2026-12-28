@@ -68,6 +68,8 @@ A second Polaris module in this mod, new in 0.2.0. It holds a ship at the altitu
 
 **How it turns.** At up to 6 degrees a second, the flight plan's own rate, come up to and lost at 1 degree a second a second. It goes one way round without overshoot, from 1x to 16x, and an hour later the nose has not moved again. In ROTOR mode, and on a ship with no thrusters, the game lets the rotors turn her, with no gas used.
 
+**While the speed changes** the nose follows. From 60 to 200 m/s and back at 50 km it turns at under 2 degrees a second and never back the other way. It is up to 1.6 degrees behind the best angle on a Squall and 3 on the 51 t hull, which costs at most 0.15 g of thrust for a moment.
+
 **When it leaves the nose alone:**
 - At a hover, and wherever the air side on would push her with less than 0.05 g. The exception is a ship that cannot be held up as she lies: she looks for an angle that will.
 - When the gain is under 0.02 g.

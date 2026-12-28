@@ -15,9 +15,18 @@ Test build. Not released.
 - **With `RealLift` off** she simply settles level.
 - At a hover your angle is left alone. A turn key still switches Cruise off.
 
-**Cruise is ready for `RealLift`.** With that setting on, the air's push changes as the ship moves through it. Cruise now works out the push of the coming step first, so it is as gentle on the crew as with the setting off. You can switch the setting in flight.
-
 **Fixed:** asked for more speed than her thrust can hold down, a fast winged ship no longer jumps up several kilometres and starts again. She stops gaining speed in time.
+
+## 0.2.1
+
+Test build. Not released.
+
+**Cruise is ready for Ad Aspera 0.23.0's `RealLift`.** With that setting on, the air's push changes as the ship moves through it, and Cruise was always one step behind. Now it works out the push of the coming step first.
+
+- It is as gentle on the crew as with the setting off.
+- With the nose a few degrees up the wings carry part of the ship, and you see the thrust bars get shorter.
+- The setting can be switched in flight without a jolt.
+- With the setting off, nothing has changed.
 
 ## 0.2.0
 
