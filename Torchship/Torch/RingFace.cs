@@ -402,7 +402,7 @@ namespace Torchship
         private double way;
         // the hand on a knob: what it stood at, where the hand closed, whether it has the rim, and how far it has turned
         private double from, startX, startY, last, turns, swung;
-        private bool rim, balked;
+        private bool rim, outside, balked;
         private double gripX, gripY;
 
         internal ThrustFace(string sheet) : base(sheet) { }
@@ -429,7 +429,7 @@ namespace Torchship
                     bool size = id < Angle;
                     from = size ? S.Trim[id - Size].Size : S.Trim[id - Angle].Shift;
                     startX = x; startY = y; last = Bearing(id, x, y); turns = swung = 0.0;
-                    rim = Far(id, x, y) > KnobR * 0.62;
+                    rim = Far(id, x, y) > KnobR * 0.62; outside = false;
                     break;
             }
         }
@@ -459,7 +459,8 @@ namespace Torchship
             else
             {
                 turns = (y - startY + x - startX) / DragTurn;
-                swung = Far(id, x, y) > KnobR * 0.9 ? swung + d : 0.0;
+                bool wasOut = outside; outside = Far(id, x, y) > KnobR * 0.9;
+                swung = outside ? wasOut && Math.Abs(d) < 0.25 ? swung + d : swung : 0.0;       // straight across the middle is no part of a circle
                 if (Math.Abs(swung) > 0.3) rim = true;
             }
             Set(id, id < Angle ? from + turns / 0.75 * Range : from + turns * Turn);
