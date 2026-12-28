@@ -118,9 +118,9 @@ namespace Torchship
         }
         internal readonly Sheet Thin, Broad;
 
-        internal RingArcs(int fine, int soft, float glass, int seed = 7)
+        internal RingArcs(int fine, int soft, float glass, Random chance)
         {
-            chance = new Random(seed);
+            this.chance = chance;
             Thin = new Sheet(fine, glass); Broad = new Sheet(soft, glass);
             for (int i = 0; i < 3; i++) { arcs[i] = new Arc { At = (0.07 + i * 0.382) % 1.0 }; Spring(arcs[i], 0.6 + 1.7 * i); }
         }

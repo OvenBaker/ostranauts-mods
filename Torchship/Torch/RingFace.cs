@@ -399,13 +399,19 @@ namespace Torchship
         private static readonly string[] Lid38 = Lids("38"), Lid56 = Lids("56");
 
         internal bool LightOpen, SafetyOpen;
+        /// <summary>
+        /// The thrust lever and the safety are the nav console's too, so the panel asks for them here and never writes them itself. The
+        /// lever may be refused, as in a station's no-wake zone: it then stays where it was. Both take effect at once.
+        /// </summary>
+        internal Func<double, bool> SetLever;
+        internal Action<bool> SetSafety;
         private double way;
         // the hand on a knob: what it stood at, where the hand closed, whether it has the rim, and how far it has turned
         private double from, startX, startY, last, turns, swung;
         private bool rim, outside, balked;
         private double gripX, gripY;
 
-        internal ThrustFace(string sheet) : base(sheet) { }
+        internal ThrustFace(string sheet) : base(sheet) { SetLever = v => { S.Lever = v; return true; }; SetSafety = on => S.Safety = on; }
 
         internal static float KnobX(int id) { return id < Angle ? 622f : 714f; }
         internal static float KnobY(int id) { return 494f - (id < Angle ? id - Size : id - Angle) * 152f; }
@@ -424,7 +430,7 @@ namespace Torchship
                 case Light: Answer(id, RingModel.Light(S), RingCue.Lit); break;
                 case LightLid: LightOpen = !LightOpen; Say(LightOpen ? RingCue.LidOpen : RingCue.LidShut); break;
                 case SafetyLid: SafetyOpen = !SafetyOpen; Say(SafetyOpen ? RingCue.LidOpen : RingCue.LidShut); break;
-                case Safety: S.Safety = !S.Safety; Say(S.Safety ? RingCue.ButtonOn : RingCue.ButtonOff); break;
+                case Safety: SetSafety(!S.Safety); Say(S.Safety ? RingCue.ButtonOn : RingCue.ButtonOff); break;
                 default:
                     bool size = id < Angle;
                     from = size ? S.Trim[id - Size].Size : S.Trim[id - Angle].Shift;
@@ -448,8 +454,10 @@ namespace Torchship
             if (id == Thrust)
             {
                 double was = S.Lever;
-                way = RingGate.Follow(way, x + gripX, y + gripY); S.Lever = RingGate.Lever(way);
-                if (S.Lever != was) Say(S.Lever == 0.0 || S.Lever == 1.0 ? RingCue.Mark : RingCue.Lever);
+                double to = RingGate.Follow(way, x + gripX, y + gripY), v = RingGate.Lever(to);
+                if (v != was && !SetLever(v)) { if (!balked) { balked = true; Say(RingCue.Refused); } return; }
+                way = to;
+                if (v != was) Say(S.Lever == 0.0 || S.Lever == 1.0 ? RingCue.Mark : RingCue.Lever);
                 return;
             }
             if (id < Size || id >= Fuel) return;

@@ -219,7 +219,7 @@ namespace Torchship
 
         internal void Open(CondOwner core, RingState state, Dictionary<string, string> dict)
         {
-            Build(core, state, "RingPanel.png", new ThrustFace(PartList), RingBook.RingLeaf);
+            Build(core, state, "RingPanel.png", new ThrustFace(PartList) { SetLever = v => RingPanels.SetLever(COSelf, v), SetSafety = on => RingPanels.SetSafety(COSelf, on) }, RingBook.RingLeaf);
             Init(core, dict, Key);
         }
 
@@ -259,6 +259,9 @@ namespace Torchship
         internal static Func<CondOwner, RingState> StateOf = core => null;
         /// <summary>Told when a control on a panel has changed something in the state. A knob being dragged says so at every step.</summary>
         internal static Action<CondOwner> Changed;
+        /// <summary>Asks the reactor for a setting of its thrust lever (false if it may not have it now), and for its safety on or off. Set by the reactor part, which shares both with the nav console.</summary>
+        internal static Func<CondOwner, double, bool> SetLever;
+        internal static Action<CondOwner, bool> SetSafety;
 
         internal const string CoolingTitle = "Valadares Ring Cooling", RingTitle = "Valadares Ring";
 

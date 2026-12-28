@@ -108,7 +108,7 @@ namespace Torchship
         // What goes on inside a burning loop, each at a pace of its own.
         private const int Many = 10;
         private readonly double[] knotAt = new double[Many], knotSpeed = new double[Many];
-        private readonly RingArcs arcs = new RingArcs(Fine, Soft, R);
+        private readonly RingArcs arcs;
         private readonly float[] calm = new float[N + 1];                                 // how far out the burning loop is without them
 
         private readonly float[] shape = new float[N + 1], line = new float[N + 1];
@@ -129,8 +129,9 @@ namespace Torchship
         private readonly double[] c = new double[3], q = new double[3];                    // what the knobs leave of each bulge
         private bool dark = true, faded;                                                  // faded: the phosphor's light has been taken down already for the next turn
 
-        internal RingScope()
+        internal RingScope(Random chance = null)
         {
+            arcs = new RingArcs(Fine, Soft, R, chance ?? new Random());
             Prepare();
             for (int i = 0; i < Trace.Length; i++) Trace[i] = Clear;
             for (int i = 0; i < Glow.Length; i++) Glow[i] = Clear;

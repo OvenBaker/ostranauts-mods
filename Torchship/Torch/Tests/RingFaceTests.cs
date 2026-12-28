@@ -102,6 +102,13 @@ internal static partial class TorchTests
         double worst = 0.0;
         for (double v = RingModel.Least; v <= RingModel.Most; v += 0.01) worst = Math.Max(worst, Math.Abs(RingGate.Lever(RingGate.Way(v)) - v));
         True("every setting has one place in the slot, and that place gives it back", worst < 1e-9);
+        // The reactor may refuse the lever, and it is the one that writes it.
+        double asked = -1.0; f.SetLever = v => { asked = v; return false; }; cues.Clear(); Face(f, 1f, 1f);
+        f.Down(832f, 62f); f.Drag(832f, 124f); f.Drag(880f, 124f); f.Drag(880f, 300f); f.Up(); Face(f, 1f, 1f);
+        True("where the reactor refuses the lever it stays out of the long slot, and says so once", asked >= RingModel.Least && f.S.Lever == 0.0 && cues.Count(q => q == RingCue.Refused) == 1);
+        bool? safe = null; f.SetSafety = on => safe = on; f.SafetyOpen = true; Face(f, 1f, 1f); f.Down(1046f, 304f); f.Up();
+        True("the safety too is asked for, not written", safe == true && !f.S.Safety);
+        f.SetLever = v => { f.S.Lever = v; return true; }; f.SafetyOpen = false;
         f.S.Lever = 1.3; Face(f, 1f, 1f, 1f, 1f);
         double hx, hy; RingGate.Point(RingGate.Way(1.3), out hx, out hy);
         True("moved from elsewhere, as by a course, the lever on the panel goes there", f.At((float)hx, (float)hy) == ThrustFace.Thrust && f.At(832f, 62f) == 0);
@@ -122,7 +129,7 @@ internal static partial class TorchTests
         True("every picture both panels asked for in all of that is on the sheet", c.Missing.Count == 0 && f.Missing.Count == 0, string.Join(", ", c.Missing.Concat(f.Missing).ToArray()));
 
         Console.WriteLine("Ring reactor's round glass");
-        RingScope scope = new RingScope();
+        RingScope scope = new RingScope(new Random(7));
         Func<double, int> bright = far => { int n = 0; for (int i = 0; i < 360; i++) { int x = (int)(240.0 + far / 0.7 * Math.Cos(i * Math.PI / 180.0)), y = (int)(240.0 + far / 0.7 * Math.Sin(i * Math.PI / 180.0)); if (scope.Trace[y * RingScope.Fine + x] >> 24 != 0) n++; } return n; };
         RingState cold = new RingState { Bus = true };
         for (int i = 0; i < 40; i++) scope.Step(cold, true, 0.0);

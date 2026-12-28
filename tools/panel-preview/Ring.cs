@@ -61,7 +61,7 @@ internal static class RingProgram
             File.WriteAllText(Path.Combine(dir, name + "-cooling.txt"), "RingCooling\n" + film.Out + d.Out);
             Console.Write(name + ": film " + film.Quads + ", cooling " + d.Quads);
             d = new PanelDump(); ring.Draw(new PanelDump(), 0f); ring.Draw(d, 0f);
-            RingScope scope = new RingScope();
+            RingScope scope = new RingScope(new Random(7));
             System.Diagnostics.Stopwatch w = System.Diagnostics.Stopwatch.StartNew();
             for (int i = 0; i < 120; i++) scope.Step(s, true, s.Lit ? 1.0 : 0.0);
             Console.WriteLine(", ring " + d.Quads + " pictures, scope " + (w.Elapsed.TotalMilliseconds / 120.0).ToString("0.00") + " ms a turn" + string.Concat(cooling.Missing.Concat(ring.Missing).Select(m => " MISSING " + m).ToArray()));
