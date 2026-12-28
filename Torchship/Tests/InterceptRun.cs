@@ -415,6 +415,10 @@ internal static class InterceptRun
         p.At(Epoch + 1800.0, out x, out y, out vx, out vy);
         Check("working a path out leaves the clock and every body where they were", StarSystem.fEpoch == Epoch && sky.aBOs.Values.All(b => b.dTimeCalcLast == when[b.strName]));
         p.At(Epoch + 40 * 3600.0, out x, out y, out vx, out vy);
+        Scene(Epoch, () => Round("Venus", 90000, 4.0), () => Round("Mars", 4200, 2.0), 119, 10000, 42000, 0.5, 0.8);
+        TargetPath low = new TargetPath(them, Epoch);
+        Check("a course that would be 5 seconds late low round Mars will do, one that would be 20 late is refused, and on the thrusters one 10 late",
+            !Intercept.Misses(low, Epoch, 9000, 9005, true) && Intercept.Misses(low, Epoch, 9000, 9020, true) && Intercept.Misses(low, Epoch, 9000, 9010, false) && !Intercept.Misses(low, Epoch, 9000, 9000.05, false));
         BodyOrbit venus = sky.aBOs["Venus"]; venus.UpdateTime(Epoch + 40 * 3600.0);
         double deep = Math.Sqrt((x - venus.dXReal) * (x - venus.dXReal) + (y - venus.dYReal) * (y - venus.dYReal)) / venus.fRadius;
         Check("one falling straight down is taken to stay where it strikes, and to move with the planet", deep > 0.9 && deep <= 1.0 && vx == venus.dVelX, deep.ToString("0.000") + " radii from the middle");

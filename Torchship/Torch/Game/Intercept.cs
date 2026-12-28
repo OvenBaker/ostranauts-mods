@@ -69,6 +69,7 @@ namespace Torchship
             _ship = co == null ? null : co.ship;
             _path = null;
             _settled = null;
+            _misses = false;
         }
 
         private static void PlotFinal() { _ship = null; _path = null; _settled = null; _settling = false; }
@@ -161,12 +162,27 @@ namespace Torchship
             __result = route;
             double took = Lasts(route);
             if (length - took > Settle.Close) Wait(route, length - took);
+            _misses = Misses(path, route.Origin.ArrivalTime, length, Lasts(route), bUsesTorch);
             if (!bUsesTorch) return;        // the game's own thruster legs learn from the one before
             _settled = route; _length = length; _took = took; _limiter = fLimiter; _limit = ___fTorchSpeedLimit;
             _offX = navDestination.ObjSS.vBOOffsetx; _offY = navDestination.ObjSS.vBOOffsety;
         }
 
         private const double Unlimited = 0.0002;    // AU/s: the planner's first legs have a limit above this. They only show how fast the ship gets, for the coasting limit, and are thrown away.
+
+        private const double MostOff = 30000.0, MostFast = 25.0;       // metres, m/s: a torch course that would miss by more, of the 300 km it stops short, is refused
+        private const double MostOffJets = 100.0;                      // on the thrusters, which stop about 1 km short
+        private static bool _misses;
+
+        /// <summary>Whether a leg laid for a flight of one length, and lasting another, would end too far from where the ship will be by then, or at another speed.</summary>
+        internal static bool Misses(TargetPath path, double from, double length, double lasts, bool torch)
+        {
+            double ax, ay, avx, avy, bx, by, bvx, bvy, late = lasts - length;
+            path.At(from + length, out ax, out ay, out avx, out avy);
+            path.At(from + lasts, out bx, out by, out bvx, out bvy);
+            double x = ax + avx * late - bx, y = ay + avy * late - by, vx = avx - bvx, vy = avy - bvy;
+            return !(Math.Sqrt(x * x + y * y) * TorchDrive.MetresPerAU <= (torch ? MostOff : MostOffJets)) || !(Math.Sqrt(vx * vx + vy * vy) * TorchDrive.MetresPerAU <= MostFast);
+        }
 
         /// <summary>Whether a course, with a wait at its end, would pass the pilot's check of the whole plot.</summary>
         private static bool Clear(FlyToPath plan, NavData route, double wait)
@@ -196,8 +212,9 @@ namespace Torchship
             route.AddNavDataPoint(end);
         }
 
-        private static void PlotPost(NavData __result)
+        private static void PlotPost(ref NavData __result)
         {
+            if (_path != null && _misses) __result = null;      // no length was found that meets it: the console says there is no plot
             if (__result == null) return;
             _shown = __result; _shownPath = _path; _shownShip = _ship == null ? null : _ship.shipScanTarget;
             if (_path == null || !TorchTrace.On) return;

@@ -10,15 +10,15 @@ namespace Torchship
     {
         internal const double Close = 0.05;         // seconds
         private const double Jump = 0.005;          // of the flight: two lengths this near that still miss by much more, one on either side
-        private const double Step = 0.01, Wider = 1.25;        // of the flight, when looking for a length that is long enough, and how much wider each next step is
-        private const int Most = 20, Steps = 16, Few = 4;
+        private const double Step = 0.01, Wider = 1.9;        // of the flight, when looking for a length that is long enough, and how much wider each next step is
+        private const int Most = 10, Steps = 5, Few = 2;         // each try is a course laid whole, a tenth of a second or more where it goes round a planet
 
         /// <summary>
         /// takes: how long the course laid for a flight of so many seconds really lasts; NaN if there is none. It is called with the length
         /// chosen last, whatever else was tried. Starts as the game does, feeding the answer back, and closes in between two that miss on either side.
         /// Now and then no length gives itself back: the course jumps, as when it has to go round a planet for one length and not for the next.
         /// Then it is the shortest length found whose course is over early. Such a ship already moves as its target will, so it only has to wait for it.
-        /// clear: whether the course just laid, with that wait, keeps clear of everything. rough: a few tries will do.
+        /// clear: whether the course just laid, with that wait, keeps clear of everything. rough: a try or two will do.
         /// </summary>
         internal static double Find(double guess, Func<double, double> takes, Func<double, bool> clear, bool rough)
         {
@@ -57,6 +57,7 @@ namespace Torchship
                 }
                 if (!double.IsInfinity(early)) best = early;
             }
+            if (rough) best = last;
             if (last != best) takes(best);
             return best;
         }
