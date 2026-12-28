@@ -1,55 +1,117 @@
 using System;
+using System.Collections.Generic;
 
 namespace Torchship
 {
     /// <summary>
-    /// Huygens Drydock, with nothing of the game in it: names, the berth charge, the delivery bay's size and the marked
-    /// zones. Its layout is Torchship/ships/huygens-drydock.plan; docs/YARDS.md has the reasons. Named for Christiaan
-    /// Huygens, who found Titan in 1655, beside a port named for Cassini.
+    /// The mod's drydocks, with nothing of the game in them: names, berth charges, the delivery bay's size and the marked
+    /// zones. Their layouts are Torchship/ships/huygens-drydock.plan and mars-drydock.plan; docs/YARDS.md has the reasons.
+    /// Everything that differs between two yards is a field here, and all the code that makes them work serves both.
     /// </summary>
-    internal static class DockModel
+    internal sealed class DockModel
     {
-        internal const string Name = "Huygens Drydock";
+        // ---------------------------------------------------------------- what differs
+
+        internal string Name;
         /// <summary>The port it is a level of, and its own registration. The game takes a name of this shape for a level of the station before the bar.</summary>
-        internal const string Port = "SVIR", Id = "SVIR|Huygens";
-        /// <summary>Titan Shipyards, the port's other level: the lift goes there too.</summary>
-        internal const string Yard = "SVIR_Shipyard";
-        /// <summary>The ship file it is made from, and that file's name in the DLL: tools/station-plan.py makes it from the plan.</summary>
-        internal const string File = "Station_TsHuygens", Resource = "Station_TsHuygens.json";
+        internal string Port, Id;
+        /// <summary>The port's other level, where its shops are: the lift goes there too.</summary>
+        internal string Yard;
+        /// <summary>What people call the port and its whole.</summary>
+        internal string PortName;
+        /// <summary>The ship file it is made from, and that file's name in the DLL: tools/station-plan.py makes it, and the deck's, from the plan.</summary>
+        internal string File, DeckFile;
+        /// <summary>The deck's picture, as the game knows it.</summary>
+        internal string Deck;
+        internal string Resource { get { return File + ".json"; } }
 
         /// <summary>Charged once on docking, over what the port charges any ship. A placeholder, the author's to change.</summary>
-        internal const float BerthCharge = 5000f;
-        internal const string ChargeText = "$5,000", ChargeLine = Name + ": berth charge";
+        internal int BerthCharge;
+        /// <summary>On a planet's surface: there is weight, thin air, and ground beyond the deck. A ship berthed there stands on it.</summary>
+        internal bool Ground;
+        /// <summary>What there is to breathe on the way in to the open berth.</summary>
+        internal string Outside;
+        /// <summary>Whether it is in play. One that is still being drawn leaves no trace in any game, and only the tests open it.</summary>
+        internal bool InPlay;
+
+        /// <summary>Its deck, once read.</summary>
+        internal DeckModel Plan;
+
+        /// <summary>
+        /// Huygens Drydock, in orbit with Cassini Spaceport at Titan. Named for Christiaan Huygens, who found Titan in 1655, beside a port named for Cassini.
+        /// </summary>
+        internal static readonly DockModel Huygens = new DockModel
+        {
+            Name = "Huygens Drydock", Port = "SVIR", Id = "SVIR|Huygens", Yard = "SVIR_Shipyard", PortName = "Cassini",
+            File = "Station_TsHuygens", DeckFile = "TsHuygensDeck.txt", Deck = "ItmTsDeck", BerthCharge = 5000,
+            Outside = " You will be moored out on the deck, clear of the corridor. There is no air on the way in, so everyone needs a suit.", InPlay = true,
+        };
+
+        /// <summary>
+        /// The civilian yard on the ground at Port Yangshan on Mars. Its name is not chosen yet: change it here and in its plan. Not made in play until its
+        /// plan is approved and it has its counters.
+        /// </summary>
+        internal static readonly DockModel Mars = new DockModel
+        {
+            Name = "Mars Drydock", Port = "MTRS", Id = "MTRS|Drydock", Yard = "MTRS_SUB", PortName = "Port Yangshan",
+            File = "Station_TsMars", DeckFile = "TsMarsDeck.txt", Deck = "ItmTsDeckMars", BerthCharge = 3500, Ground = true,
+            Outside = " You will be set down out on the pad, clear of the corridor. The air out there is too thin to breathe, so everyone needs a suit.",
+        };
+
+        internal static readonly DockModel[] All = { Huygens, Mars };
+        internal static IEnumerable<DockModel> Ready { get { foreach (DockModel d in All) if (d.InPlay) yield return d; } }
+
+        /// <summary>The drydock with this registration, or null.</summary>
+        internal static DockModel Of(string id)
+        {
+            if (id != null) foreach (DockModel d in All) if (d.Id == id) return d;
+            return null;
+        }
+
+        /// <summary>The drydock at this port, or null.</summary>
+        internal static DockModel At(string port)
+        {
+            if (port != null) foreach (DockModel d in All) if (d.Port == port) return d;
+            return null;
+        }
+
+        // ---------------------------------------------------------------- what they say
+
+        internal static string Money(int sum) { return "$" + sum.ToString("#,0", System.Globalization.CultureInfo.InvariantCulture); }
+        internal string ChargeText { get { return Money(BerthCharge); } }
+        internal string ChargeLine { get { return Name + ": berth charge"; } }
         /// <summary>
         /// The two ways to lie here, as the docking list has them. A line of that list holds some 44 letters, or 17 when the list runs to a second
         /// column, so the two differ by the seventeenth.
         /// </summary>
-        internal const string Corridor = Name + " corridor, " + ChargeText, OpenOffer = Name + " open berth, suits, " + ChargeText;
+        internal string Corridor { get { return Name + " corridor, " + ChargeText; } }
+        internal string OpenOffer { get { return Name + " open berth, suits, " + ChargeText; } }
         /// <summary>Tiles between the corridor's end and the bow of a ship in the open berth: as far as she can be built forward.</summary>
         internal const int Clear = 12;
         /// <summary>The open berth's name among the docking ports, and its mark on the port's own name in a clearance.</summary>
         internal const string OpenPort = "OPEN BERTH", OpenTag = "~open";
 
         /// <summary>Added to what the drydock answers when it is picked, before a docking port is chosen.</summary>
-        internal static string Warning(string takes, bool open)
+        internal string Warning(bool open)
         {
-            return (open ? " You will be moored out on the deck, clear of the corridor. There is no air on the way in, so everyone needs a suit." : "")
-                + " We take ships up to " + takes + ". The berth charge is " + ChargeText + ", on top of Cassini's docking fees.";
+            return (open ? Outside : "") + " We take ships up to " + Plan.Class + ". The berth charge is " + ChargeText + ", on top of " + PortName + "'s docking fees.";
         }
 
         /// <summary>What a port says to a ship that asks to leave with nothing to dock by.</summary>
         internal const string DenyAirlock = "SHIPTsUndockDenyNoAirlock", DenyTitle = "Undocking Denied - Not Up To Code",
-            DenyText = "Departure clearance denied. Your ship is not up to code: no exterior airlock fitted. The hull counter at " + Name + " sells them.";
+            DenyText = "Departure clearance denied. Your ship is not up to code: no exterior airlock fitted. The drydock's hull counter sells them.";
 
         /// <summary>Added when it answers that a ship does not fit, and goods or people are out on the deck, which the game counts against her.</summary>
-        internal const string InTheWay = ". There are goods or people on the deck. If they are where you would lie, take the lift from Cassini and clear them.";
+        internal string InTheWay { get { return ". There are goods or people on the deck. If they are where you would lie, take the lift from " + PortName + " and clear them."; } }
+
+        // ---------------------------------------------------------------- the bay and the marked zones
 
         /// <summary>One of the delivery bay's two racking units: a container of so many cells a side, a pile of hull parts to a cell.</summary>
         internal const string Bay = "ItmTsDeliveryBay", BayHolds = "TIsTsFitDeliveryBay", BayName = "Delivery Bay",
             BayDesc = "A floor-to-ceiling rack with a picker on rails, and rollers at the front. Hull parts bought here are racked in it, and a crew building on a ship in the berth takes them straight from it.";
         internal const int BayWide = 20, BayHigh = 20;
 
-        /// <summary>The marked zones, as the plan names them.</summary>
+        /// <summary>The marked zones, as the plans name them.</summary>
         internal const string Store = "Delivery Bay", Deliveries = "Deliveries", TradeIn = "Trade-in";
 
         /// <summary>
@@ -58,20 +120,35 @@ namespace Torchship
         /// </summary>
         internal static bool Used(string zone, bool selling) { return zone == Deliveries || zone == (selling ? TradeIn : Store); }
 
-        /// <summary>Whether the lift runs straight between these two.</summary>
-        internal static bool Lift(string from, string to) { return from == Id && (to == Port || to == Yard) || to == Id && (from == Port || from == Yard); }
+        // ---------------------------------------------------------------- the port it belongs to
 
-        /// <summary>A line of a screen with the drydock's name in place of its registration, in capitals where the screen has it so.</summary>
+        /// <summary>Whether a drydock's lift runs straight between these two.</summary>
+        internal static bool Lift(string from, string to)
+        {
+            DockModel here = Of(from), there = Of(to);
+            return here != null && (to == here.Port || to == here.Yard) || there != null && (from == there.Port || from == there.Yard);
+        }
+
+        /// <summary>A line of a screen with a drydock's name in place of its registration, in capitals where the screen has it so.</summary>
         internal static string Named(string line)
         {
             if (string.IsNullOrEmpty(line)) return line;
-            return line.Replace(Id, Name).Replace(Id.ToUpperInvariant(), Name.ToUpperInvariant());
+            foreach (DockModel d in All) line = line.Replace(d.Id, d.Name).Replace(d.Id.ToUpperInvariant(), d.Name.ToUpperInvariant());
+            return line;
         }
 
-        /// <summary>The docking list's line for the corridor in place of the registration; any other port's is left alone.</summary>
-        internal static string Offer(string title) { return title == null || !title.StartsWith(Id, StringComparison.Ordinal) ? title : Corridor; }
+        /// <summary>The drydock a line of the docking list offers under its registration, or null: any other port's.</summary>
+        internal static DockModel Offered(string title)
+        {
+            if (title != null) foreach (DockModel d in All) if (title.StartsWith(d.Id, StringComparison.Ordinal)) return d;
+            return null;
+        }
 
-        /// <summary>The port's account: what is owed for a berth here is owed to Cassini Spaceport. The game makes an account's name from a registration and these words.</summary>
-        internal static string Payee(string payee) { return payee != null && payee.StartsWith(Id, StringComparison.Ordinal) ? Port + payee.Substring(Id.Length) : payee; }
+        /// <summary>The port's account: what is owed for a berth at a drydock is owed to its port. The game makes an account's name from a registration and these words.</summary>
+        internal static string Payee(string payee)
+        {
+            DockModel d = Offered(payee);
+            return d == null ? payee : d.Port + payee.Substring(d.Id.Length);
+        }
     }
 }

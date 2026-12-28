@@ -5,6 +5,8 @@
 # far the corridor to the berth reaches out over it). open is how much further out the bow of a ship in the open berth lies (DockModel.Clear).
 
 name      Station_TsHuygens
+regid     SVIR|Huygens
+year      2079
 public    Huygens Drydock
 about     A working berth off Cassini: buy it, stack it, bolt it on.
 origin    Titan
