@@ -217,6 +217,37 @@ internal static partial class TorchTests
             worst = Math.Max(worst, Math.Abs(s.Vx - run.Peak));
         }
         True("300 burns that step down from FULL to HALF on the way: each ends at the speed planned (worst " + worst.ToString("G3") + " m/s; was 1,000)", worst < 1e-3);
+
+        // The other two plants judge their limit and time their next step by the same g.
+        PlantFit ring = PlantFit.Ring(); ring.RingFloor = true;
+        TorchConfig deuterium = Cfg.OnRing();
+        hw = Hw(0, 0, 0).OnPlant(ring, TorchRate.Full, c);
+        worst = 0.0; int stepped = 0, courses = 0;
+        foreach (double g in new[] { 1.0, 1.5, 1.9, 3.0 })
+        for (double dry = 100000.0; dry < 200000.0; dry += 1370.0)
+        {
+            TorchState s = Ship(dry, 7990.0, 4990.0), s0 = s;
+            StraightCourse run = TorchCourse.RestToRest(s, hw, Limits(true, false, 1.0), g, 3e9, 1e9, deuterium);
+            courses++;
+            if (TorchPlant.Allowed(ring, TorchRate.Full, s.WetMass, g, true, c) != TorchPlant.Allowed(ring, TorchRate.Full, 0.99 * s.WetMass, g, true, c)) stepped++;
+            System.Collections.Generic.List<double> spans = new System.Collections.Generic.List<double>();
+            Rails.Cut(spans, run.AccelTime, 10, 2, 0);
+            foreach (double span in spans) s = TorchCourse.BurnThrough(s, hw, Limits(true, false, 1.0), Burn(g, span), deuterium, ref unused).State;
+            worst = Math.Max(worst, Math.Abs(s.Vx - run.Peak));
+        }
+        True(courses + " with the ring, below and past its economical mark, its lever easing back on " + stepped + ": the same (worst " + worst.ToString("G3") + " m/s)", worst < 0.1 && stepped > courses / 2);
+        hw = Hw(1, 0, 6).OnPlant(PlantFit.Rail(7, 1.0, 6.0), TorchRate.Full, c);
+        worst = 0.0;
+        for (double dry = 60000.0; dry < 160000.0; dry += 1370.0)
+        {
+            TorchState s = Ship(dry, 10000.0, 42000.0);
+            StraightCourse run = TorchCourse.RestToRest(s, hw, Limits(false, true, 1.0), 1e6, 1e10, 1e9, Cfg);
+            System.Collections.Generic.List<double> spans = new System.Collections.Generic.List<double>();
+            Rails.Cut(spans, run.AccelTime, 10, 2, 0);
+            foreach (double span in spans) s = TorchCourse.BurnThrough(s, hw, Limits(false, true, 1.0), Burn(1e6, span), Cfg, ref unused).State;
+            worst = Math.Max(worst, Math.Abs(s.Vx - run.Peak));
+        }
+        True("  and with the beamline, which has no step to take (worst " + worst.ToString("G3") + " m/s)", worst < 0.1);
     }
 
     private static void Settling()

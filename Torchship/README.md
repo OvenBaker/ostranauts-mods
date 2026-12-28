@@ -8,14 +8,16 @@ The nav console's course limiter is a lever with a scale engraved in g (marks at
 
 ## Courses to ships
 
-A course plotted to a ship that is flying free, by torch or thrusters, goes to where that ship will be when you get there, and ends at its speed. The game by itself aims at a point fixed beside the nearest planet, thousands of kilometres off after a few hours.
+A course plotted to another ship, by torch or thrusters, goes to where that ship will be when you get there, and ends at its speed. The game by itself aims at a point fixed beside the nearest planet, thousands of kilometres off after a few hours.
 
 - **A ship on a plotted course** is met along that course, or falling freely from the end of it.
+- **A ship held on an orbit** is met on that orbit.
 - **Any other ship** is taken to go on falling as it is, round a planet or the Sun. One that fires its engines or plots a new course after you have plotted yours will not be where you arrive: plot again.
 - **A faint contact**, whose place the sensors only guess at, is flown to where the map draws it. That can be out by a fifth of its distance. Plot again once it is clear.
 - **A ship close round a planet** may be met by a course that gets there a little early and drifts beside its path until it comes. Now and then every course to such a ship runs too near the planet, and a pilot's check gives none.
 - As before, a torch course stops 300 km short, and moving the crosshair off the ship moves the end of the course with it.
-- Ships held on an orbit, stations, planets and points in space are plotted to as the game does it.
+- **On the map**, the time slider draws the target of the course shown where that course expects it, so the two meet at the end. If the ship has since gone another way, by 300 km or more, the game's own ghost is drawn instead: plot again. A faint contact's ghost is always the game's own.
+- Stations, planets and points in space are plotted to as the game does it.
 
 ## What a pilot gives you
 

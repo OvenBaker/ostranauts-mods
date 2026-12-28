@@ -9,6 +9,7 @@ using Ostranauts.ShipGUIs.Utilities;
 using Ostranauts.Ships.Commands;
 using SolarSystem;
 using UnityEngine;
+using Vectrosity;
 
 namespace Torchship
 {
@@ -53,6 +54,9 @@ namespace Torchship
                 h.Patch(_sub, prefix: new HarmonyMethod(typeof(Intercept), nameof(SubPre)) { priority = Priority.First }, postfix: Hm("SubPost"));
                 h.Patch(point, postfix: Hm("PointPost"));
                 h.Patch(plot, prefix: Hm("PlotPre"), postfix: Hm("PlotPost"), finalizer: Hm("PlotFinal"));
+                _drawn = AccessTools.FieldRefAccess<GUIOrbitDraw, List<ShipDraw>>("aShipDraws");
+                _slider = AccessTools.FieldRefAccess<GUIOrbitDraw, double>("dEpoch");
+                h.Patch(AccessTools.Method(typeof(GUIOrbitDraw), "DrawSystem"), postfix: Hm("DrawPost"));
             }
             catch (Exception e) { Report.Once("Courses to moving ships could not be fitted", e); }
         }
@@ -78,14 +82,14 @@ namespace Torchship
                 && Math.Min(Math.Abs(seconds - _length), Math.Abs(seconds - _took)) < Settle.Close ? _settled : null;
         }
 
-        /// <summary>The planner's destination has been made: if it stands for a ship flying free, it is that ship's from here on.</summary>
+        /// <summary>The planner's destination has been made: if it stands for a ship flying free or held on an orbit, it is that ship's from here on.</summary>
         private static void PointPost(ShipSitu target, double fEpoch, NavDataPoint __result)
         {
             if (_ship == null || __result == null || target == null || !ReferenceEquals(target, _ship.shipSituTarget)) return;
             try
             {
                 Ship them = _ship.shipScanTarget;
-                if (!TargetPath.Free(them)) return;
+                if (!TargetPath.Moves(them, __result.ObjSS.strBOPORShip)) return;
                 _path = new TargetPath(them, fEpoch);
                 ShipSitu s = __result.ObjSS;
                 s.bBOLocked = s.bIsBO = s.bOrbitLocked = false;
@@ -194,7 +198,9 @@ namespace Torchship
 
         private static void PlotPost(NavData __result)
         {
-            if (_path == null || __result == null || !TorchTrace.On) return;
+            if (__result == null) return;
+            _shown = __result; _shownPath = _path; _shownShip = _ship == null ? null : _ship.shipScanTarget;
+            if (_path == null || !TorchTrace.On) return;
             try
             {
                 NavDataPoint end = __result.Destination;
@@ -207,10 +213,59 @@ namespace Torchship
             catch (Exception) { }
         }
 
+        // The course plotted last, and where it takes its target to go: the time slider's ghost of that ship is drawn there.
+        private static NavData _shown;
+        private static TargetPath _shownPath;
+        private static Ship _shownShip;
+        private static AccessTools.FieldRef<GUIOrbitDraw, List<ShipDraw>> _drawn;
+        private static AccessTools.FieldRef<GUIOrbitDraw, double> _slider;
+        private const double Strayed = 300000.0 / TorchDrive.MetresPerAU;      // as far off as a course stops short: past that it does not lead to the ship, and the ghost should not say so
+
+        /// <summary>
+        /// Where the course shown takes its target to be at a time. False if this is not that course, if it is over, if its target has gone
+        /// another way since, or if the game's own ghost is right already (a ship held on an orbit).
+        /// </summary>
+        internal static bool Expected(NavData course, double t, out double x, out double y)
+        {
+            x = y = 0.0;
+            if (course == null || _shownPath == null || _shownPath.Circles || _shownShip == null || !ReferenceEquals(course, _shown)) return false;
+            double end = course.GetArrivalEpoch(), vx, vy;
+            if (StarSystem.fEpoch > end) return false;
+            _shownPath.At(StarSystem.fEpoch, out x, out y, out vx, out vy);
+            if (_shownShip.bDestroyed || _shownShip.objSS == null || _shownShip.objSS.GetDistance(x, y) > Strayed) return false;
+            _shownPath.At(Math.Min(t, end), out x, out y, out vx, out vy);
+            if (t > end) { x += vx * (t - end); y += vy * (t - end); }       // as the game draws the player's own ship on past the end of its course
+            return true;
+        }
+
+        /// <summary>The game draws a free ship's ghost straight ahead of it. The ghost of the target of the course shown is moved to where that course expects it. A faint contact's is left alone.</summary>
+        private static void DrawPost(GUIOrbitDraw __instance)
+        {
+            if (_shownPath == null) return;
+            try
+            {
+                double t = _slider(__instance), x, y, cx, cy;
+                if (!(t > StarSystem.fEpoch) || !Expected(__instance.navPlan, t, out x, out y)) return;
+                foreach (ShipDraw d in _drawn(__instance))
+                {
+                    if (!ReferenceEquals(d.ship, _shownShip)) continue;
+                    List<VectorLine> ghost = d.IsVisible ? d.GetProjection() : null;
+                    if (ghost == null || ghost.Count == 0) return;
+                    __instance.SolarToCanvas(x, y, out cx, out cy);
+                    Matrix4x4 m = ghost[0].matrix;
+                    m.m03 = (float)cx; m.m13 = (float)cy;
+                    ghost[0].matrix = m;
+                    ghost[0].Draw();
+                    return;
+                }
+            }
+            catch (Exception e) { _shownPath = null; Report.Once("A target's place at the time slider could not be drawn", e); }
+        }
+
         private static string F(double au) { return (au * TorchDrive.MetresPerAU).ToString("R", System.Globalization.CultureInfo.InvariantCulture); }
     }
 
-    /// <summary>Where a free ship will be: on its own plotted course (or that of the ship it is docked to) to its end, else falling.</summary>
+    /// <summary>Where a ship will be: held on an orbit, going round it; else on its own plotted course (or that of the ship it is docked to) to its end, then falling.</summary>
     internal sealed class TargetPath
     {
         private delegate void GroupStep(StarSystem sys, double dt);
@@ -239,7 +294,30 @@ namespace Torchship
         private readonly NavData _course;
         private readonly double _besideX, _besideY, _courseEnd;
 
-        internal string How { get { return _course == null ? "fall" : "course"; } }
+        private readonly BodyOrbit _orbit;          // what it is held to
+        private readonly ShipSitu _held;            // its place beside that, turning as the game turns it
+
+        internal bool Circles { get { return _orbit != null; } }
+        internal string How { get { return Circles ? "orbit" : (_course == null ? "fall" : "course"); } }
+
+        /// <summary>
+        /// Whether a target moves otherwise than the fixed point the game has made of it, beside the body named. A ship held on an orbit is
+        /// held to an orbit of its own (a BodyOrbit named after it), which the game passes over when it picks that body.
+        /// </summary>
+        internal static bool Moves(Ship them, string fixedTo)
+        {
+            if (Free(them)) return true;
+            ShipSitu s = Holder(them);
+            return s != null && !them.objSS.bBOLocked && !them.objSS.bIsBO && (s.fOrbitW != 0.0 || s.strBOPORShip != fixedTo) && CrewSim.system.GetBO(s.strBOPORShip) != null;
+        }
+
+        /// <summary>What holds a ship to a body: its own place, or that of the group it is docked in.</summary>
+        private static ShipSitu Holder(Ship them)
+        {
+            if (them == null || them.bDestroyed || them.objSS == null) return null;
+            ShipSitu group = them.DockGroup == null ? null : them.DockGroup.Anchor;
+            return Held(them.objSS) ? them.objSS : (group != null && Held(group) ? group : null);
+        }
 
         internal static bool Free(Ship them)
         {
@@ -251,7 +329,16 @@ namespace Torchship
 
         internal TargetPath(Ship them, double epoch)
         {
-            ShipSitu at = them.objSS;
+            ShipSitu at = them.objSS, holder = Holder(them);
+            if (holder != null)
+            {
+                _orbit = CrewSim.system.GetBO(holder.strBOPORShip);
+                double was = _orbit.dTimeCalcLast;
+                _orbit.UpdateTime(epoch);
+                _held = new ShipSitu(false) { vBOOffsetx = at.vPosx - _orbit.dXReal, vBOOffsety = at.vPosy - _orbit.dYReal, fOrbitW = holder.fOrbitW, fOrbitTimeLast = epoch };
+                _orbit.UpdateTime(was);
+                return;
+            }
             Node start = new Node { T = epoch, X = at.vPosx, Y = at.vPosy, Vx = at.vVelX, Vy = at.vVelY };
             Ship flying = them.objSS.HasNavData() ? them : null;
             if (flying == null && them.DockGroup != null)
@@ -281,6 +368,16 @@ namespace Torchship
         /// <summary>The ship's place (AU) and velocity (AU/s) at a time, in the game's frame.</summary>
         internal void At(double t, out double x, out double y, out double vx, out double vy)
         {
+            if (_orbit != null)
+            {
+                double was = _orbit.dTimeCalcLast, ox, oy;
+                _orbit.UpdateTime(t);
+                _held.GetBOOffsetPrediction(t, out ox, out oy);
+                x = _orbit.dXReal + ox; y = _orbit.dYReal + oy;
+                vx = _orbit.dVelX - _held.fOrbitW * oy; vy = _orbit.dVelY + _held.fOrbitW * ox;
+                _orbit.UpdateTime(was);
+                return;
+            }
             if (_course != null && t <= _courseEnd)
             {
                 ShipSitu s = _course.GetShipSituAtTime(t, false);

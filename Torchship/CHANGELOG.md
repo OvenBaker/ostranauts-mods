@@ -8,7 +8,8 @@ Nothing has been released yet.
 
 Test build. Not released. Needs Ad Aspera 0.15.0.
 
-- **Courses to ships now meet them.** A course to a ship flying free, by torch or thrusters, used to aim at a fixed point beside the nearest planet, and ended thousands of kilometres from the ship at the planet's speed instead of the ship's. It now goes to where the ship will be when you arrive, along its own plotted course or falling freely, and ends 300 km short of it at its speed. If the ship changes course after you plot, plot again.
+- **Courses to ships now meet them.** A course to a ship flying free or held on an orbit, by torch or thrusters, used to aim at a fixed point beside the nearest planet, and ended thousands of kilometres from the ship at the planet's speed instead of the ship's. It now goes to where the ship will be when you arrive, along its own plotted course, round its orbit or falling freely, and ends 300 km short of it at its speed. If the ship changes course after you plot, plot again.
+- **The time slider shows the meeting.** The target of the course on the map is drawn where that course expects it, not straight ahead of where it is now.
 - **A faint contact is flown to where the map shows it.** Its place is a guess until your sensors have it clearly, so plot again when they do.
 - **Long courses no longer end in the wrong place now and then.** When a ship grew light enough on the way for the torch to step down from FULL to HALF under the torch safety or the course limit, roughly one course in ten was laid out wrongly and ended up to tens of thousands of kilometres off and still moving at hundreds of metres a second, stations included. It affected the laser reactors, not the Great Gong or the ring. All other courses to stations, planets and points are exactly as they were.
 - **A jet or gas heater kept cold by a computer pilot says so** on its info panel: "computer is flying" on the jet, "cold: computer flying" on the heater.

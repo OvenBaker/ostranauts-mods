@@ -52,7 +52,7 @@ internal static class InterceptRun
     private static T Alive<T>() { object o = Blank<T>(); typeof(UnityEngine.Object).GetField("m_CachedPtr", Any).SetValue(o, native); return (T)o; }
 
     private static double mass, limitG, coast, rcs = 6.7e-12, gas;
-    private static bool fitted = true, ring;        // ring: the ship has the Valadares ring reactor, not the two lasers and two feeders
+    private static bool fitted = true, ring, rail;        // ring, rail: the ship has the Valadares ring reactor or the beamline, not the two lasers and two feeders
     private static UnityEngine.UI.Slider limitSlide;
 
     private static class Stubs
@@ -152,7 +152,7 @@ internal static class InterceptRun
         mass = tons * 1000.0; limitG = g; coast = share; gas = 2000.0;
         us.bFusionReactorRunning = true;
         TorchDrive.Forget();
-        PlantFit fit = ring ? PlantFit.Ring() : PlantFit.Stock(2, 2, 6);
+        PlantFit fit = ring ? PlantFit.Ring() : (rail ? PlantFit.Rail(7, 1.0, 6.0) : PlantFit.Stock(2, 2, 6));
         int parts = ring ? 0 : 2;
         TorchHardware hw = TorchHardware.From(parts, 99, parts, 99, ring ? 0 : 6, true, TorchDrive.Cfg).OnPlant(fit, TorchRate.Full, TorchDrive.PlantCfg);
         TorchDrive.Rec rec = new TorchDrive.Rec { Ours = true, CheckedAt = float.PositiveInfinity, FuelAt = float.PositiveInfinity, He = he, D2O = d2o, Plant = fit, Hw = hw, CapPlot = 1.0, CapHand = 1.0 };
@@ -304,6 +304,77 @@ internal static class InterceptRun
         ring = false;
     }
 
+    private static void Railed()
+    {
+        Console.WriteLine("A ship with the Great Gong, the beamline (100 t dry, 120 t wet)");
+        rail = true;
+        Case("the author's first target, by beamline", () => Scene(Epoch, () => By("Venus", -4405, 94349, -3, 40), () => By("Venus", -2144293, 198688, -1.453, 0.184), 120, 6000, 14000, 8.0, 0.7), 5.0);
+        Case("low round Mars, 5 million km away, by beamline", () => Scene(Epoch, () => By("Mars", -4.0e6, 3.0e6, 3, -2), () => Round("Mars", 4200, 2.0), 120, 6000, 14000, 8.0, 0.8), 5.0);
+        rail = false;
+    }
+
+    /// <summary>Holds a ship on its orbit as the game does (Ship.LockToOrbit): to an orbit of its own, named after it.</summary>
+    private static void Hold(Ship ship, ShipSitu anchor)
+    {
+        ship.strRegID = "H-" + ship.strRegID;
+        BodyOrbit bo = BodyOrbit.CreateOrbitBO(anchor ?? ship.objSS, ship.strRegID, 60000.0);
+        if (bo == null) throw new Exception("could not be held on an orbit");
+        bo = sky.AddBO(bo, bo.boParent);
+        if (anchor != null) anchor.LockToOrbit(bo);
+        ship.objSS.LockToOrbit(bo);
+    }
+
+    private static void Orbits()
+    {
+        Console.WriteLine("Ships held on an orbit");
+        Action<string, double, Func<Spot>, Func<Spot>, double, double> go = (what, step, mine, theirs, g, share) =>
+            Case(what, () => { Scene(Epoch, mine, theirs, 119, 10000, 42000, g, share); Hold(them, null); }, step);
+        go("9,000 km from Venus's middle", 5.0, () => By("Venus", -4405, 3.0e6, -3, 4), () => Round("Venus", 9000, 2.0), 1.0, 0.8);
+        go("30,000 km from it", 5.0, () => By("Venus", -4405, 3.0e6, -3, 4), () => Round("Venus", 30000, 2.0), 1.0, 0.8);
+        go("on a long orbit of Mars, 3.8 days away", 5.0, () => By("Mars", -1.35e8, 9.0e7, 3, -2), () => Round("Mars", 12000, 1.0, 0.85), 1.0, 0.85);
+        go("round the Sun", 5.0, () => By("Venus", 9.0e6, 0, 0, 5), () => By("Venus", 2.0e7, 5.0e6, 0.4, -0.3), 1.0, 0.9);
+        Case("on the thrusters, 6,000 km away", () => { Scene(Epoch, () => Round("Venus", 60000, 1.0), () => Round("Venus", 60000, 1.1), 119, 10000, 42000, 1.0, 0.8); us.bFusionReactorRunning = false; Hold(them, null); }, 1.0, 1.0, 1.0);
+        Case("docked to a ship that is held there", () =>
+        {
+            Scene(Epoch, () => By("Venus", -4405, 3.0e6, -3, 4), () => Round("Venus", 15000, 2.0), 119, 10000, 42000, 1.0, 0.8);
+            Ship with = Make("WITH", Round("Venus", 15000, 2.0));
+            DockGroup g = new DockGroup(); g.AddShip(them); g.AddShip(with);
+            Hold(with, g.Anchor);
+        }, 5.0);
+        double x, y, vx, vy;
+        Scene(Epoch, () => By("Venus", -4405, 3.0e6, -3, 4), () => Round("Venus", 9000, 2.0), 119, 10000, 42000, 1.0, 0.8);
+        them.objSS.LockToBOOrbit(sky.aBOs["Venus"]); them.objSS.bBOLocked = false; them.objSS.bOrbitLocked = true;      // turned round a body as the game turns one, and held as a ship is
+        TargetPath path = new TargetPath(them, Epoch);
+        for (int i = 0; i < 4000; i++) Move(5.0);
+        path.At(StarSystem.fEpoch, out x, out y, out vx, out vy);
+        double off = them.objSS.GetDistance(x, y) * AU / 1e3;
+        Check("one carried round a body at a steady turn is followed round it", off < 1.0 && TargetPath.Moves(them, "Venus"), off.ToString("0.000") + " km apart after 5.6 h");
+    }
+
+    /// <summary>What the time slider draws for the target of the course shown.</summary>
+    private static void Slider()
+    {
+        Console.WriteLine("The time slider");
+        Scene(Epoch, () => By("Venus", -4405, 94349, -3, 40), () => By("Venus", -2144293, 198688, -1.453, 0.184), 118.88, 10241, 44086, 3.0, 0.7);
+        NavData route = Plot();
+        double x, y, end = route.Destination.ArrivalTime, half = 0.5 * (Epoch + end), hx, hy;
+        bool told = Intercept.Expected(route, half, out hx, out hy) & Intercept.Expected(route, end, out x, out y);
+        double gap = Math.Sqrt(Math.Pow(x - route.Destination.ObjSS.vPosx, 2) + Math.Pow(y - route.Destination.ObjSS.vPosy, 2)) * AU / 1e3;
+        Check("the target's ghost and the course's end meet", told && Math.Abs(gap - 300) < 3, gap.ToString("0.0") + " km apart");
+        Intercept.Expected(route, end + 7200, out x, out y);
+        ShipSitu on = route.GetShipSituAtTime(end, true);
+        gap = Math.Sqrt(Math.Pow(x - on.vPosx - on.vVelX * 7200, 2) + Math.Pow(y - on.vPosy - on.vVelY * 7200, 2)) * AU / 1e3;
+        Check("  and stay together past it", Math.Abs(gap - 300) < 3, gap.ToString("0.0") + " km apart two hours on");
+        Check("  another course's target is left to the game", !Intercept.Expected(new NavData(us), half, out x, out y));
+        us.objSS.NavData = route;
+        while (StarSystem.fEpoch < half) Move(Math.Min(5.0, half - StarSystem.fEpoch));
+        gap = them.objSS.GetDistance(hx, hy) * AU / 1e3;
+        Check("half way there the target is where the slider put it", gap < 5, gap.ToString("0.00") + " km apart");
+        Check("  still shown", Intercept.Expected(route, end, out x, out y));
+        them.objSS.vPosx += 4.0e5 * 1e3 / AU;
+        Check("  a target that has gone another way is left to the game", !Intercept.Expected(route, end, out x, out y));
+    }
+
     private static void Jets()
     {
         Console.WriteLine("On the thrusters, the reactor off");
@@ -431,10 +502,10 @@ internal static class InterceptRun
         Dictionary<string, string> with = Fixed();
         Console.WriteLine("Targets that are not flying free");
         foreach (string k in without.Keys) Check("a course to " + k + " is the one plotted before, to the last figure", without[k] != "none" && with[k] == without[k], without[k] == "none" ? "no course" : "");
-        stubs.Patch(AccessTools.Method(typeof(TargetPath), "Free"), new HarmonyMethod(typeof(Stubs).GetMethod("Unfitted", Any)));
+        stubs.Patch(AccessTools.Method(typeof(TargetPath), "Moves"), new HarmonyMethod(typeof(Stubs).GetMethod("Unfitted", Any)));
 
         string only = args.Length > 1 ? args[1] : "";
-        foreach (KeyValuePair<string, Action> t in new Dictionary<string, Action> { { "recorded", Recorded }, { "others", Others }, { "course", OnCourse }, { "ring", Ringed }, { "jets", Jets }, { "shown", Shown }, { "oddly", Oddly } })
+        foreach (KeyValuePair<string, Action> t in new Dictionary<string, Action> { { "recorded", Recorded }, { "others", Others }, { "course", OnCourse }, { "ring", Ringed }, { "rail", Railed }, { "orbits", Orbits }, { "slider", Slider }, { "jets", Jets }, { "shown", Shown }, { "oddly", Oddly } })
             if (only == "" || only == t.Key) t.Value();
         Console.WriteLine(bad == 0 ? "All " + ran + " interception checks passed." : bad + " of " + ran + " interception checks FAILED.");
         return bad == 0 ? 0 : 1;
