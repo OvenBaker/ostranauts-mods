@@ -1,0 +1,338 @@
+using System;
+using System.Collections.Generic;
+using System.Reflection;
+using System.Runtime.CompilerServices;
+using System.Runtime.Serialization;
+using HarmonyLib;
+using Ostranauts.ShipGUIs.NavStation;
+using Ostranauts.ShipGUIs.Utilities;
+using Ostranauts.Ships.Commands;
+using SolarSystem;
+using UnityEngine;
+
+namespace Torchship
+{
+    /// <summary>
+    /// Courses plotted at the nav console to a ship that is flying free. The game fixes the place such a ship is in now to the
+    /// nearest body (FlyToPath.CreateNavPointStatic), so its plan goes to where the ship would be if it hung beside that body, and
+    /// arrives at the body's speed: thousands of kilometres off after some hours. Here the plan's destination is the ship itself,
+    /// wherever it will be: along its own plotted course while it has one, and falling freely before or after.
+    ///
+    /// It works under the planner, whichever one that is (the drive's own, the course round a body, the game's for the thrusters):
+    /// for as long as a console is plotting, the destination and every copy the planner takes of it answer ShipSitu.UpdateTime with
+    /// the ship's real place and velocity at that time. What the planner adds to their offset (the crosshair's, the stopping distance)
+    /// is added to that place, as it is for a point beside a body. Any other destination is left to the game.
+    /// </summary>
+    internal static class Intercept
+    {
+        private static Ship _ship;                  // the one whose console is plotting now
+        private static TargetPath _path;            // where its target will be, if that is flying free
+        private static bool _settling;
+        private static readonly ConditionalWeakTable<ShipSitu, TargetPath> Goals = new ConditionalWeakTable<ShipSitu, TargetPath>();
+        private static AccessTools.FieldRef<NavModBase, CondOwner> _console;
+        private static MethodInfo _sub;
+
+        internal static void Install(Harmony h)
+        {
+            try
+            {
+                MethodInfo plot = AccessTools.Method(typeof(NavModCoursePlot), "PlanTrip"), point = AccessTools.Method(typeof(FlyToPath), "CreateNavPointStatic");
+                MethodInfo time = AccessTools.Method(typeof(ShipSitu), "UpdateTime"), copy = AccessTools.Method(typeof(ShipSitu), "CopyFrom");
+                _sub = AccessTools.Method(typeof(FlyToPath), "PlanTrip4Sub");
+                _console = AccessTools.FieldRefAccess<NavModBase, CondOwner>("COSelf");
+                if (plot == null || point == null || time == null || copy == null || _sub == null || !TargetPath.Ready)
+                {
+                    Plugin.Log.LogWarning("Courses to moving ships could not be fitted: the game has changed. They are plotted as the game plots them, and miss.");
+                    return;
+                }
+                h.Patch(time, prefix: Hm("TimePre"));
+                h.Patch(copy, postfix: Hm("CopyPost"));
+                h.Patch(_sub, prefix: new HarmonyMethod(typeof(Intercept), nameof(SubPre)) { priority = Priority.First }, postfix: Hm("SubPost"));
+                h.Patch(point, postfix: Hm("PointPost"));
+                h.Patch(plot, prefix: Hm("PlotPre"), postfix: Hm("PlotPost"), finalizer: Hm("PlotFinal"));
+            }
+            catch (Exception e) { Report.Once("Courses to moving ships could not be fitted", e); }
+        }
+
+        private static HarmonyMethod Hm(string name) { return new HarmonyMethod(typeof(Intercept).GetMethod(name, BindingFlags.Static | BindingFlags.NonPublic)); }
+
+        private static void PlotPre(NavModCoursePlot __instance)
+        {
+            CondOwner co = _console(__instance);
+            _ship = co == null ? null : co.ship;
+            _path = null;
+        }
+
+        private static void PlotFinal() { _ship = null; _path = null; _settling = false; }
+
+        /// <summary>The planner's destination has been made: if it stands for a ship flying free, it is that ship's from here on.</summary>
+        private static void PointPost(ShipSitu target, double fEpoch, NavDataPoint __result)
+        {
+            if (_ship == null || __result == null || target == null || !ReferenceEquals(target, _ship.shipSituTarget)) return;
+            try
+            {
+                Ship them = _ship.shipScanTarget;
+                if (!TargetPath.Free(them)) return;
+                _path = new TargetPath(them, fEpoch);
+                ShipSitu s = __result.ObjSS;
+                s.bBOLocked = s.bIsBO = s.bOrbitLocked = false;
+                s.strBOPORShip = null;
+                s.fOrbitW = 0.0;
+                // The crosshair, and a contact the sensors cannot place exactly: the course goes to where the map shows it, not to where it really is.
+                NavPOI at = GUIOrbitDraw.CrossHairTarget;
+                bool shown = at != null && ReferenceEquals(at.Ship, them);
+                s.vBOOffsetx = shown ? at.fOffsetSX + at.SensorOffset.X : 0.0;
+                s.vBOOffsety = shown ? at.fOffsetSY + at.SensorOffset.Y : 0.0;
+                Goals.Add(s, _path);
+                s.UpdateTime(fEpoch);
+            }
+            catch (Exception e) { Report.Once("A moving ship could not be made a course's destination; the game's fixed point was used", e); }
+        }
+
+        private static bool TimePre(ShipSitu __instance, double timeStamp)
+        {
+            TargetPath path;
+            if (_path == null || !Goals.TryGetValue(__instance, out path)) return true;
+            double x, y, vx, vy;
+            path.At(timeStamp, out x, out y, out vx, out vy);
+            __instance.vPosx = x + __instance.vBOOffsetx;
+            __instance.vPosy = y + __instance.vBOOffsety;
+            __instance.vVelX = vx;
+            __instance.vVelY = vy;
+            return false;
+        }
+
+        private static void CopyPost(ShipSitu __instance, ShipSitu objSS, bool bKinematicsOnly)
+        {
+            TargetPath path;
+            if (_path == null || bKinematicsOnly || !Goals.TryGetValue(objSS, out path)) return;
+            Goals.Remove(__instance);
+            Goals.Add(__instance, path);
+        }
+
+        private static void SubPre(FlyToPath __instance, out double __state) { __state = __instance.LastSpeedMax; }
+
+        /// <summary>
+        /// A leg is worked out for a flight of the length given, to where the destination is then and in a straight line with it from
+        /// there. The game closes the gap between that length and the flight's own by feeding one back as the other. For a ship falling
+        /// round a planet that can swing back and forth and never settle, so the length that gives itself back is looked for here.
+        /// </summary>
+        private static void SubPost(FlyToPath __instance, NavDataPoint navOrigin, NavDataPoint navDestination, float fLimiter, double fDurationEst, bool bUsesTorch, bool bInAtmo, bool bIsNPCShip, double __state, ref NavData __result)
+        {
+            TargetPath path;
+            if (_path == null || _settling || __result == null || navDestination == null || !Goals.TryGetValue(navDestination.ObjSS, out path)) return;
+            NavData route = __result;
+            bool first = true;
+            _settling = true;
+            try
+            {
+                Settle.Find(fDurationEst, seconds =>
+                {
+                    if (!first)
+                    {
+                        __instance.LastSpeedMax = __state;
+                        route = (NavData)_sub.Invoke(__instance, new object[] { navOrigin, navDestination, fLimiter, seconds, bUsesTorch, bInAtmo, bIsNPCShip });
+                    }
+                    first = false;
+                    return route == null ? double.NaN : route.Destination.ArrivalTime - navOrigin.ArrivalTime;
+                });
+            }
+            catch (Exception e) { Report.Once("A course to a moving ship could not be settled", e); }
+            finally { _settling = false; }
+            if (route != null) __result = route;
+        }
+
+        private static void PlotPost(NavData __result)
+        {
+            if (_path == null || __result == null || !TorchTrace.On) return;
+            try
+            {
+                NavDataPoint end = __result.Destination;
+                double x, y, vx, vy;
+                _path.At(end.ArrivalTime, out x, out y, out vx, out vy);
+                double dx = end.ObjSS.vPosx - x, dy = end.ObjSS.vPosy - y, dvx = end.VelX - vx, dvy = end.VelY - vy;
+                TorchTrace.Note("INTERCEPT target=" + _ship.shipScanTarget.strRegID + " by=" + _path.How + " x=" + F(x) + " y=" + F(y) + " vx=" + F(vx) + " vy=" + F(vy)
+                    + " ends_off_km=" + Pilot.F(Math.Sqrt(dx * dx + dy * dy) * TorchDrive.MetresPerAU / 1000.0) + " at_ms=" + Pilot.F(Math.Sqrt(dvx * dvx + dvy * dvy) * TorchDrive.MetresPerAU), _ship);
+            }
+            catch (Exception) { }
+        }
+
+        private static string F(double au) { return (au * TorchDrive.MetresPerAU).ToString("R", System.Globalization.CultureInfo.InvariantCulture); }
+    }
+
+    /// <summary>Where a free ship will be: on its own plotted course (or that of the ship it is docked to) to its end, else falling.</summary>
+    internal sealed class TargetPath
+    {
+        private delegate void GroupStep(StarSystem sys, double dt);
+        private delegate BodyOrbit PullOf(StarSystem sys, ShipSitu at, ref Vector2 pull, ref BodyOrbit near);
+        private static readonly GroupStep Move = Delegated<GroupStep>("UpdateDockingGroups");
+        private static readonly PullOf Pulling = Delegated<PullOf>("GetGreatestGravBOFast");
+        private static readonly FieldInfo Groups = AccessTools.Field(typeof(StarSystem), "_dockingGroups"), Situ = AccessTools.Field(typeof(Ship), "<objSS>k__BackingField");
+
+        private static T Delegated<T>(string name) where T : Delegate
+        {
+            MethodInfo m = AccessTools.Method(typeof(StarSystem), name);
+            return m == null ? null : AccessTools.MethodDelegate<T>(m);
+        }
+
+        internal static bool Ready { get { return Move != null && Pulling != null && Groups != null && Situ != null; } }
+
+        // The fall: a stand-in for the ship, stepped by the game, and where it has been.
+        private readonly Ship _double;
+        private readonly ShipSitu _fall;
+        private readonly DockGroup _group;
+        private struct Node { public double T, X, Y, Vx, Vy; }
+        private readonly List<Node> _nodes = new List<Node>();
+        private BodyOrbit _struck;                  // it has fallen into this body, and stays where it struck
+        private double _struckX, _struckY;
+
+        private readonly NavData _course;
+        private readonly double _besideX, _besideY, _courseEnd;
+
+        internal string How { get { return _course == null ? "fall" : "course"; } }
+
+        internal static bool Free(Ship them)
+        {
+            if (them == null || them.bDestroyed || them.objSS == null) return false;
+            return !Held(them.objSS) && (them.DockGroup == null || them.DockGroup.Anchor == null || !Held(them.DockGroup.Anchor));
+        }
+
+        private static bool Held(ShipSitu s) { return s.bBOLocked || s.bIsBO || s.bOrbitLocked; }
+
+        internal TargetPath(Ship them, double epoch)
+        {
+            ShipSitu at = them.objSS;
+            Node start = new Node { T = epoch, X = at.vPosx, Y = at.vPosy, Vx = at.vVelX, Vy = at.vVelY };
+            Ship flying = them.objSS.HasNavData() ? them : null;
+            if (flying == null && them.DockGroup != null)
+                foreach (DockGroupMember m in them.DockGroup.DockedShips) if (m != null && m.Ship != null && m.Ship.objSS != null && m.Ship.objSS.HasNavData()) flying = m.Ship;
+            ShipSitu end = null;
+            if (flying != null)
+            {
+                _courseEnd = flying.objSS.NavData.GetArrivalEpoch();
+                end = _courseEnd > epoch ? flying.objSS.NavData.GetShipSituAtTime(_courseEnd, false) : null;
+            }
+            if (end != null)
+            {
+                _course = flying.objSS.NavData;
+                _besideX = at.vPosx - flying.objSS.vPosx;
+                _besideY = at.vPosy - flying.objSS.vPosy;
+                start = new Node { T = _courseEnd, X = end.vPosx + _besideX, Y = end.vPosy + _besideY, Vx = end.vVelX, Vy = end.vVelY };
+            }
+            _nodes.Add(start);
+
+            // The game steps a docked group by one place, its anchor, under nothing but gravity: a group of no ships is a falling point.
+            _fall = new ShipSitu(false) { vPosx = start.X, vPosy = start.Y, vVelX = start.Vx, vVelY = start.Vy };
+            _group = new DockGroup { Anchor = _fall };
+            _double = (Ship)FormatterServices.GetUninitializedObject(typeof(Ship));
+            Situ.SetValue(_double, new ShipSitu(false) { _dockGroup = _group });
+        }
+
+        /// <summary>The ship's place (AU) and velocity (AU/s) at a time, in the game's frame.</summary>
+        internal void At(double t, out double x, out double y, out double vx, out double vy)
+        {
+            if (_course != null && t <= _courseEnd)
+            {
+                ShipSitu s = _course.GetShipSituAtTime(t, false);
+                x = s.vPosx + _besideX; y = s.vPosy + _besideY; vx = s.vVelX; vy = s.vVelY;
+                return;
+            }
+            if (_nodes[_nodes.Count - 1].T < t && _struck == null) Fall(t);
+            Node b = _nodes[_nodes.Count - 1];
+            if (t >= b.T)
+            {
+                x = b.X; y = b.Y; vx = b.Vx; vy = b.Vy;
+                if (_struck == null || t == b.T) return;
+                _struck.UpdateTime(t);
+                x = _struck.dXReal + _struckX; y = _struck.dYReal + _struckY; vx = _struck.dVelX; vy = _struck.dVelY;
+                return;
+            }
+            int lo = 0, hi = _nodes.Count - 1;
+            while (hi - lo > 1) { int mid = (lo + hi) / 2; if (_nodes[mid].T <= t) lo = mid; else hi = mid; }
+            Node a = _nodes[lo];
+            b = _nodes[hi];
+            // Between two steps, the curve that has both their places and velocities.
+            double d = b.T - a.T, u = (t - a.T) / d, w = 1.0 - u;
+            double ha = w * w * (1.0 + 2.0 * u), hb = u * u * (1.0 + 2.0 * w), ga = u * w * w * d, gb = -u * u * w * d;
+            x = a.X * ha + b.X * hb + a.Vx * ga + b.Vx * gb;
+            y = a.Y * ha + b.Y * hb + a.Vy * ga + b.Vy * gb;
+            double k = 6.0 * u * w / d, la = w * (1.0 - 3.0 * u), lb = u * (1.0 - 3.0 * w);
+            vx = (b.X - a.X) * k + a.Vx * la + b.Vx * lb;
+            vy = (b.Y - a.Y) * k + a.Vy * la + b.Vy * lb;
+        }
+
+        private const double Turn = 0.0025;         // the longest step, as a share of the orbit's turn (radians): 2.4 km out after 32 turns low round Mars
+        private const double Longest = 600.0;       // seconds: short enough to meet every planet on the way
+        private const double Look = 60.0;           // seconds between looks at every body; the one it falls round moves every step
+        private const double Change = 5.0;          // seconds: the longest step over the place where another body begins to pull harder
+
+        /// <summary>
+        /// Flies the stand-in on to a time by the game's own step for free ships, inside a frame of Ad Aspera's, so that whatever gravity
+        /// ships really fly under is what is worked out here. The clock and the bodies are moved along with it and put back.
+        /// </summary>
+        private void Fall(double until)
+        {
+            StarSystem sys = CrewSim.system;
+            double now = StarSystem.fEpoch;
+            List<BodyOrbit> bodies = new List<BodyOrbit>(sys.aBOs.Values);
+            double[] was = new double[bodies.Count];
+            for (int i = 0; i < was.Length; i++) was[i] = bodies[i].dTimeCalcLast;
+            List<Ship> docking = (List<Ship>)Groups.GetValue(sys), kept = new List<Ship>(docking);
+            Node n = _nodes[_nodes.Count - 1];
+            double looked = double.NegativeInfinity;
+            BodyOrbit round = null, near = null;
+            Vector2 pull = Vector2.zero;
+            ShipSitu ahead = new ShipSitu(false);
+            Action<double> all = t => { foreach (BodyOrbit b in bodies) b.UpdateTime(t, true, false); };
+            try
+            {
+                docking.Clear();
+                docking.Add(_double);
+                while (n.T < until)
+                {
+                    StarSystem.fEpoch = n.T;
+                    if (n.T - looked >= Look) { all(n.T); looked = n.T; }
+                    if (round == null) round = Pulling(sys, _fall, ref pull, ref near);
+                    else round.UpdateTime(n.T, true, false);
+                    double r = _fall.GetDistance(round.dXReal, round.dYReal);
+                    if (r <= round.fRadius) { _struck = round; _struckX = n.X - round.dXReal; _struckY = n.Y - round.dYReal; break; }
+                    double turning = Math.Sqrt(sys.GetGravAccel(round, _fall).magnitude / r);
+                    // Longer steps the longer it goes on, so that weeks low round a planet are still worked out in a moment.
+                    double dt = Math.Min(Longest, Turn * (1.0 + _nodes.Count / 200000.0) / turning);
+                    // One body pulls at a time, the strongest. The game picks it from where the ship is before a step and the bodies after it,
+                    // which over a long step are thousands of kilometres on. So a long step is only taken where the same one is picked throughout.
+                    if (dt > Look)
+                    {
+                        all(n.T);
+                        BodyOrbit strongest = Pulling(sys, _fall, ref pull, ref near);
+                        for (; dt > Change; dt = Math.Max(Change, 0.5 * dt))
+                        {
+                            all(n.T + dt);
+                            ahead.vPosx = n.X + n.Vx * dt; ahead.vPosy = n.Y + n.Vy * dt;
+                            if (ReferenceEquals(Pulling(sys, ahead, ref pull, ref near), strongest) && ReferenceEquals(Pulling(sys, _fall, ref pull, ref near), strongest)) break;
+                        }
+                        all(n.T);
+                    }
+                    double next = n.T + dt;
+                    AdAspera.OrbitFrame.Open();
+                    StarSystem.fEpoch = next;
+                    if (next - looked >= Look) { all(next); looked = next; }
+                    else round.UpdateTime(next, true, false);
+                    Move(sys, next - n.T);
+                    AdAspera.OrbitFrame.Close();
+                    round = sys.GetBO(_fall.strBOPORShip);
+                    n = new Node { T = next, X = _fall.vPosx, Y = _fall.vPosy, Vx = _fall.vVelX, Vy = _fall.vVelY };
+                    _nodes.Add(n);
+                }
+            }
+            finally
+            {
+                AdAspera.OrbitFrame.Close();
+                docking.Clear();
+                docking.AddRange(kept);
+                StarSystem.fEpoch = now;
+                for (int i = 0; i < was.Length; i++) bodies[i].UpdateTime(was[i], true, false);
+            }
+        }
+    }
+}

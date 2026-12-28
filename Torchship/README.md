@@ -2,9 +2,19 @@
 
 A fusion drive for Ostranauts that runs at four fixed firing rates and reads its performance from the parts fitted. Fuel has weight. Not yet released.
 
-Version 0.24.3, for game version 1.1.0.7 (also runs on 1.1.0.4). The new gas tanks, fittings, L-pump, hoses, coolers, radiators, peroxide generator, peroxide intake, electrojets, gas heaters, atmosphere scoop, oxygen extractor, gas extractor, Great Gong reactor, Valadares ring reactor, two-panel and tandem nav consoles, refitted ships and Huygens Drydock were built and checked against 1.1.0.13; on 1.1.0.4 the game's data lacks parts of the stock canister they are copied from, so they are all left out, the refitted ships and the drydock with them, and the rest of the mod runs as before.
+Version 0.24.5, for game version 1.1.0.7 (also runs on 1.1.0.4). The new gas tanks, fittings, L-pump, hoses, coolers, radiators, peroxide generator, peroxide intake, electrojets, gas heaters, atmosphere scoop, oxygen extractor, gas extractor, Great Gong reactor, Valadares ring reactor, two-panel and tandem nav consoles, refitted ships and Huygens Drydock were built and checked against 1.1.0.13; on 1.1.0.4 the game's data lacks parts of the stock canister they are copied from, so they are all left out, the refitted ships and the drydock with them, and the rest of the mod runs as before.
 
 The nav console's course limiter is a lever with a scale engraved in g (marks at 1, 1.5, 2, 3, 4, 5, 6 and 8 as standard, evenly spaced; the setting `LimiterPositions` takes 2 to 10 values from 0.1 to 20 g). It moves smoothly and stays wherever it is put; between two marks the limit runs straight from one to the next, so halfway from 6 to 8 is 7 g. A course is plotted to stay within the limit it stands at, and the torch safety holds it to 2 g (3 g on a ship with a Great Gong reactor) whatever the lever says. With the reactor off, for an RCS course, the game's own slider is shown instead. `ThrottleTopG` now only sets the continuous drive's throttle (FixedRates off) and carries limiter settings from before 0.1.6 over to the lever.
+
+## Courses to ships
+
+A course plotted to a ship that is flying free, by torch or thrusters, goes to where that ship will be when you get there, and ends at its speed. The game by itself aims at a point fixed beside the nearest planet, thousands of kilometres off after a few hours.
+
+- **A ship on a plotted course** is met along that course, or falling freely from the end of it.
+- **Any other ship** is taken to go on falling as it is, round a planet or the Sun. One that fires its engines or plots a new course after you have plotted yours will not be where you arrive: plot again.
+- **A faint contact**, whose place the sensors only guess at, is flown to where the map draws it. That can be out by a fifth of its distance. Plot again once it is clear.
+- As before, a torch course stops 300 km short, and moving the crosshair off the ship moves the end of the course with it.
+- Ships held on an orbit, stations, planets and points in space are plotted to as the game does it.
 
 ## What a pilot gives you
 

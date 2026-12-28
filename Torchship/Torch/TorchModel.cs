@@ -441,7 +441,10 @@ namespace Torchship
             PlantConfig pc = h.PlantCfg ?? PlantConfig.Default;
             double limitG = Math.Max(0.0, cmd.RequestG);
             bool burn = cmd.Mode == TorchMode.Burn && dt > 0.0 && len > 0.0 && limitG > 0.0 && m0 > 0.0 && h.Rate != TorchRate.Standby;
-            TorchRate run = burn ? TorchPlant.Allowed(h.Plant, h.Rate, m0, limitG, limits.TorchSafety, pc) : TorchRate.Standby;
+            // A laser plant is judged by the same g as its next step down is timed by below, and falls to the lower rate once it is there. The plant's own
+            // g is a little smaller, and a burn taken up again between the two ran at the lower rate too soon, so its waypoints ended somewhere else.
+            double weighed = h.Plant.OnRail || h.Plant.OnRing ? m0 : m0 * (cfg.G0 / TorchPlant.G0) * (1.0 - 1e-9);
+            TorchRate run = burn ? TorchPlant.Allowed(h.Plant, h.Rate, weighed, limitG, limits.TorchSafety, pc) : TorchRate.Standby;
             // A ring's lever is worked in small steps, each held until the ship is light enough for it to reach the limit, as the four rates are.
             if (h.Plant.OnRing && run != TorchRate.Standby)
             {

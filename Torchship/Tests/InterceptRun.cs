@@ -1,0 +1,415 @@
+// Courses to ships flying free, plotted and flown outside the game. The sky is made from the game's own star system file; the plot is
+// the game's own, from the button on the console down (NavModCoursePlot.PlanTrip and FlyToPath), with Torchship's drive, course round
+// bodies and moving target fitted by the real Harmony; both ships are then flown by the game's own StarSystem.UpdateShip with Ad
+// Aspera's orbit work. Stood in for: the ship's weight, tanks and reactor as fitted (the author's J-SLA at each of the plots replayed),
+// the console's sliders, and what a ship's step does besides moving it. The figures printed are where the ship is when its course ends,
+// measured from where the target really is by then. Run by tools/torchship-tests.sh.
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Runtime.Serialization;
+using BepInEx.Logging;
+using HarmonyLib;
+using Ostranauts.ShipGUIs.NavStation;
+using Ostranauts.ShipGUIs.Utilities;
+using Ostranauts.Ships.Commands;
+using SolarSystem;
+using Torchship;
+using UnityEngine;
+
+internal static class InterceptRun
+{
+    private const BindingFlags Any = BindingFlags.Static | BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
+    private const double AU = 149597870700.0, Epoch = 65629743656.313858;
+    private static int bad, ran;
+
+    private static void Check(string what, bool ok, string saw = "")
+    {
+        ran++;
+        if (!ok) bad++;
+        Console.WriteLine((ok ? "  ok    " : "  FAIL  ") + what + (saw == "" ? "" : "   (" + saw + ")"));
+    }
+
+    private static T Blank<T>() { return (T)FormatterServices.GetUninitializedObject(typeof(T)); }
+    private static FieldInfo Field(Type t, string name)
+    {
+        for (; t != null; t = t.BaseType) { FieldInfo f = t.GetField(name, Any | BindingFlags.DeclaredOnly); if (f != null) return f; }
+        throw new Exception("no field " + name);
+    }
+    private static void Set(object o, string field, object v) { Field(o.GetType(), field).SetValue(o, v); }
+
+    // ------------------------------------------------------------- stand-ins
+
+    [DllImport("__Internal")] private static extern void mono_add_internal_call(string name, IntPtr method);
+    private delegate int IntFn();
+    private delegate float FloatFn();
+    private static readonly IntFn Zero = () => 0;
+    private static readonly FloatFn Clock = () => 100f;
+    private static IntPtr native;
+    private static T Alive<T>() { object o = Blank<T>(); typeof(UnityEngine.Object).GetField("m_CachedPtr", Any).SetValue(o, native); return (T)o; }
+
+    private static double mass, limitG, coast, rcs = 6.7e-12, gas;
+    private static bool fitted = true;
+    private static UnityEngine.UI.Slider limitSlide;
+
+    private static class Stubs
+    {
+        internal static bool Skip() { return false; }
+        internal static bool No(ref bool __result) { __result = false; return false; }
+        internal static bool Yes(ref bool __result) { __result = true; return false; }
+        internal static bool Mass(ref double __result) { __result = mass; return false; }
+        internal static bool Limit(ref double __result) { __result = limitG; return false; }
+        internal static bool Slide(UnityEngine.UI.Slider __instance, ref float __result) { __result = ReferenceEquals(__instance, limitSlide) ? 0.5f : (float)coast; return false; }
+        internal static bool Jets(ref double __result) { __result = rcs; return false; }
+        internal static bool Gas(ref double __result) { __result = gas; return false; }
+        internal static bool Use(float fMassNeeded, ref float __result) { gas -= fMassNeeded; __result = fMassNeeded; return false; }
+        internal static bool Unfitted(ref bool __result) { __result = false; return fitted; }
+    }
+    private static void Stub(Harmony h, Type t, string name, string with, Type[] args = null)
+    {
+        int n = 0;
+        foreach (MethodInfo m in t.GetMethods(Any | BindingFlags.DeclaredOnly).Where(m => m.Name == name && (args == null || m.GetParameters().Select(p => p.ParameterType).SequenceEqual(args)))) { h.Patch(m, new HarmonyMethod(typeof(Stubs).GetMethod(with, Any)) { priority = Priority.First }); n++; }
+        if (n == 0) throw new Exception("no such routine: " + t.Name + "." + name);
+    }
+
+    // ------------------------------------------------------------- the sky
+
+    private static StarSystem sky;
+    private static void Sky(string data)
+    {
+        Dictionary<string, JsonStarSystemSave> all = new Dictionary<string, JsonStarSystemSave>();
+        foreach (string f in Directory.GetFiles(Path.Combine(data, "star_systems"), "*.json", SearchOption.AllDirectories)) DataHandler.JsonToData(f, all);
+        sky = Blank<StarSystem>();
+        foreach (string f in new[] { "aBOs", "dictBOHierarchy", "dictShips", "_dockingGroups", "_updatedGroups" }) Set(sky, f, Activator.CreateInstance(typeof(StarSystem).GetField(f, Any).FieldType));
+        Set(sky, "fGravAccelConstant", 2E-44f);
+        MethodInfo spawn = typeof(StarSystem).GetMethod("SpawnBO", Any);
+        foreach (JsonSpawnBodyOrbit b in all["NewGame"].aSpawnBodies) spawn.Invoke(sky, new object[] { b });
+        foreach (BodyOrbit b in sky.aBOs.Values) if (b.boParent == null) Set(sky, "boStar", b);
+        CrewSim.system = sky;
+        At(Epoch);
+    }
+
+    private static void At(double t)
+    {
+        StarSystem.fEpoch = t;
+        foreach (BodyOrbit b in sky.aBOs.Values) b.UpdateTime(t);
+    }
+
+    private static readonly MethodInfo One = typeof(StarSystem).GetMethod("UpdateShip", Any), Groups = typeof(StarSystem).GetMethod("UpdateDockingGroups", Any);
+
+    /// <summary>StarSystem.Update, the parts that move things.</summary>
+    private static void Move(double dt)
+    {
+        AdAspera.OrbitFrame.Open();
+        At(StarSystem.fEpoch + dt);
+        List<Ship> docking = (List<Ship>)typeof(StarSystem).GetField("_dockingGroups", Any).GetValue(sky);
+        docking.Clear();
+        foreach (Ship s in sky.dictShips.Values) { One.Invoke(sky, new object[] { dt, s }); if (s.HasDockGroup) docking.Add(s); }
+        if (docking.Count > 0) Groups.Invoke(sky, new object[] { dt });
+        AdAspera.OrbitFrame.Close();
+    }
+
+    // ------------------------------------------------------------- the ships and the console
+
+    private struct Spot { public double X, Y, Vx, Vy; }        // metres, m/s, the game's frame
+    private static Spot By(string body, double km1, double km2, double kms1, double kms2) { BodyOrbit b = sky.aBOs[body]; return new Spot { X = b.dXReal * AU + km1 * 1e3, Y = b.dYReal * AU + km2 * 1e3, Vx = b.dVelX * AU + kms1 * 1e3, Vy = b.dVelY * AU + kms2 * 1e3 }; }
+    private static Spot Round(string body, double km, double angle, double share = 1.0)
+    {
+        BodyOrbit b = sky.aBOs[body];
+        Spot s = By(body, km * Math.Cos(angle), km * Math.Sin(angle), 0, 0);
+        ShipSitu at = new ShipSitu(false) { vPosx = s.X / AU, vPosy = s.Y / AU };
+        double v = Math.Sqrt(sky.GetGravAccel(b, at).magnitude * AU * km * 1e3) * share / 1e3;       // of the speed that would keep it there
+        return By(body, km * Math.Cos(angle), km * Math.Sin(angle), -v * Math.Sin(angle), v * Math.Cos(angle));
+    }
+
+    private static Ship Make(string id, Spot s)
+    {
+        Ship ship = Blank<Ship>();
+        ship.strRegID = id;
+        ship.aWPs = new List<WaypointShip>(); ship.aNavs = new List<CondOwner>();
+        Set(ship, "aDocked", new Dictionary<string, Ship>());
+        Set(ship, "nLoadState", Ship.Loaded.Full); Set(ship, "nCols", 40); Set(ship, "nRows", 20); Set(ship, "fFuelEfficiencyMod", 1.0); Set(ship, "fRCSCount", 4f);
+        ShipSitu at = new ShipSitu { vPosx = s.X / AU, vPosy = s.Y / AU, vVelX = s.Vx / AU, vVelY = s.Vy / AU };
+        at.SetSize(13);
+        Set(ship, "<objSS>k__BackingField", at);
+        sky.dictShips[id] = ship;
+        return ship;
+    }
+
+    private static Ship us, them;
+    private static NavModCoursePlot console;
+    private static readonly MethodInfo Plan = AccessTools.Method(typeof(NavModCoursePlot), "PlanTrip");
+
+    private static void Scene(double epoch, Func<Spot> mine, Func<Spot> theirs, double tons, double he, double d2o, double g, double share)
+    {
+        At(epoch);
+        sky.dictShips.Clear();
+        us = Make("J-SLA", mine());
+        them = theirs == null ? null : Make("TARGET", theirs());
+        mass = tons * 1000.0; limitG = g; coast = share; gas = 2000.0;
+        us.bFusionReactorRunning = true;
+        TorchDrive.Forget();
+        PlantFit fit = PlantFit.Stock(2, 2, 6);
+        TorchHardware hw = TorchHardware.From(2, 99, 2, 99, 6, true, TorchDrive.Cfg).OnPlant(fit, TorchRate.Full, TorchDrive.PlantCfg);
+        TorchDrive.Rec rec = new TorchDrive.Rec { Ours = true, CheckedAt = float.PositiveInfinity, FuelAt = float.PositiveInfinity, He = he, D2O = d2o, Plant = fit, Hw = hw, CapPlot = 1.0, CapHand = 1.0 };
+        rec.Rated = TorchModel.RatedThrust(hw, TorchDrive.Cfg); rec.HeRate = TorchLedger.He3Rate(hw, TorchDrive.Cfg); rec.MassRate = TorchModel.MassRate(hw, TorchDrive.Cfg);
+        ((System.Collections.IDictionary)typeof(TorchDrive).GetField("Recs", Any).GetValue(null))[us] = rec;
+        CondOwner desk = Alive<CondOwner>();
+        desk.ship = us;
+        us.aNavs.Add(desk);
+        console = Alive<NavModCoursePlot>();
+        Set(console, "COSelf", desk); Set(console, "_guiOrbitDraw", Alive<GUIOrbitDraw>());
+        console.slidCrsLim = limitSlide = Alive<UnityEngine.UI.Slider>(); Set(console, "slidCrsCoast", Alive<UnityEngine.UI.Slider>());
+        if (them != null) GUIOrbitDraw.CrossHairTarget = Point(them);
+    }
+
+    private static NavPOI Point(Ship s) { NavPOI p = Blank<NavPOI>(); Set(p, "_ship", s); return p; }
+
+    private static double planMs;
+    private static NavData Plot()
+    {
+        System.Diagnostics.Stopwatch w = System.Diagnostics.Stopwatch.StartNew();
+        NavData route = (NavData)Plan.Invoke(console, null);
+        planMs = w.Elapsed.TotalMilliseconds;
+        return route;
+    }
+
+    private struct End { public double Km, Ms, Hours, OffKm; public bool None; public override string ToString() { return None ? "no course" : Km.ToString("#,0") + " km off, at " + Ms.ToString("#,0.0") + " m/s, after " + Hours.ToString("0.0") + " h"; } }
+
+    /// <summary>Flies the course and the target together to the course's end. off: where from the target the course should have gone, metres.</summary>
+    private static End Fly(NavData route, double step, double offX = 0, double offY = 0)
+    {
+        if (route == null) return new End { None = true };
+        us.objSS.NavData = route;
+        double end = route.Destination.ArrivalTime, start = StarSystem.fEpoch;
+        while (StarSystem.fEpoch < end) Move(Math.Min(step, end - StarSystem.fEpoch));
+        ShipSitu a = us.objSS, b = them.objSS;
+        double x = (a.vPosx - b.vPosx) * AU, y = (a.vPosy - b.vPosy) * AU;
+        return new End
+        {
+            Km = Math.Sqrt(x * x + y * y) / 1e3, OffKm = Math.Sqrt((x - offX) * (x - offX) + (y - offY) * (y - offY)) / 1e3,
+            Ms = Math.Sqrt((a.vVelX - b.vVelX) * (a.vVelX - b.vVelX) + (a.vVelY - b.vVelY) * (a.vVelY - b.vVelY)) * AU, Hours = (end - start) / 3600.0
+        };
+    }
+
+    /// <summary>One case as the game plots it and as this mod now does, each flown to its end.</summary>
+    private static End Case(string what, Action scene, double step, double stop = 300.0, double within = 9.0)
+    {
+        fitted = false; scene(); NavData old = Plot(); double was = planMs; End before = Fly(old, step);
+        fitted = true; scene(); NavData route = Plot(); double ms = planMs; End after = Fly(route, step);
+        Console.WriteLine("  " + what);
+        Console.WriteLine("        before: " + before);
+        Console.WriteLine("        after:  " + after + "; worked out in " + ms.ToString("0") + " ms, was " + was.ToString("0"));
+        Check(what + ": ends at the stopping distance and with the target's velocity", !after.None && Math.Abs(after.Km - stop) <= within && after.Ms < 10.0, after.ToString());
+        return after;
+    }
+
+    // ------------------------------------------------------------- the cases
+
+    private static void Recorded()
+    {
+        Console.WriteLine("The author's own plots, from the trace of 28 December");
+        object[][] plots =
+        {
+            new object[] { "the first, 8.6 hours", 65629743656.313858, 78485541762.533, -74888781690.458527, 19573.53, 64840.14, -2144293.0, 198688.0, 118.88, 10241.2, 44086.6, 3.0, 0.7038628 },
+            new object[] { "the second", 65629772866.535942, 77055835745.736572, -74040158659.744629, 8994.38, 26035.69, -2186732.0, 204007.0, 113.8, 9060.0, 40150.0, 3.0, 0.7038628 },
+            new object[] { "the third", 65629773962.117058, 77069744606.5076, -74011749164.4421, 19030.18, 25751.76, -2188325.0, 204210.0, 113.6, 9010.0, 39980.0, 1.117027, 1.0 },
+            new object[] { "the last", 65629774286.185188, 77076259794.650742, -74003413283.484161, 20437.41, 25714.44, -2188796.0, 204270.0, 113.5, 9002.9, 39958.7, 1.117027, 1.0 },
+        };
+        foreach (object[] p in plots)
+        {
+            Func<int, double> n = i => (double)p[i];
+            Case((string)p[0], () => Scene(n(1), () => new Spot { X = n(2), Y = n(3), Vx = n(4), Vy = n(5) }, () => By("Venus", n(6), n(7), -1.453, 0.184), n(8), n(9), n(10), n(11), n(12)), 5.0);
+        }
+    }
+
+    private static void Others()
+    {
+        Console.WriteLine("Other targets");
+        Action<string, double, Func<Spot>, Func<Spot>, double, double, double> go = (what, step, mine, theirs, g, share, tons) => Case(what, () => Scene(Epoch, mine, theirs, tons, 10000, 42000, g, share), step);
+        go("3.8 days away, in a high orbit of Mars", 5.0, () => By("Mars", -1.35e8, 9.0e7, 3, -2), () => Round("Mars", 60000, 1.0), 1.0, 0.85, 119);
+        go("3.8 days away, low round Mars", 5.0, () => By("Mars", -1.35e8, 9.0e7, 3, -2), () => Round("Mars", 4200, 1.0), 1.0, 0.85, 119);
+        go("low round Mars, 5 million km away", 5.0, () => By("Mars", -4.0e6, 3.0e6, 3, -2), () => Round("Mars", 4200, 2.0), 1.0, 0.8, 119);
+        go("low round Venus, from round Venus", 1.0, () => Round("Venus", 90000, 4.0), () => Round("Venus", 7000, 2.0), 0.5, 0.8, 119);
+        go("on an eccentric orbit of Venus, from round Venus", 1.0, () => Round("Venus", 90000, 4.0), () => Round("Venus", 30000, 2.0, 0.65), 0.5, 0.8, 119);
+        go("passing Venus closely on the way", 2.0, () => By("Venus", 4.0e6, 2.0e6, 2, 3), () => By("Venus", -150000, 14000, 9.0, 0), 1.0, 0.8, 119);
+        go("in deep space, nearest to the sun", 5.0, () => By("Sol", 0.9 * AU / 1e3, 0.95 * AU / 1e3, -15, 14), () => By("Sol", 0.88 * AU / 1e3, 0.99 * AU / 1e3, -17, 15), 0.7, 0.8, 119);
+    }
+
+    /// <summary>A target flying a course of its own, plotted for it by the game's own planner and flown by the game, as a computer pilot's is.</summary>
+    private static void OnCourse()
+    {
+        Console.WriteLine("A target on a course of its own");
+        foreach (bool ends in new[] { true, false })
+        {
+            // Its course is ours to lay here; what matters is that the game flies it along it. Its end is on Venus's high ground or far off.
+            Action scene = () =>
+            {
+                Scene(Epoch, () => By("Venus", 700000, -200000, 1, 1), () => By("Venus", -900000, 300000, 2, -1), 119, 10000, 42000, 1.0, 0.8);
+                Ship mine = us, other = them;
+                double far = ends ? 1 : 12;
+                Lay(other, By("Venus", -900000 + 250000 * far, 300000 - 60000 * far, 0, 0), ends ? 9000 : 90000);
+                us = mine; them = other;
+            };
+            End e = Case(ends ? "its course ends while ours is under way: it then falls" : "still on its course when ours ends", scene, 2.0);
+        }
+    }
+
+    /// <summary>Gives a ship a course to a spot by a time: the waypoints of a smooth push there, as the game keeps them.</summary>
+    private static void Lay(Ship ship, Spot to, double seconds)
+    {
+        NavData d = new NavData(ship);
+        ShipSitu a = ship.objSS;
+        double bvx = sky.aBOs["Venus"].dVelX, bvy = sky.aBOs["Venus"].dVelY, dx = to.X / AU - a.vPosx, dy = to.Y / AU - a.vPosy;
+        for (int i = 0; i <= 60; i++)
+        {
+            double u = i / 60.0, s = u * u * (3 - 2 * u), v = 6 * u * (1 - u) / seconds, k = u * (1 - u) * (1 - u) * seconds, kv = (1 - u) * (1 - 3 * u);
+            ShipSitu p = new ShipSitu(false)
+            {
+                vPosx = a.vPosx + dx * s + a.vVelX * k + bvx * seconds * s, vPosy = a.vPosy + dy * s + a.vVelY * k + bvy * seconds * s,
+                vVelX = (dx + bvx * seconds) * v + a.vVelX * kv, vVelY = (dy + bvy * seconds) * v + a.vVelY * kv
+            };
+            d.AddNavDataPoint(new NavDataPoint(StarSystem.fEpoch + u * seconds, p));
+        }
+        a.NavData = d;
+    }
+
+    private static void Jets()
+    {
+        Console.WriteLine("On the thrusters, the reactor off");
+        double stop = 0;
+        Action<double> scene = km => { Scene(Epoch, () => Round("Venus", 60000, 1.0), () => { Spot s = Round("Venus", 60000, 1.0); s.X += km * 800; s.Y += km * 600; s.Vx += 40; s.Vy -= 25; return s; }, 119, 10000, 42000, 1.0, 0.8); us.bFusionReactorRunning = false; stop = CollisionManager.GetCollisionDistanceAU(them.objSS, us.objSS) * 2.0 * AU / 1e3; };
+        scene(6000);
+        Case("6,000 km away, round Venus", () => scene(6000), 1.0, stop, Math.Max(1.0, stop * 0.03));
+        Case("500 km away, round Venus", () => scene(500), 1.0, stop, Math.Max(1.0, stop * 0.03));
+    }
+
+    private static void Shown()
+    {
+        Console.WriteLine("Beside the target");
+        Action scene = () => Scene(Epoch, () => By("Venus", -4405, 94349, -3, 40), () => By("Venus", -2144293, 198688, -1.453, 0.184), 118.88, 10241, 44086, 3.0, 0.7);
+        scene();
+        GUIOrbitDraw.CrossHairTarget.fOffsetSX = 5.0e6 / AU; GUIOrbitDraw.CrossHairTarget.fOffsetSY = -2.0e6 / AU;
+        End e = Fly(Plot(), 5.0, 5.0e6, -2.0e6);
+        Check("the crosshair moved 5,385 km from it: the course goes there, 300 km short", Math.Abs(e.OffKm - 300) < 9 && e.Ms < 10, e.OffKm.ToString("0.0") + " km from there, " + e.Km.ToString("0") + " km from it");
+        scene();
+        GUIOrbitDraw.CrossHairTarget.SensorOffset = new Ostranauts.Utils.Models.Point(-9.0e7 / AU, 4.0e7 / AU);
+        e = Fly(Plot(), 5.0, -9.0e7, 4.0e7);
+        Check("a faint contact, drawn 98,000 km from where it is: the course goes to where it is drawn, moving as it moves", Math.Abs(e.OffKm - 300) < 9 && e.Ms < 10, e.OffKm.ToString("0.0") + " km from there");
+    }
+
+    private static void Oddly()
+    {
+        Console.WriteLine("Two docked together, and one about to hit the ground");
+        Case("two ships docked together, adrift", () =>
+        {
+            Scene(Epoch, () => Round("Venus", 90000, 4.0), () => Round("Venus", 30000, 2.0, 0.8), 119, 10000, 42000, 0.5, 0.8);
+            Ship with = Make("WITH", Round("Venus", 30000, 2.0, 0.8));
+            DockGroup g = new DockGroup(); g.AddShip(them); g.AddShip(with);
+        }, 1.0);
+        Scene(Epoch, () => Round("Venus", 90000, 4.0), () => By("Venus", 20000, 0, 0, 0), 119, 10000, 42000, 0.5, 0.8);
+        Dictionary<string, double> when = sky.aBOs.Values.ToDictionary(b => b.strName, b => b.dTimeCalcLast);
+        TargetPath p = new TargetPath(them, Epoch);
+        double x, y, vx, vy;
+        p.At(Epoch + 1800.0, out x, out y, out vx, out vy);
+        Check("working a path out leaves the clock and every body where they were", StarSystem.fEpoch == Epoch && sky.aBOs.Values.All(b => b.dTimeCalcLast == when[b.strName]));
+        p.At(Epoch + 40 * 3600.0, out x, out y, out vx, out vy);
+        BodyOrbit venus = sky.aBOs["Venus"]; venus.UpdateTime(Epoch + 40 * 3600.0);
+        double deep = Math.Sqrt((x - venus.dXReal) * (x - venus.dXReal) + (y - venus.dYReal) * (y - venus.dYReal)) / venus.fRadius;
+        Check("one falling straight down is taken to stay where it strikes, and to move with the planet", deep > 0.9 && deep <= 1.0 && vx == venus.dVelX, deep.ToString("0.000") + " radii from the middle");
+        At(Epoch);
+    }
+
+    // ------------------------------------------------------------- what must not change
+
+    private static string Written(NavData route)
+    {
+        if (route == null) return "none";
+        System.Text.StringBuilder b = new System.Text.StringBuilder();
+        foreach (NavDataPoint p in route.GetNavDataPoints())
+            foreach (double v in new[] { p.ArrivalTime, p.ObjSS.vPosx, p.ObjSS.vPosy, p.VelX, p.VelY, p.ObjSS.vAccIn.x, p.ObjSS.vAccIn.y, p.ObjSS.vAccRCS.x, p.ObjSS.vAccRCS.y, p.ObjSS.fRot, p.FuelLevel, p.TorchCycle, p.TorchFuelLevel }) b.Append(BitConverter.DoubleToInt64Bits(v).ToString("x")).Append(' ');
+        return b.ToString();
+    }
+
+    private static Dictionary<string, string> Fixed()
+    {
+        Dictionary<string, string> made = new Dictionary<string, string>();
+        foreach (bool torch in new[] { true, false })
+        foreach (string kind in new[] { "a station", "a ship held on an orbit", "a body", "a bare point", "an entry point" })
+        {
+            Scene(Epoch, () => By("Venus", 80000, -90000, 1, 2), kind == "a station" || kind == "a ship held on an orbit" ? () => Round("Venus", 20000, 2.5) : (Func<Spot>)null, 119, 10000, 42000, 1.0, 0.8);
+            us.bFusionReactorRunning = torch;
+            if (kind == "a station") them.objSS.LockToBO(sky.aBOs["Venus"]);
+            if (kind == "a ship held on an orbit") { them.objSS.bOrbitLocked = true; them.objSS.strBOPORShip = "Venus"; them.objSS.vBOOffsetx = them.objSS.vPosx - sky.aBOs["Venus"].dXReal; them.objSS.vBOOffsety = them.objSS.vPosy - sky.aBOs["Venus"].dYReal; }
+            if (kind == "a body") GUIOrbitDraw.CrossHairTarget = new NavPOI(sky.aBOs["Luna"]);
+            if (kind == "a bare point") GUIOrbitDraw.CrossHairTarget = new NavPOI(sky.aBOs["Venus"].dXReal - 3e-4, sky.aBOs["Venus"].dYReal + 2e-4);
+            if (kind == "an entry point")
+            {
+                Spot s = By("Venus", -6500, 1500, 0, 0);
+                ShipSitu at = new ShipSitu { vPosx = s.X / AU, vPosy = s.Y / AU };
+                at.LockToBO(sky.aBOs["Venus"]);
+                NavPOI p = new NavPOI(at.vPosx, at.vPosy); p.stellarObj = new Pilot.EntryMarker { strID = "ENTRY", Situ = at, Body = "Venus" };
+                GUIOrbitDraw.CrossHairTarget = p;
+            }
+            made[kind + (torch ? ", by torch" : ", on the thrusters")] = Written(Plot());
+        }
+        return made;
+    }
+
+    private static int Main(string[] args)
+    {
+        native = Marshal.AllocHGlobal(64);
+        for (int i = 0; i < 64; i++) Marshal.WriteByte(native, i, 0);
+        mono_add_internal_call("UnityEngine.Object::GetOffsetOfInstanceIDInCPlusPlusObject", Marshal.GetFunctionPointerForDelegate(Zero));
+        mono_add_internal_call("UnityEngine.Time::get_realtimeSinceStartup", Marshal.GetFunctionPointerForDelegate(Clock));
+        mono_add_internal_call("UnityEngine.Time::get_frameCount", Marshal.GetFunctionPointerForDelegate(Zero));
+        ManualLogSource says = new ManualLogSource("tests");
+        says.LogEvent += (o, e) => { if ((e.Level & (LogLevel.Error | LogLevel.Fatal | LogLevel.Warning)) != 0) Check("nothing goes wrong inside a mod", false, Convert.ToString(e.Data)); };
+        Plugin.Log = says;
+        string home = Path.Combine(Path.GetTempPath(), "ts-intercept-run");
+        Directory.CreateDirectory(home);
+        foreach (string f in new[] { "BepInExConfigPath", "BepInExRootPath" }) AccessTools.Property(typeof(BepInEx.Paths), f).GetSetMethod(true).Invoke(null, new object[] { f == "BepInExRootPath" ? home : Path.Combine(home, "BepInEx.cfg") });
+        var file = new BepInEx.Configuration.ConfigFile(Path.Combine(home, "intercept.cfg"), false) { SaveOnConfigSet = false };
+        Plugin.NewTorch = file.Bind("Test", "NewTorch", true); Plugin.TorchRates = file.Bind("Test", "TorchRates", true); Plugin.TorchNoWake = file.Bind("Test", "TorchNoWake", true); Plugin.TorchLiner = file.Bind("Test", "TorchLiner", true);
+        Plugin.TorchThrust = file.Bind("Test", "TorchThrust", 1.4f); Plugin.TorchIdle = file.Bind("Test", "TorchIdle", 4.8f); Plugin.TorchTopG = file.Bind("Test", "TorchTopG", 6f); Plugin.LimiterList = file.Bind("Test", "LimiterList", LimiterScale.DefaultText);
+        Plugin.PilotAvoid = file.Bind("Test", "PilotAvoid", true); Plugin.PilotEntry = file.Bind("Test", "PilotEntry", true);
+        Plugin.PilotMargin = file.Bind("Test", "PilotMargin", 0.1f); Plugin.PilotSunAU = file.Bind("Test", "PilotSunAU", 0.05f);
+
+        Harmony stubs = new Harmony("test.stubs"), mods = new Harmony("test.mods");
+        foreach (string m in new[] { "Log", "LogWarning", "LogError" }) Stub(stubs, typeof(Debug), m, "Skip", new[] { typeof(object) });
+        Assembly ad = typeof(AdAspera.OrbitFrame).Assembly;
+        Type other = ad.GetType("AdAspera.Plugin", true);
+        other.GetField("Log", Any).SetValue(null, says);
+        foreach (string s in new[] { "CarriedGravity", "AccurateStep", "OrbitFresh" }) other.GetField(s, Any).SetValue(null, file.Bind("Ad Aspera", s, true));
+        foreach (string c in new[] { "RailVelocityPatch", "CarryShipPatch", "CarryGroupsPatch", "CarryGroupPatch", "CarryStepPatch" }) mods.CreateClassProcessor(ad.GetType("AdAspera." + c, true)).Patch();
+        Sky(args[0]);
+
+        foreach (string s in new[] { "DamageOverTime", "Sparks", "UpdateCrewSkills", "GravApplyCrew", "PostUpdate", "get_Reactor", "set_Gravity", "UpdateGravAndAtmo", "GetReactorGPMValue", "SetReactorGPMValue", "Maneuver", "AddFluidMass", "SetThrust" }) Stub(stubs, typeof(Ship), s, "Skip");
+        Stub(stubs, typeof(Ship), "get_NavPlayerManned", "Yes"); Stub(stubs, typeof(Ship), "IsStation", "No"); Stub(stubs, typeof(Ship), "get_SkilledPilot", "Yes"); Stub(stubs, typeof(Ship), "get_IsAIShip", "Yes");
+        foreach (string s in new[] { "get_Mass", "get_MassWithDockedShips" }) Stub(stubs, typeof(Ship), s, "Mass");
+        Stub(stubs, typeof(Ship), "get_RCSAccelMax", "Jets"); Stub(stubs, typeof(Ship), "GetRCSRemain", "Gas"); Stub(stubs, typeof(Ship), "RemoveGasMass", "Use");
+        Stub(stubs, typeof(GUIOrbitDraw), "ClearDebugDraws", "Skip"); Stub(stubs, typeof(GUIOrbitDraw), "CGClampWarning", "Skip", new[] { typeof(string), typeof(bool) });
+        Stub(stubs, typeof(UnityEngine.UI.Slider), "get_value", "Slide");
+        Stub(stubs, typeof(TorchLimiter), "PlanG", "Limit"); Stub(stubs, typeof(TorchDrive), "Count", "Skip"); Stub(stubs, typeof(Pilot), "Showing", "Yes");
+        CrewSim.bPoolShipUpdates = true;
+
+        TorchDrive.Install(mods);
+        Check("the drive is fitted", (bool)typeof(TorchDrive).GetField("_on", Any).GetValue(null));
+        Pilot.Install(mods);
+        Dictionary<string, string> without = Fixed();
+        Intercept.Install(mods);
+        Dictionary<string, string> with = Fixed();
+        Console.WriteLine("Targets that are not flying free");
+        foreach (string k in without.Keys) Check("a course to " + k + " is the one plotted before, to the last figure", without[k] != "none" && with[k] == without[k], without[k] == "none" ? "no course" : "");
+        stubs.Patch(AccessTools.Method(typeof(TargetPath), "Free"), new HarmonyMethod(typeof(Stubs).GetMethod("Unfitted", Any)));
+
+        string only = args.Length > 1 ? args[1] : "";
+        foreach (KeyValuePair<string, Action> t in new Dictionary<string, Action> { { "recorded", Recorded }, { "others", Others }, { "course", OnCourse }, { "jets", Jets }, { "shown", Shown }, { "oddly", Oddly } })
+            if (only == "" || only == t.Key) t.Value();
+        Console.WriteLine(bad == 0 ? "All " + ran + " interception checks passed." : bad + " of " + ran + " interception checks FAILED.");
+        return bad == 0 ? 0 : 1;
+    }
+}

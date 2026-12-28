@@ -197,6 +197,42 @@ internal static partial class TorchTests
         Limiter(sprint, off, on, c);
         StepDown(js, sprint, off, on);
         OneSource();
+        Slices(c);
+        Settling();
+    }
+
+    /// <summary>A course is worked out as whole burns and then laid as waypoints, each burn cut in slices. The slices have to add up to the burn, wherever a step down falls among them.</summary>
+    private static void Slices(PlantConfig c)
+    {
+        Console.WriteLine("Plant: a burn laid in slices is the burn that was planned");
+        TorchHardware hw = Hw(2, 2, 6).OnPlant(PlantFit.Stock(2, 2, 6), TorchRate.Full, c);
+        double worst = 0.0, unused = 0.0;
+        for (double peak = 130000.0; peak < 145000.0; peak += 50.0)
+        {
+            TorchState s = Ship(64552.0, 10241.0, 44087.0);
+            StraightCourse run = TorchCourse.RestToRest(s, hw, Limits(true, false, 1.0), 3.0, 1e11, peak, Cfg);
+            System.Collections.Generic.List<double> spans = new System.Collections.Generic.List<double>();
+            Rails.Cut(spans, run.AccelTime, 10, 2, 0);
+            foreach (double span in spans) s = TorchCourse.BurnThrough(s, hw, Limits(true, false, 1.0), Burn(3.0, span), Cfg, ref unused).State;
+            worst = Math.Max(worst, Math.Abs(s.Vx - run.Peak));
+        }
+        True("300 burns that step down from FULL to HALF on the way: each ends at the speed planned (worst " + worst.ToString("G3") + " m/s; was 1,000)", worst < 1e-3);
+    }
+
+    private static void Settling()
+    {
+        Console.WriteLine("A length of flight that gives itself back");
+        int asked = 0; double last = 0.0;
+        Func<Func<double, double>, double, double> find = (f, guess) => { asked = 0; return Settle.Find(guess, t => { asked++; last = t; return f(t); }); };
+        Near("one that settles by itself", find(t => 5000.0 + 0.01 * t, 3000.0), 5000.0 / 0.99, 1e-4);
+        // Fed back as the game does it, this one swings ever wider: its answer changes faster than the length does.
+        Func<double, double> swings = t => 9000.0 + 700.0 * Math.Sin(t / 300.0);
+        double got = find(swings, 8000.0);
+        True("one that would swing for ever (" + asked + " tries)", Math.Abs(swings(got) - got) < Settle.Close && last == got);
+        Func<double, double> jumps = t => t < 6000.0 ? 6400.0 : 5700.0;
+        got = find(jumps, 5000.0);
+        True("one that jumps over the answer: the nearest is kept, and asked for last (" + asked + " tries)", Math.Abs(jumps(got) - got) < 401.0 && last == got);
+        True("no course at all ends it at once", find(t => double.NaN, 5000.0) == 5000.0 && asked == 1);
     }
 
     /// <summary>A ship that steps down as it lightens: the speed change left aboard, and a course the drive model did not plot, against the same burn flown by the planner.</summary>

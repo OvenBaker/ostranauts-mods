@@ -35,7 +35,7 @@ namespace Torchship
     {
         public const string Guid = "com.badmojo.ostranauts.torchship";
         public const string Title = "Torchship";
-        public const string Version = "0.24.3";
+        public const string Version = "0.24.5";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> TraceTorch, NewTorch, TorchPanelOn, TorchLiner, TorchRates, TorchNoWake;
@@ -152,6 +152,7 @@ namespace Torchship
             try { RingPanels.Install(harmony); } catch (Exception e) { Log.LogError("The ring reactor has no panels of its own: " + e.Message); }
             TorchSwitch.Install(harmony);
             Pilot.Install(harmony);
+            Intercept.Install(harmony);
             foreach (Type type in AccessTools.GetTypesFromAssembly(typeof(Plugin).Assembly))
             {
                 if (type.GetCustomAttributes(typeof(HarmonyPatch), false).Length == 0) continue;
