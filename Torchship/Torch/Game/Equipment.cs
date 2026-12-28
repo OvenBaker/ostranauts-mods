@@ -360,7 +360,7 @@ namespace Torchship
                 FittingParts.Words();
                 Plugin.Log.LogInfo("Tanks: " + Made + " made from the stock N2 canister's definitions; fittings, L-pumps, hoses, coolers and radiators: " + FittingParts.Made
                     + " made from the stock N2 canister's, N2 alarm's, air pump's and cooler's (" + HoseParts.Made + " of them hoses, " + CoolantParts.Made + " coolers, radiators and their parts); sold by " + Sold + " traders.");
-                Plugin.Log.LogInfo("Nav consoles with more than one panel: " + ConsoleParts.Made + " forms made from the stock console's; sold by " + ConsoleParts.Sold + " trader" + (ConsoleParts.Sold == 1 ? "." : "s."));
+                Plugin.Log.LogInfo("Nav consoles: " + ConsoleParts.Made + " forms made from the stock console's; sold by " + ConsoleParts.Sold + " trader" + (ConsoleParts.Sold == 1 ? "" : "s") + ", besides kiosks.");
                 Plugin.Log.LogInfo("Peroxide generator, tank, condenser and intake: " + PeroxideParts.Made + " forms made from the stock cooler's, N2 canister's and Kang's.");
                 Plugin.Log.LogInfo("Electrojets: " + ElectrojetParts.Made + " forms made from the stock jets' and Kang's; sold by " + ElectrojetParts.Sold + " traders. The stock Chimera is one of them now.");
                 Plugin.Log.LogInfo("Atmosphere scoop: " + ScoopParts.Made + " forms made from the stock Kang's.");

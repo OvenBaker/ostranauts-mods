@@ -696,12 +696,13 @@ internal static class RailRun
         try
         {
             Build(0);
-            string[] fitted = { "Breech", "Section", "Crossing", "ChamberOff", "ChamberBatt", "ChamberIgnition" };
+            const string Wide = "ItmTsStationNavWide";
+            string[] fitted = { Stem + "Breech", Stem + "Section", Stem + "Crossing", Stem + "ChamberOff", Stem + "ChamberBatt", Stem + "ChamberIgnition", Wide, Wide + "Off" };
             List<string> bad = new List<string>();
             foreach (string f in fitted)
             {
-                string pic = Stem + (f.StartsWith("Chamber") ? "Chamber" : f), n = pic + "n", w = pic + "Wornn";
-                CondOwner co = Place(Stem + f, 300 + 10 * bad.Count, 300);
+                string pic = f.StartsWith(Stem + "Chamber") ? Stem + "Chamber" : f.StartsWith(Wide) ? Wide : f, n = pic + "n", w = pic + "Wornn";
+                CondOwner co = Place(f, 300 + 10 * bad.Count, 300);
                 Item it = Dress(co);
                 Action<double, string> at = (share, want) =>
                 {
@@ -711,7 +712,7 @@ internal static class RailRun
                 if (Normal(it) != n) bad.Add(f + " new: " + Normal(it));
                 at(0.3, n); at(0.45, n); at(0.5, n); at(0.51, w); at(0.9, w); at(0.45, w); at(0.4, w); at(0.51, w); at(0.45, w); at(0.39, n); at(0.45, n); at(0.6, w); at(0.0, n);
             }
-            Check("each fitted working form: its worn normal above 0.5, its own again below 0.4, whichever it had between; its picture its own throughout, with the worn one, never the broken one, to show through it", bad.Count == 0, string.Join("; ", bad.Take(4).ToArray()));
+            Check("each fitted working form of the rail and of the wide nav console: its worn normal above 0.5, its own again below 0.4, whichever it had between; its picture its own throughout, with the worn one, never the broken one, to show through it", bad.Count == 0, string.Join("; ", bad.Take(4).ToArray()));
 
             CondOwner part = Place(Stem + "Section", 400, 300);
             Item look = Dress(part);
@@ -736,7 +737,7 @@ internal static class RailRun
 
             // The broken and crated forms, and anything else, are left as they are.
             bad.Clear();
-            foreach (string f in new[] { Stem + "SectionDmg", Stem + "ChamberDmg", Stem + "SectionLoose", Stem + "BreechDmgLoose", "ItmFusionLaserArray01", "ItmTsTank1x2O2" })
+            foreach (string f in new[] { Stem + "SectionDmg", Stem + "ChamberDmg", Stem + "SectionLoose", Stem + "BreechDmgLoose", Wide + "Dmg", Wide + "Loose", Wide + "DmgLoose", "ItmTsStationNav2", "ItmTsStationNavTandem", "ItmFusionLaserArray01", "ItmTsTank1x2O2" })
             {
                 CondOwner co = Place(f, 430, 300);
                 Item it = Dress(co);
@@ -744,7 +745,7 @@ internal static class RailRun
                 Worn(co, 0.9); it.VisualizeOverlays(); Worn(co, 0.1); it.VisualizeOverlays();
                 if (Painted.Count != 0 || it.ImgOverride != Laid(co).strImg || Normal(it) != Laid(co).strImgNorm) bad.Add(f + " " + Normal(it));
             }
-            Check("broken and crated ones, the stock laser and a tank keep their own normals however worn", bad.Count == 0, string.Join("; ", bad.ToArray()));
+            Check("broken and crated ones, the two-panel and tandem consoles, the stock laser and a tank keep their own normals however worn", bad.Count == 0, string.Join("; ", bad.ToArray()));
             CondOwner other = Place(Stem + "Breech", 440, 300);
             Item dressed = Dress(other);
             dressed.SetAlt("SomeoneElses", "SomeoneElsesn", "blank");

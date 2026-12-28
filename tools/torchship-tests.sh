@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds and runs Torchship's checks on its stage A equipment (milestone 1: the tanks, their designations, station fill
 # marks, shop stock and regional lookups; milestone 2: the gas fittings and the pressure valve; the L-pump; milestone 4:
-# the ship variations and K-Leg's counter; the nav console with two panels; the movable primary airlock; the Air Data module; courses to ships flying free, plotted and flown): the game's own data files, read with the game's own loader, the parts and
+# the ship variations and K-Leg's counter; the nav consoles, and the wide one in use; the movable primary airlock; the Air Data module; courses to other ships, plotted and flown): the game's own data files, read with the game's own loader, the parts and
 # the variations made from them by the built DLL, and the game's own wiring of jobs into actions. Then
 # tools/ship-variations.py builds every variation again on its own and checks what the mod cannot check at load
 # (placing, rooms, doors, power, reach, what each fitting feeds, what cools each room), compares it with the mod's build and draws it, and
@@ -70,6 +70,7 @@ start build-watch compile watch-tests -nowarn:0618 "${refs[@]}" -r:"$B/BepInEx.d
 start build-peroxide compile peroxide-run -main:PeroxideRun -nowarn:0618 "${refs[@]}" -r:out/AdAspera.dll -r:"$B/BepInEx.dll" -r:"$B/0Harmony.dll" Torchship/Tests/PeroxideRun.cs Torchship/Tests/PeroxideJetRun.cs Torchship/Tests/ElectrojetRun.cs Torchship/Tests/JetPlaceRun.cs Torchship/Tests/ExtractorRun.cs Torchship/Tests/AcidRun.cs Torchship/Tests/PipesRun.cs Torchship/Torch/Tests/RowBox.cs Torchship/Tests/WatchTests.cs "${PARTS[@]}" "${MODELS[@]}"
 start build-rail compile rail-run -main:RailRun -nowarn:0618 "${refs[@]}" -r:"$B/BepInEx.dll" -r:"$B/0Harmony.dll" Torchship/Tests/RailRun.cs Torchship/Tests/WatchTests.cs "${PARTS[@]}" "${MODELS[@]}"
 start build-ring compile ring-run -main:RingRun -nowarn:0618,0436 "${refs[@]}" -r:out/Torchship.dll -r:out/AdAspera.dll -r:"$B/BepInEx.dll" -r:"$B/0Harmony.dll" Torchship/Tests/RingRun.cs Torchship/Tests/WatchTests.cs "${PARTS[@]}" "${MODELS[@]}"
+start build-wide compile wide-run -main:WideRun -nowarn:0618 "${refs[@]}" -r:"$B/BepInEx.dll" -r:"$B/0Harmony.dll" Torchship/Tests/WideRun.cs Torchship/Tests/WatchTests.cs "${PARTS[@]}" "${MODELS[@]}"
 start build-availability compile availability-run -main:AvailabilityRun -nowarn:0618 "${refs[@]}" -r:"$B/BepInEx.dll" -r:"$B/0Harmony.dll" Torchship/Tests/AvailabilityRun.cs Torchship/Tests/WatchTests.cs "${PARTS[@]}" "${MODELS[@]}"
 start build-yards compile yards-run -main:YardsRun -nowarn:0618 "${refs[@]}" -r:"$B/BepInEx.dll" -r:"$B/0Harmony.dll" Torchship/Tests/YardsRun.cs Torchship/Tests/WatchTests.cs "${PARTS[@]}" "${MODELS[@]}"
 start build-air-data compile air-data-tests -main:AirDataTests -nowarn:0618 "${refs[@]}" $(for f in Torchship/res/ItmNavModAirData*; do echo "-res:$f,$(basename "$f")"; done) -r:out/AdAspera.dll -r:"$B/BepInEx.dll" -r:"$B/0Harmony.dll" Torchship/Tests/AirDataTests.cs Torchship/Torchship.cs Torchship/Torch/*.cs Torchship/Torch/Game/*.cs
@@ -89,6 +90,7 @@ watching() { mono "$T/watch-tests.exe" "$T/Torchship.dll" "$T/AbleSpacer.dll" 2>
 running() { mono "$T/peroxide-run.exe" "$T/Torchship.dll" "$DATA" 2>"$T/peroxide.err" || { tail -20 "$T/peroxide.err"; return 1; }; }
 lighting() { mono "$T/rail-run.exe" "$T/Torchship.dll" "$DATA" 2>"$T/rail.err" || { tail -20 "$T/rail.err"; return 1; }; }
 ringing() { mono "$T/ring-run.exe" "$T/Torchship.dll" "$DATA" 2>"$T/ring.err" || { tail -20 "$T/ring.err"; return 1; }; }
+fitting() { mono "$T/wide-run.exe" "$T/Torchship.dll" "$DATA" 2>"$T/wide.err" || { grep -A12 "Unhandled" "$T/wide.err" || tail -20 "$T/wide.err"; return 1; }; }
 finding() { mono "$T/availability-run.exe" "$T/Torchship.dll" "$DATA" 2>"$T/availability.err" || { tail -20 "$T/availability.err"; return 1; }; }
 standing() { mono "$T/yards-run.exe" "$T/Torchship.dll" "$DATA" 2>"$T/yards.err" || { tail -20 "$T/yards.err"; return 1; }; }
 reading() { mono "$T/air-data-tests.exe" "$DATA" 2>"$T/air-data.err" || { grep -A12 "Unhandled" "$T/air-data.err" || tail -20 "$T/air-data.err"; return 1; }; }
@@ -113,6 +115,7 @@ if [ -z "${EXPECT:-}" ]; then
   start peroxide running
   start rail lighting
   start ring ringing
+  start wide fitting
   start availability finding
   start yards standing
   start air-data reading

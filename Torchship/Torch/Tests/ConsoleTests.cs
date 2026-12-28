@@ -1,4 +1,4 @@
-// Fixtures for the nav console with several panels: which chip is on which panel. Run with tools/torch-tests.sh. Not part of the mod DLL.
+// Fixtures for our nav consoles: which chip is on which panel, and where a module drawn small goes. Run with tools/torch-tests.sh. Not part of the mod DLL.
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -189,12 +189,98 @@ internal static partial class TorchTests
         float[] r = new float[4];
         True("a place is written as the game writes it, and read back", ConsoleModel.Rect(0.25, 0, 0.65, 0.8) == "0.25|0.00|0.65|0.80" && ConsoleModel.Rect("0.25|0|0.65|0.8", r) && Math.Abs(r[0] - 0.25f) < 1e-6 && r[1] == 0f && Math.Abs(r[2] - 0.65f) < 1e-6 && Math.Abs(r[3] - 0.8f) < 1e-6);
         True("nothing else is taken for one", !ConsoleModel.Rect(null, r) && !ConsoleModel.Rect("", r) && !ConsoleModel.Rect("0|0|1", r) && !ConsoleModel.Rect("0|0|a|1", r));
-        ConsoleKind two = ConsoleModel.Kinds[0], tandem = ConsoleModel.Kinds[1];
-        True("two kinds are made, each with a mark of its own", ConsoleModel.Kinds.Length == 2 && two.Mark != tandem.Mark && two.Name == "TsStationNav2" && tandem.Name == "TsStationNavTandem");
+        ConsoleKind two = ConsoleModel.Kinds[0], tandem = ConsoleModel.Kinds[1], wide = ConsoleModel.Kinds[2];
+        True("three kinds are made, each with a mark of its own", ConsoleModel.Kinds.Select(k => k.Mark).Distinct().Count() == 3 && ConsoleModel.Kinds.Length == 3 && two.Name == "TsStationNav2" && tandem.Name == "TsStationNavTandem" && wide.Name == "TsStationNavWide");
         True("the first: one seat, 3 tiles, two panels, 32 slots, 38,000, 650 kg, a quarter more power than stock", two.Seats == 1 && two.Wide == 3 && two.Panels == 2 && two.RackW * two.RackH == 32 && two.Price == 38000.0 && two.Mass == 650.0 && two.Power == 1.25);
         True("the tandem: two seats, 5 tiles, four panels, 64 slots, 72,000, 1,150 kg, twice the power", tandem.Seats == 2 && tandem.Wide == 5 && tandem.Panels == 4 && tandem.RackW * tandem.RackH == 64 && tandem.Price == 72000.0 && tandem.Mass == 1150.0 && tandem.Power == 2.0);
+        True("the wide one: one seat, 3 tiles, one panel, 28 slots, 26,000, 560 kg, 2.75 kW for stock's 2.0, modules at 80% and not of Polaris's make", wide.Seats == 1 && wide.Wide == 3 && wide.Panels == 1 && wide.RackW == 7 && wide.RackH == 4 && wide.Price == 26000.0 && wide.Mass == 560.0 && wide.Power == 1.375 && wide.Drawn == 80 && !wide.Polaris && wide.Stock == null);
+        True("the others draw modules at their own size, and are Polaris's", two.Drawn == 100 && tandem.Drawn == 100 && two.Polaris && tandem.Polaris);
         Seating(tandem);
+        DrawnSmall();
     }
+
+    /// <summary>A stock console's own layout, a place for every module on its panel at once: name, left, bottom, right, top.</summary>
+    private const string StockLayout = "SensorsMFD 0|0|0.25|0.4;CoursePlot 0|0.4|0.15|0.8;TargetData 0.15|0.4|0.25|0.8;TimeZoom 0|0.8|0.25|1;DisplayControls 0.25|0.8|0.5|1;ControlToggle 0.5|0.8|0.6|1;"
+        + "Reserves 0.6|0.8|0.75|1;Warnings 0.75|0.8|1|1;Map 0.25|0|0.65|0.8;Controls 0.65|0|0.9|0.4;EngineMode 0.9|0|1|0.4;FlightDynamics 0.65|0.4|0.9|0.6;Transponder 0.65|0.6|0.9|0.8;Diagnostics 0.9|0.4|1|0.8";
+
+    private static void DrawnSmall()
+    {
+        int[] stock = { 10, 15, 20, 25, 40, 80 };
+        True("every size a stock module has is whole hundredths at 80, and at 100 is its own", stock.All(n => ConsoleModel.Small(n, 80) * 5 == n * 4 && ConsoleModel.Small(n, 100) == n));
+        True("at 90 the odd ones are rounded up, by no more than half a hundredth", stock.Select(n => ConsoleModel.Small(n, 90)).SequenceEqual(new[] { 9, 14, 18, 23, 36, 72 }));
+
+        Func<List<ConsoleModel.Spot>, int, bool> sound = (l, size) => l.All(s => s.X >= 0 && s.Y >= 0 && s.X + ConsoleModel.Small(s.W, size) <= 100 && s.Y + ConsoleModel.Small(s.H, size) <= 100 && !l.Any(o => o != s && o.Over(s, size)));
+        Func<List<ConsoleModel.Spot>, int, string> text = (l, size) => string.Join(";", l.OrderBy(s => s.Kind, StringComparer.Ordinal).Select(s => s.Kind + " " + ConsoleModel.Write(s, size)).ToArray());
+        List<ConsoleModel.Spot> full = StockLayout.Split(';').Select(l => l.Split(' ')).Select(l => ConsoleModel.At(l[0], l[1], l[1], 100)).ToList();
+        True("a stock console's layout covers its whole panel", sound(full, 100) && full.Sum(s => s.W * s.H) == 10000);
+        foreach (int size in ConsoleModel.Sizes)
+        {
+            List<ConsoleModel.Spot> small = ConsoleModel.LayAgain(full, 100, size);
+            True("laid again at " + size + ", all of it is there, inside the panel, and nothing overlaps", small.Count == full.Count && sound(small, size));
+            string first = text(small, size), last = first;
+            for (int i = 0; i < 200; i++)
+                last = string.Join(";", last.Split(';').Select(l => l.Split(' ')).Select(l => l[0] + " " + ConsoleModel.Write(ConsoleModel.At(l[0], l[1], Usual(full, l[0]), size), size)).ToArray());
+            True("  written and read back 200 times, not a hundredth of it has moved or grown", last == first);
+            True("  and laid again the same way each time, whatever order the modules come in", text(ConsoleModel.LayAgain(full.AsEnumerable().Reverse(), 100, size), size) == first);
+        }
+        List<ConsoleModel.Spot> eighty = ConsoleModel.LayAgain(full, 100, 80);
+        True("at 80 each keeps its place in proportion exactly", full.All(f => eighty.Single(s => s.Kind == f.Kind).X * 5 == f.X * 4 && eighty.Single(s => s.Kind == f.Kind).Y * 5 == f.Y * 4));
+        True("and back at 100 the layout is what it was", text(ConsoleModel.LayAgain(eighty, 80, 100), 100) == text(full, 100));
+
+        List<ConsoleModel.Spot> round = full;
+        foreach (int[] step in new[] { new[] { 100, 90 }, new[] { 90, 80 }, new[] { 80, 90 }, new[] { 90, 100 } }) round = ConsoleModel.LayAgain(round, step[0], step[1]);
+        True("by way of 90 as well, which rounds", text(round, 100) == text(full, 100), text(round, 100));
+
+        // Two that touch at the right edge, drawn larger.
+        Func<int, int, int, int, string, ConsoleModel.Spot> at = (x, y, w, h, kind) => new ConsoleModel.Spot { Kind = kind, X = x, Y = y, W = w, H = h };
+        List<ConsoleModel.Spot> edge = ConsoleModel.LayAgain(new[] { at(80, 0, 25, 40, "big"), at(72, 0, 10, 40, "small") }, 80, 100);
+        True("drawn larger, modules at the edge stay inside the panel and beside each other", edge.Count == 2 && sound(edge, 100) && edge.Single(s => s.Kind == "big").X == 75 && edge.Single(s => s.Kind == "small").X == 65, text(edge, 100));
+        // A panel as full as 80 allows cannot all be drawn at 100: 30 of these fit at 80, in rows of 6, and 25 at 100, in rows of 5.
+        List<ConsoleModel.Spot> tight = Enumerable.Range(0, 30).Select(i => at(i % 6 * 16, i / 6 * 16, 20, 20, "m" + i)).ToList();
+        List<ConsoleModel.Spot> larger = ConsoleModel.LayAgain(tight, 80, 100);
+        True("with no room for all, those there is none for are left out, and the rest are sound (" + larger.Count + " of 30)", sound(tight, 80) && sound(larger, 100) && larger.Count == 25);
+
+        // Many arrangements at random, from any size to any other.
+        System.Random dice = new System.Random(5);
+        int lost = 0, unsound = 0, turned = 0, tries = 0, dropped = 0;
+        for (int t = 0; t < 400; t++)
+        {
+            int was = ConsoleModel.Sizes[dice.Next(3)], now = ConsoleModel.Sizes[dice.Next(3)];
+            List<ConsoleModel.Spot> any = new List<ConsoleModel.Spot>();
+            for (int i = 0; i < 60; i++)
+            {
+                int w = stock[dice.Next(5)], h = stock[dice.Next(6)];
+                ConsoleModel.Spot s = at(dice.Next(101 - ConsoleModel.Small(w, was)), dice.Next(101 - ConsoleModel.Small(h, was)), w, h, "m" + i);
+                if (!any.Exists(o => o.Over(s, was))) any.Add(s);
+            }
+            List<ConsoleModel.Spot> then = ConsoleModel.LayAgain(any, was, now);
+            tries++;
+            if (!sound(then, now)) unsound++;
+            if (now <= was && then.Count < any.Count) lost++;
+            dropped += any.Count - then.Count;
+            if (then.Count == any.Count && now <= was)
+                foreach (ConsoleModel.Spot a in any) foreach (ConsoleModel.Spot b in any)
+                {
+                    if (a == b) continue;
+                    // On which sides of one the other is: a pair apart both ways keeps one of the two at least.
+                    Func<List<ConsoleModel.Spot>, int, bool[]> sides = (l, size) =>
+                    {
+                        ConsoleModel.Spot p = l.Single(s => s.Kind == a.Kind), q = l.Single(s => s.Kind == b.Kind);
+                        return new[] { p.X + ConsoleModel.Small(p.W, size) <= q.X, q.X + ConsoleModel.Small(q.W, size) <= p.X, p.Y + ConsoleModel.Small(p.H, size) <= q.Y, q.Y + ConsoleModel.Small(q.H, size) <= p.Y };
+                    };
+                    bool[] had = sides(any, was), has = sides(then, now);
+                    if (!Enumerable.Range(0, 4).Any(k => had[k] && has[k])) turned++;
+                }
+        }
+        True(tries + " arrangements at random: none ever overlaps or leaves the panel", unsound == 0, unsound.ToString());
+        True("... drawn smaller or the same, none loses a module, and what was beside, above or below another still is", lost == 0 && turned == 0, lost + " " + turned);
+        Console.WriteLine("       drawn larger, " + dropped + " had no room");
+
+        True("a module with no usual place is as large as it was saved, at any size", ConsoleModel.Write(ConsoleModel.At("x", "0.10|0.20|0.27|0.33", null, 90), 90) == "0.10|0.20|0.27|0.33" && ConsoleModel.Write(ConsoleModel.At("x", "0.10|0.20|0.27|0.33", "", 80), 80) == "0.10|0.20|0.27|0.33");
+        True("one saved at another size than its own is set right, from its lower left corner", ConsoleModel.Write(ConsoleModel.At("x", "0.10|0.20|0.35|0.60", "0|0|0.25|0.4", 80), 80) == "0.10|0.20|0.30|0.52");
+        True("and what is not a place gives none", ConsoleModel.At("x", "", "0|0|0.25|0.4", 80) == null);
+    }
+    private static string Usual(List<ConsoleModel.Spot> stock, string kind) { return ConsoleModel.Write(stock.Single(s => s.Kind == kind), 100); }
 
     /// <summary>A console's points turned as the game turns them (CondOwner.GetPos), in tiles from its middle.</summary>
     private static double[] Turned(string[] points, string name, int quarter)

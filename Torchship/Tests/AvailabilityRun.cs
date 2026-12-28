@@ -312,6 +312,11 @@ internal static class AvailabilityRun
         Check("no other list has the two-panel console, and none but Polaris the tandem, whole or damaged (the author: \"I don't think a damaged tandem is for sale in the flotilla\")", DataHandler.dictLoot.Values.Where(l => (l.aLoots ?? new string[0]).Any(x => x.Contains(Ours))).Count() == 4
             && DataHandler.dictLoot.Values.Where(l => (l.aLoots ?? new string[0]).Any(x => x.Contains("ItmTsStationNavTandem"))).Select(l => l.strName).SequenceEqual(new[] { "ItmTraderSanDiegoPolarisInv" })
             && of(draw("ItmFlotillaBrokerInv", 20000), "ItmTsStationNavTandemDmgLoose") == 0);
+        // The wide console: at every kiosk that sells the stock Course Plot module, and nowhere else.
+        string[] plots = DataHandler.dictLoot.Values.Where(l => l.strName.StartsWith("ItmSupplyKiosk") && l.strName.EndsWith("Inv") && l.GetAllLootNames().Contains("ItmNavModCoursePlot")).Select(l => l.strName).OrderBy(n => n, StringComparer.Ordinal).ToArray();
+        string[] sellWide = DataHandler.dictLoot.Values.Where(l => (l.aLoots ?? new string[0]).Any(x => x.Contains("ItmTsStationNavWide")) && !l.strName.Contains("StationNavWide")).Select(l => l.strName).OrderBy(n => n, StringComparer.Ordinal).ToArray();
+        Check("the wide console is sold by the " + plots.Length + " supply kiosks that sell the Course Plot module, about one restock in four, and by no trader: " + string.Join(", ", sellWide), plots.Length > 3 && sellWide.SequenceEqual(plots)
+            && plots.All(p => Math.Abs(of(draw(p, 20000), "ItmTsStationNavWideLoose") - 0.27) < 0.015 && of(draw(p, 2000), "ItmTsStationNavWideDmgLoose") == 0));
         // The atmosphere scoop: only at the atmospheric docks (the author: "an item sold in vendors at the atmospheric docks").
         string[] docks = { "ItmSupplyKioskVCBRInv", "ItmSupplyKioskVENCInv", "ItmSupplyKioskVNCAInv", "ItmTraderSanDiegoKangInv" };
         Func<string, string[]> listsOf = part => DataHandler.dictLoot.Values.Where(l => (l.aLoots ?? new string[0]).Any(x => x.Split('|').Any(p => p.StartsWith(part + "=", StringComparison.Ordinal)))).Select(l => l.strName).OrderBy(n => n, StringComparer.Ordinal).ToArray();
@@ -503,7 +508,7 @@ internal static class AvailabilityRun
             if (at == null) unsold.Add(n.Substring(3));
         }
         Console.WriteLine("    shops: " + string.Join("; ", shops.Where(s => chance.Values.Any(c => c.ContainsKey(s.List))).Select(s => s.List + " (" + string.Join(", ", s.Where.Take(4).ToArray()) + (s.Where.Count > 4 ? ", ..." : "") + ")").ToArray()));
-        Check("every part of ours that comes loose, whole or damaged, is in the stock of a shop a player reaches, but the damaged tandem console and the damaged parts of the Gong and the ring with its tank, which no shop sells", unsold.OrderBy(n => n, StringComparer.Ordinal).SequenceEqual(new[] { "TsDeuteriumTankDmgLoose", "TsRailBreechDmgLoose", "TsRailChamberDmgLoose", "TsRailCrossingDmgLoose", "TsRailSectionDmgLoose", "TsRingBankDmgLoose", "TsRingDmgLoose", "TsRingMeterDmgLoose", "TsRingPumpDmgLoose", "TsStationNavTandemDmgLoose" }), unsold.Count + ": " + string.Join(", ", unsold.ToArray()));
+        Check("every part of ours that comes loose, whole or damaged, is in the stock of a shop a player reaches, but the damaged tandem and wide consoles and the damaged parts of the Gong and the ring with its tank, which no shop sells", unsold.OrderBy(n => n, StringComparer.Ordinal).SequenceEqual(new[] { "TsDeuteriumTankDmgLoose", "TsRailBreechDmgLoose", "TsRailChamberDmgLoose", "TsRailCrossingDmgLoose", "TsRailSectionDmgLoose", "TsRingBankDmgLoose", "TsRingDmgLoose", "TsRingMeterDmgLoose", "TsRingPumpDmgLoose", "TsStationNavTandemDmgLoose", "TsStationNavWideDmgLoose" }), unsold.Count + ": " + string.Join(", ", unsold.ToArray()));
 
         // The table itself: every part it names is one the mod makes, each in a list of its own where a list names it.
         Type model = torch.GetType("Torchship.AvailabilityModel", true);

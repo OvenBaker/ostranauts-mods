@@ -15,7 +15,7 @@ using Drag = Ostranauts.ShipGUIs.NavStation.Draggable;
 namespace Torchship
 {
     /// <summary>
-    /// The nav console with several panels, in use. The game keeps one panel object for each kind of module and one layout;
+    /// Our nav consoles, in use. The game keeps one panel object for each kind of module and one layout;
     /// here the console keeps a layout for each panel (ConsoleModel.LayoutMap) and its name, and each chip keeps which panel
     /// it is on. All of them are property maps, which the game saves and carries through every change of form.
     ///
@@ -25,6 +25,9 @@ namespace Torchship
     /// The panels stand in a line with the game's Comms screen (ConsoleModel.Step), and its own screen switch goes along it.
     /// A step from panel to panel hides every module, looks again at the rack through the game's own LoadModules (other mods
     /// add their modules there), and wakes those now showing. A stock console runs the game's own code throughout.
+    ///
+    /// The wide console has one panel, so it has no steps, names or plate, and its arrows are the game's. Its modules are
+    /// drawn small (Shrink): places on it are still shares of the panel, and only the modules are a smaller share of it.
     /// </summary>
     internal static class Consoles
     {
@@ -46,6 +49,9 @@ namespace Torchship
         /// <summary>The panel in view of the console on the screen. Opening one always starts on the first.</summary>
         internal static int View = ConsoleModel.First;
 
+        /// <summary>The size the modules of the console on the screen are drawn at, in percent.</summary>
+        private static int drawn = 100;
+
         // ---------------------------------------------------------------- what is kept, and where
 
         private static string Read(CondOwner co, string map, string key)
@@ -62,8 +68,10 @@ namespace Torchship
             return m;
         }
 
-        /// <summary>The kind of console with several panels on this screen; null for a stock one, and for the PDA's nav screen.</summary>
+        /// <summary>The kind of console of ours on this screen; null for a stock one, and for the PDA's nav screen.</summary>
         internal static ConsoleKind KindOn(GUIOrbitDraw gui) { return gui == null || gui.IsPDANav ? null : ConsoleParts.KindOf(gui.COSelfBase()); }
+        /// <summary>The same, of those with more than one panel to go between.</summary>
+        internal static ConsoleKind Paged(GUIOrbitDraw gui) { ConsoleKind kind = KindOn(gui); return kind == null || kind.Panels == 1 ? null : kind; }
 
         internal static string Name(CondOwner nav, int panel)
         {
@@ -101,6 +109,8 @@ namespace Torchship
             internal ConsoleModel.Chip Chip;
             /// <summary>The panel object's name, and the game's key for the chip.</summary>
             internal string Name { get { string n; Map.TryGetValue(Chip.Damaged ? "strGUIPrefabDmg" : "strGUIPrefab", out n); return n; } }
+            /// <summary>Its place on a stock console until it is moved.</summary>
+            internal string Usual { get { string p; Map.TryGetValue("strDefaultPos", out p); return p; } }
         }
 
         /// <summary>The module chips among these. The rack can hold other mods' cards, which have no module.</summary>
@@ -128,6 +138,52 @@ namespace Torchship
             return all;
         }
 
+        /// <summary>
+        /// Draws the modules on the board at this size: each one's own rectangle is made larger than the panel and scaled down
+        /// to cover it again. What is in it is laid out as on a stock console, and its place is still a share of the panel, as
+        /// the game's dragging and its fit test take it to be. The board is kept from one console to the next, so this is
+        /// done for every console.
+        /// </summary>
+        internal static void Shrink(GUIOrbitDraw gui, int percent)
+        {
+            drawn = percent;
+            foreach (NavModBase mod in Modules(gui, false)) Shrink(mod.transform);
+        }
+
+        private static void Shrink(Transform module)
+        {
+            float scale = drawn / 100f, over = (1f / scale - 1f) / 2f;
+            RectTransform all = (RectTransform)module;
+            if (all.localScale.x == scale) return;
+            all.anchorMin = new Vector2(-over, -over); all.anchorMax = new Vector2(1f + over, 1f + over);
+            all.offsetMin = Vector2.zero; all.offsetMax = Vector2.zero;
+            all.localScale = new Vector3(scale, scale, 1f);
+        }
+
+        /// <summary>Arranges a console's modules again if the size they are drawn at has been changed since it was last opened.</summary>
+        private static void LayAgain(CondOwner nav, ConsoleKind kind, List<Item> items)
+        {
+            Dictionary<string, string> state = Map(nav, ConsoleModel.StateMap);
+            string text;
+            int was;
+            if (state.TryGetValue(ConsoleModel.DrawnAt, out text) && int.TryParse(text, out was) && Array.IndexOf(ConsoleModel.Sizes, was) >= 0 && was != drawn)
+                for (int p = 1; p <= kind.Panels; p++)
+                {
+                    Dictionary<string, string> layout = Map(nav, ConsoleModel.LayoutMap(p));
+                    List<ConsoleModel.Spot> spots = new List<ConsoleModel.Spot>();
+                    foreach (Item i in items)
+                    {
+                        string place;
+                        if (i.Chip.Panel != p || spots.Exists(s => s.Kind == i.Chip.Kind) || !layout.TryGetValue(i.Chip.Kind, out place)) continue;
+                        ConsoleModel.Spot spot = ConsoleModel.At(i.Chip.Kind, place, i.Usual, was);
+                        if (spot != null) spots.Add(spot);
+                    }
+                    layout.Clear();
+                    foreach (ConsoleModel.Spot s in ConsoleModel.LayAgain(spots, was, drawn)) layout[s.Kind] = ConsoleModel.Write(s, drawn);
+                }
+            state[ConsoleModel.DrawnAt] = ConsoleModel.Write(drawn);
+        }
+
         /// <summary>LoadModules for our console: the chips on the panel in view, each at its place, and the loose ones for the tray.</summary>
         internal static void Load(GUIOrbitDraw gui, CondOwner nav, ConsoleKind kind)
         {
@@ -148,6 +204,7 @@ namespace Torchship
             }
             List<Item> items = Chips(rack);
             foreach (Item i in items) i.Chip.Panel = OwnSet ? view : PanelOf(i.Co, nav, kind);      // a set of the editor's own goes wherever the layout has a place
+            if (kind.Drawn != 100) LayAgain(nav, kind, items);
             float[] at = new float[4];
             Func<int, string, bool> placed = (p, module) => ConsoleModel.Rect(Read(nav, ConsoleModel.LayoutMap(p), module), at);
             if (!OwnSet && Map(nav, ConsoleModel.StateMap).Remove(ConsoleModel.Found)) AvailabilityModel.LayOut(items.ConvertAll(i => i.Chip), kind.Panels, placed);
@@ -201,15 +258,22 @@ namespace Torchship
                 t = UnityEngine.Object.Instantiate(like, gui.transform).transform;
                 t.name = item.Name;
                 t.SetAsFirstSibling();
+                Shrink(t);
             }
             // Never yet active, a module does not know its screen, and would show without listening (NavModBase.Awake, EnableMod).
             t.gameObject.SetActive(true);
             NavModBase mod = t.GetComponent<NavModBase>();
             RectTransform box = t.Find("Container") as RectTransform;
             if (mod == null || box == null) return;
-            string usual;
+            string usual = item.Usual;
+            if (drawn != 100)
+            {
+                ConsoleModel.Spot here = ConsoleModel.At(item.Chip.Kind, place, usual, drawn), stock = ConsoleModel.At(item.Chip.Kind, usual, usual, 100);
+                if (here != null) place = ConsoleModel.Write(here, drawn);
+                if (stock != null) usual = ConsoleModel.Write(ConsoleModel.LayAgain(new[] { stock }, 100, drawn)[0], drawn);
+            }
             bool mounted = ConsoleModel.Rect(place, at);
-            if (mounted || item.Map.TryGetValue("strDefaultPos", out usual) && ConsoleModel.Rect(usual, at))
+            if (mounted || ConsoleModel.Rect(usual, at))
             {
                 box.anchorMin = new Vector2(at[0], at[1]); box.anchorMax = new Vector2(at[2], at[3]);
                 box.offsetMin = Vector2.zero; box.offsetMax = Vector2.zero;
@@ -263,12 +327,12 @@ namespace Torchship
             GameObject screen = CrewSim.goUI;
             if (screen == null || !left && way != IGUIHarness.DIR_RIGHT) return false;
             GUIOrbitDraw gui = screen.GetComponent<GUIOrbitDraw>();
-            ConsoleKind kind = KindOn(gui);
+            ConsoleKind kind = Paged(gui);
             if (kind == null)
             {
                 // Back from Comms, which is beside the first panel, however it was reached.
                 GUIOrbitDraw nav = gui == null && left ? OnLeft(screen) : null;
-                kind = KindOn(nav);
+                kind = Paged(nav);
                 if (kind == null || View == ConsoleModel.First || !Still(screen)) return false;
                 if (Editing(nav)) Screws.Invoke(nav, null);
                 Show(nav, ConsoleModel.First);
@@ -325,8 +389,8 @@ namespace Torchship
             GameObject screen = CrewSim.goUI;
             if (screen == null) return;
             GUIOrbitDraw gui = screen.GetComponent<GUIOrbitDraw>(), nav = gui == null ? OnLeft(screen) : null;
-            if (KindOn(nav) != null) Arrow(ToLeft, Name(nav.COSelfBase(), ConsoleModel.First));
-            ConsoleKind kind = KindOn(gui);
+            if (Paged(nav) != null) Arrow(ToLeft, Name(nav.COSelfBase(), ConsoleModel.First));
+            ConsoleKind kind = Paged(gui);
             if (kind == null) return;
             foreach (bool left in new[] { true, false })
             {
@@ -485,7 +549,7 @@ namespace Torchship
         /// <summary>Fits the plate to a console with several panels, and takes it off one without.</summary>
         internal static void Fit(GUIOrbitDraw gui)
         {
-            ConsoleKind kind = Consoles.KindOn(gui);
+            ConsoleKind kind = Consoles.Paged(gui);
             Transform had = gui.transform.Find(Called);
             NamePlate plate = had == null ? null : had.GetComponent<NamePlate>();
             if (plate != null) plate.Stop();
@@ -641,7 +705,7 @@ namespace Torchship
     [HarmonyPatch(typeof(GUIOrbitDraw), "ToggleEditMode", new Type[0])]
     internal static class ConsoleScrews
     {
-        private static void Postfix(GUIOrbitDraw __instance) { if (ConsoleParts.KindOf(__instance.COSelfBase()) != null && CrewSim.goUI == __instance.gameObject) CrewSim.SetUIArrows(); }
+        private static void Postfix(GUIOrbitDraw __instance) { if (Consoles.Paged(__instance) != null && CrewSim.goUI == __instance.gameObject) CrewSim.SetUIArrows(); }
     }
 
     /// <summary>
@@ -655,6 +719,8 @@ namespace Torchship
         private static bool Prefix(GUIOrbitDraw __instance, CondOwner coNav)
         {
             ConsoleKind kind = ConsoleParts.KindOf(coNav);
+            try { Consoles.Shrink(__instance, ConsoleParts.Drawn(kind)); }
+            catch (Exception e) { Report.Once("Setting the size of the nav console's modules failed", e); }
             if (kind == null) return true;
             try { Consoles.Load(__instance, coNav, kind); }
             catch (Exception e) { Report.Once("Loading the nav console's panel failed", e); }

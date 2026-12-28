@@ -5,9 +5,9 @@ using System.Linq;
 using System.Reflection;
 using Ostranauts.Trading;
 
-// The nav consoles with several panels (0.9.0) and two seats (0.10.0): their definitions, as the game would get them, and
+// The nav consoles with several panels (0.9.0), two seats (0.10.0) and small modules (0.25.0): their definitions, as the game would get them, and
 // the stock console's, which must be as they were. Part of EquipmentTests (its helpers, and the game's data already read and made). Which chip is on
-// which panel is checked in Torchship/Torch/Tests/ConsoleTests.cs.
+// which panel is checked in Torchship/Torch/Tests/ConsoleTests.cs, and the small modules in use in WideRun.cs.
 internal static partial class EquipmentTests
 {
     private const string StockNav = "ItmStationNav", PolarisShop = "ItmTraderSanDiegoPolarisInv";
@@ -20,12 +20,17 @@ internal static partial class EquipmentTests
         internal string Mark, Called, Says, Stock, Setting;
         internal int Wide, Seats, RackW, RackH;
         internal double Price, Mass, Power;
+        /// <summary>Not of Polaris's make, so not on its trader's list, nor something it buys.</summary>
+        internal bool Zhuangzi;
+        /// <summary>It wears through to pictures of its wear, not to its broken ones.</summary>
+        internal bool HasWorn;
         internal string Nav { get { return "Itm" + Mark; } }
     }
     private static readonly NavKind[] NavKinds =
     {
         new NavKind { Mark = "TsStationNav2", Called = "Two-Panel Nav Console", Says = "2.5 kW", Stock = "1.0x0-2", Setting = "TwoPanel", Wide = 3, Seats = 1, RackW = 8, RackH = 4, Price = 38000.0, Mass = 650.0, Power = 1.25 },
         new NavKind { Mark = "TsStationNavTandem", Called = "Tandem Nav Console", Says = "4 kW", Stock = "1.0x1", Setting = "Tandem", Wide = 5, Seats = 2, RackW = 8, RackH = 8, Price = 72000.0, Mass = 1150.0, Power = 2.0 },
+        new NavKind { Mark = "TsStationNavWide", Called = "Zhuangzi Wide Nav Console", Says = "2.75 kW", Setting = "Wide", Zhuangzi = true, HasWorn = true, Wide = 3, Seats = 1, RackW = 7, RackH = 4, Price = 26000.0, Mass = 560.0, Power = 1.375 },
     };
 
     private static Dictionary<string, string> navBefore, navAfter;
@@ -81,11 +86,11 @@ internal static partial class EquipmentTests
 
     private static void ConsoleChecks(Assembly dll, FieldInfo parsed, string[] roots)
     {
-        Console.WriteLine("C. The nav consoles with several panels");
+        Console.WriteLine("C. The nav consoles");
         var cos = DataHandler.dictCOs; var items = DataHandler.dictItemDefs; var jobs = DataHandler.dictInstallables; var cts = DataHandler.dictCTs; var loot = DataHandler.dictLoot; var ias = DataHandler.dictInteractions; var conds = DataHandler.dictConds;
         BindingFlags any = BindingFlags.Instance | BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public;
         List<string> made = cos.Keys.Where(k => k.StartsWith("ItmTsStationNav", StringComparison.Ordinal)).ToList();
-        Check("two kinds, each in the stock console's five forms", made.OrderBy(n => n, StringComparer.Ordinal).SequenceEqual(NavKinds.SelectMany(k => NavForms.Select(f => k.Nav + f)).OrderBy(n => n, StringComparer.Ordinal)) && Field<int>(dll.GetType("Torchship.ConsoleParts", true), "Made") == 10, Join(made));
+        Check("three kinds, each in the stock console's five forms", made.OrderBy(n => n, StringComparer.Ordinal).SequenceEqual(NavKinds.SelectMany(k => NavForms.Select(f => k.Nav + f)).OrderBy(n => n, StringComparer.Ordinal)) && Field<int>(dll.GetType("Torchship.ConsoleParts", true), "Made") == 15, Join(made));
         foreach (NavKind k in NavKinds) ConsoleKindChecks(k, dll, parsed);
 
         // Chips and everything the game's own code finds by name.
@@ -149,8 +154,8 @@ internal static partial class EquipmentTests
             double price = dmg ? Math.Round(k.Price * Amount(cos[StockNav + "Dmg"], "StatBasePrice") / Amount(cos[StockNav], "StatBasePrice")) : k.Price;
             Check(n + ": " + k.Mass + " kg, " + price + " dollars", Amount(co, "StatMass") == k.Mass && Amount(co, "StatBasePrice") == price);
             string[] mine = Conds(co).Where(c => !c.StartsWith("StatMass=") && !c.StartsWith("StatBasePrice=") && !c.StartsWith("Is" + k.Mark + "=")).OrderBy(c => c, StringComparer.Ordinal).ToArray();
-            string[] stock = Conds(like).Where(c => !c.StartsWith("StatMass=") && !c.StartsWith("StatBasePrice=")).OrderBy(c => c, StringComparer.Ordinal).ToArray();
-            Check(n + ": otherwise it starts as the stock one does, and is a nav station to the game, with a mark of its own", mine.SequenceEqual(stock) && Has(co, "IsNavStation") && Has(co, "Is" + k.Mark) && conds.ContainsKey("Is" + k.Mark) && !Has(like, "Is" + k.Mark), Join(mine.Except(stock).Concat(stock.Except(mine))));
+            string[] stock = Conds(like).Where(c => !c.StartsWith("StatMass=") && !c.StartsWith("StatBasePrice=")).Select(c => k.Zhuangzi ? c.Replace("IsPolaris", "IsZhuangzi") : c).OrderBy(c => c, StringComparer.Ordinal).ToArray();
+            Check(n + ": otherwise it starts as the stock one does, and is a nav station to the game, with a mark of its own", mine.SequenceEqual(stock) && Has(co, "IsNavStation") && Has(co, "Is" + k.Mark) && conds.ContainsKey("Is" + k.Mark) && !Has(like, "Is" + k.Mark) && Has(co, k.Zhuangzi ? "IsZhuangzi" : "IsPolaris") && conds.ContainsKey("IsZhuangzi"), Join(mine.Except(stock).Concat(stock.Except(mine))));
             List<string> maps = new List<string>();
             foreach (string m in like.mapGUIPropMaps ?? new string[0]) if (m != "NavModConfig") maps.Add(m);
             Check(n + ": the stock panels, power and storage, without the stock layout", (co.mapGUIPropMaps ?? new string[0]).SequenceEqual(maps) && co.jsonPI == ours(like.jsonPI) && co.strLoot == like.strLoot && Dump(co.aTickers) == Dump(like.aTickers) && Dump(co.mapPoints) == (k.Seats == 1 || loose ? Dump(like.mapPoints) : Dump((like.mapPoints ?? new string[0]).SelectMany(m => m == "use,0,-32" ? new[] { "use,-16,-32", "use2,16,-32" } : m == "sit,0,-10" ? new[] { "sit,-16,-10", "sit2,16,-10" } : new[] { m }))) && Dump(co.aSlotsWeHave) == Dump(like.aSlotsWeHave),
@@ -158,11 +163,15 @@ internal static partial class EquipmentTests
             // By now the game has added each form's own jobs to its actions.
             Func<JsonCondOwner, string[]> does = c => c.aInteractions.Where(i => !jobs.Values.Any(j => j.strActionCO == c.strName && (i == j.strName || i.EndsWith(j.strName, StringComparison.Ordinal)))).ToArray();
             Check(n + ": the stock actions" + (k.Seats > 1 ? ", with a Use for each seat, the right first, in place of the stock one" : ""), does(co).SequenceEqual(does(like).SelectMany(i => k.Seats > 1 && i == "GUINavStation" ? new[] { right, left } : new[] { i })), Join(does(co)) + " for " + Join(does(like)));
-            Check(n + ": named and described as itself", co.strNameFriendly.StartsWith(k.Called) && !string.IsNullOrEmpty(co.strNameShort) && co.strDesc != like.strDesc && !co.strDesc.Contains("Polaris"));
+            Check(n + ": named and described as itself", co.strNameFriendly.StartsWith(k.Called) && !string.IsNullOrEmpty(co.strNameShort) && co.strDesc != like.strDesc && co.strDesc.Contains("Polaris") == k.Zhuangzi && (!k.Zhuangzi || co.strDesc.Contains("Polaris-compatible") && co.strDesc.Contains("without modules")));
             string shape = (dmg ? "Dmg" : "") + (loose ? "Loose" : "");
             Func<string, string, bool> shows = (pic, s) => pic == (dll.GetManifestResourceNames().Contains(OurNav + s + ".png") ? OurNav : "ItmStationNav01") + s;
-            Check(n + ": our picture where there is one, otherwise the stock one of the same shape", shows(it.strImg, shape) && shows(it.strImgNorm, shape + "n") && shows(co.strPortraitImg, shape) && (string.IsNullOrEmpty(li.strImgDamaged) ? it.strImgDamaged == li.strImgDamaged : shows(it.strImgDamaged, loose ? "DmgLoose" : "Dmg")), it.strImg + " " + it.strImgNorm + " " + it.strImgDamaged);
+            Check(n + ": our picture where there is one, otherwise the stock one of the same shape", shows(it.strImg, shape) && shows(it.strImgNorm, shape + "n") && shows(co.strPortraitImg, shape) && (string.IsNullOrEmpty(li.strImgDamaged) ? it.strImgDamaged == li.strImgDamaged : shows(it.strImgDamaged, k.HasWorn ? (loose ? "WornLoose" : "Worn") : loose ? "DmgLoose" : "Dmg")), it.strImg + " " + it.strImgNorm + " " + it.strImgDamaged);
         }
+
+        Dictionary<string, string> normals = WornNormals(dll);
+        Check(k.HasWorn ? "worn, on or off, it takes the normal map of its worn picture; packed or broken, it keeps its own" : "worn, it wears through to its broken picture, as the stock one does, and keeps its normal map",
+            NavForms.All(f => { string to; bool has = normals.TryGetValue(OurNav + f, out to); return has == (k.HasWorn && (f == "" || f == "Off")) && (!has || to == OurNav + "Wornn"); }), Join(normals.Where(n => n.Key.StartsWith(OurNav, StringComparison.Ordinal)).Select(n => n.Key + " " + n.Value)));
 
         // The glow. The game asks LoadPNG for a light's picture (Item.SetData, DataHandler.GetMaterial), where Equipment.Picture answers for names of ours.
         JsonLight glow, stockGlow = DataHandler.dictLights["StationNav01"];
@@ -177,7 +186,8 @@ internal static partial class EquipmentTests
         // Who takes what. Every test in the game, on every form.
         Dictionary<string, string> now = TakenBy(navTests, StockNav), oursNow = TakenBy(navTests, OurNav);
         Check("all " + navTests.Count + " tests in the game that roll no dice take the stock console's forms just as they did", navTests.All(t => now[t] == navTaken[t]), Join(navTests.Where(t => now[t] != navTaken[t])));
-        Check("and take ours just as they do the stock one's, but for the stock jobs' three, which refuse it", navTests.Where(t => oursNow[t] != now[t]).OrderBy(t => t, StringComparer.Ordinal).SequenceEqual(NavJobTests.OrderBy(t => t, StringComparer.Ordinal))
+        string[] unlikeStock = k.Zhuangzi ? NavJobTests.Concat(new[] { "TIsBarterSanDiegoPolarisBuy" }).ToArray() : NavJobTests;
+        Check("and take ours just as they do the stock one's, but for the stock jobs' three, which refuse it" + (k.Zhuangzi ? ", and what the Polaris trader buys" : ""), navTests.Where(t => oursNow[t] != now[t]).OrderBy(t => t, StringComparer.Ordinal).SequenceEqual(unlikeStock.OrderBy(t => t, StringComparer.Ordinal))
             && NavJobTests.All(t => oursNow[t] == "....." && now[t] != "....."), Join(navTests.Where(t => oursNow[t] != now[t])));
         List<string> own = cts.Keys.Where(t => t.Contains(k.Mark)).ToList();
         Dictionary<string, string> ownOurs = TakenBy(own, OurNav);
@@ -225,8 +235,12 @@ internal static partial class EquipmentTests
 
         // The shop.
         var sellers = loot.Where(l => (l.Value.aLoots ?? new string[0]).Concat(l.Value.aCOs ?? new string[0]).Any(x => x.Contains(k.Mark)) && !l.Key.Contains(k.Mark)).Select(l => l.Key).ToList();
+        if (k.Zhuangzi) Check("not on the Polaris trader's list: only what AvailabilityRun checks sells it", sellers.Count == 0, Join(sellers));
+        else
+        {
         Check("sold by the Polaris trader alone, " + k.Stock + " at a time, beside the stock one", sellers.SequenceEqual(new[] { PolarisShop }) && loot[PolarisShop].aLoots.Count(x => x == OurNav + "Loose=" + k.Stock) == 1 && loot[PolarisShop].aLoots.Any(x => x.StartsWith(StockNav + "Loose=")), Join(sellers));
         Check("the game parses the line", ((List<List<LootUnit>>)parsed.GetValue(loot[PolarisShop])).Any(u => u.Any(x => x.strName == OurNav + "Loose")));
+        }
 
         if (k.Seats > 1) ConsoleSeatChecks(dll, right, left);
     }
@@ -286,7 +300,7 @@ internal static partial class EquipmentTests
         const BindingFlags any = BindingFlags.Static | BindingFlags.NonPublic;
         IDictionary art = (IDictionary)equipment.GetField("art", any).GetValue(null);
         string glow = "ItmLit" + k.Mark + ".png";
-        string[] all = new[] { "", "Loose", "Dmg", "DmgLoose" }.SelectMany(s => new[] { OurNav + s + ".png", OurNav + s + "n.png" }).Concat(new[] { glow }).ToArray();
+        string[] all = new[] { "", "Loose", "Dmg", "DmgLoose" }.SelectMany(s => new[] { OurNav + s + ".png", OurNav + s + "n.png" }).Concat(new[] { "Worn", "Wornn", "WornLoose" }.Select(s => OurNav + s + ".png")).Concat(new[] { glow }).ToArray();
         foreach (string[] gone in new[] { all, new[] { glow }, new[] { OurNav + ".png" } })
         {
             foreach (string p in gone) art[p] = null;       // looked for, and not found
@@ -318,7 +332,7 @@ internal static partial class EquipmentTests
             string shop = Join(DataHandler.dictLoot[PolarisShop].aLoots), why = Make(true);
             Check(k.Called + ": with its setting off it is still made, no shop has it, and the other is still sold", why == null && NavForms.All(f => DataHandler.dictCOs.ContainsKey(OurNav + f)) && Join(DataHandler.dictLoot[PolarisShop].aLoots.Where(x => !x.Contains("ItmTs"))) == shop
                 && !DataHandler.dictLoot.Any(l => !l.Key.Contains(k.Mark) && (l.Value.aLoots ?? new string[0]).Any(x => x.Contains(k.Mark)))
-                && NavKinds.Where(o => o != k).All(o => DataHandler.dictLoot[PolarisShop].aLoots.Contains(o.Nav + "Loose=" + o.Stock)), why);
+                && NavKinds.Where(o => o != k && !o.Zhuangzi).All(o => DataHandler.dictLoot[PolarisShop].aLoots.Contains(o.Nav + "Loose=" + o.Stock)), why);
         }
         finally { setting.SetValue(null, null); }
     }

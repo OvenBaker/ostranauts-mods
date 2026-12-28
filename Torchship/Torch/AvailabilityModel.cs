@@ -76,7 +76,7 @@ namespace Torchship
     internal sealed class StockLine
     {
         internal readonly Shop Shop;
-        /// <summary>Whose line it is, so each family adds its own: tanks, fittings, pump, hoses, coolant, peroxide, sleeve, console, tandem, scoop, rail, oxygen, extractor, airdata.</summary>
+        /// <summary>Whose line it is, so each family adds its own: tanks, fittings, pump, hoses, coolant, peroxide, sleeve, console, tandem, wide, scoop, rail, oxygen, extractor, airdata.</summary>
         internal readonly string Of;
         internal readonly string Line;
         internal StockLine(Shop shop, string of, string line) { Shop = shop; Of = of; Line = line; }
@@ -189,7 +189,7 @@ namespace Torchship
         /// <summary>The Aerostat scrap kiosk, at Cloudbreak and Porto do Encantado.</summary>
         internal static readonly string[] AtmosphericScrap = { "ItmAerostatScrapKioskInv" };
 
-        /// <summary>The Polaris trader's stock of each console (it is the only seller of new ones), as ConsoleModel.Kinds takes it: the chance, then the number.</summary>
+        /// <summary>The Polaris trader's stock of each console it sells, as ConsoleModel.Kinds takes it: the chance, then the number.</summary>
         internal const string PolarisTwoPanel = "1.0x0-2", PolarisTandem = "1.0x1";
 
         private static readonly string[] Colours = HoseModel.Colours.Select(c => c.Key).ToArray();      // before Stock, which uses it
@@ -298,6 +298,8 @@ namespace Torchship
             add(Shop.Fixer, "console", "ItmTsStationNav2Loose=0.1x1");
             add(Shop.FlotillaBroker, "console", "ItmTsStationNav2DmgLoose=0.25x1");
             add(Shop.KLegScrap, "console", "ItmTsStationNav2DmgLoose=0.05x1");
+            // The wide console is Zhuangzi's, so not at Polaris: only at the supply kiosks that have navigation modules to put in it.
+            add(Shop.NavModules, "wide", "ItmTsStationNavWideLoose=" + Chance(Ordinary) + "x1");
             return s.ToArray();
         }
 

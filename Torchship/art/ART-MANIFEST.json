@@ -4554,6 +4554,222 @@
    "notes": "Laid over the installed picture while the console is on, in place of the stock console's. Soft alpha: light only, lined up with its screens and keys. Used only together with the installed picture."
   },
   {
+   "file": "ItmTsStationNavWide",
+   "part": "Zhuangzi wide nav console",
+   "milestone": 6,
+   "footprint_tiles": [
+    3,
+    3
+   ],
+   "pixels": [
+    48,
+    48
+   ],
+   "kind": "installed",
+   "form": "installed",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "One seat at a desk under one standing screen in an off-white hood with a red band, and an arm of lamps and keys on each side. For on and off."
+  },
+  {
+   "file": "ItmTsStationNavWiden",
+   "part": "Zhuangzi wide nav console, normal map",
+   "milestone": 6,
+   "footprint_tiles": [
+    3,
+    3
+   ],
+   "pixels": [
+    48,
+    48
+   ],
+   "kind": "normal",
+   "form": "installed",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "For on and off."
+  },
+  {
+   "file": "ItmTsStationNavWideLoose",
+   "part": "Zhuangzi wide nav console, loose",
+   "milestone": 6,
+   "footprint_tiles": [
+    3,
+    3
+   ],
+   "pixels": [
+    48,
+    48
+   ],
+   "kind": "loose",
+   "form": "loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Packed on the tan board with dark corner straps, as stock."
+  },
+  {
+   "file": "ItmTsStationNavWideLoosen",
+   "part": "Zhuangzi wide nav console, loose normal map",
+   "milestone": 6,
+   "footprint_tiles": [
+    3,
+    3
+   ],
+   "pixels": [
+    48,
+    48
+   ],
+   "kind": "normal",
+   "form": "loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "For loose."
+  },
+  {
+   "file": "ItmTsStationNavWideDmg",
+   "part": "Zhuangzi wide nav console, damaged",
+   "milestone": 6,
+   "footprint_tiles": [
+    3,
+    3
+   ],
+   "pixels": [
+    48,
+    48
+   ],
+   "kind": "installed",
+   "form": "damaged",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Keeps the installed outline."
+  },
+  {
+   "file": "ItmTsStationNavWideDmgn",
+   "part": "Zhuangzi wide nav console, damaged normal map",
+   "milestone": 6,
+   "footprint_tiles": [
+    3,
+    3
+   ],
+   "pixels": [
+    48,
+    48
+   ],
+   "kind": "normal",
+   "form": "damaged",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "For damaged."
+  },
+  {
+   "file": "ItmTsStationNavWideDmgLoose",
+   "part": "Zhuangzi wide nav console, loose and damaged",
+   "milestone": 6,
+   "footprint_tiles": [
+    3,
+    3
+   ],
+   "pixels": [
+    48,
+    48
+   ],
+   "kind": "loose",
+   "form": "damaged-loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "The loose picture, damaged."
+  },
+  {
+   "file": "ItmTsStationNavWideDmgLoosen",
+   "part": "Zhuangzi wide nav console, loose and damaged normal map",
+   "milestone": 6,
+   "footprint_tiles": [
+    3,
+    3
+   ],
+   "pixels": [
+    48,
+    48
+   ],
+   "kind": "normal",
+   "form": "damaged-loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "For damaged-loose."
+  },
+  {
+   "file": "ItmTsStationNavWideWorn",
+   "part": "Zhuangzi wide nav console, worn",
+   "milestone": 6,
+   "footprint_tiles": [
+    3,
+    3
+   ],
+   "pixels": [
+    48,
+    48
+   ],
+   "kind": "worn",
+   "form": "worn",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Laid over the fitted picture by the game as it wears. Still working: rubbed and grimed, with nothing broken."
+  },
+  {
+   "file": "ItmTsStationNavWideWornn",
+   "part": "Zhuangzi wide nav console, worn normal map",
+   "milestone": 6,
+   "footprint_tiles": [
+    3,
+    3
+   ],
+   "pixels": [
+    48,
+    48
+   ],
+   "kind": "normal",
+   "form": "worn",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Shown from half worn."
+  },
+  {
+   "file": "ItmTsStationNavWideWornLoose",
+   "part": "Zhuangzi wide nav console, worn and loose",
+   "milestone": 6,
+   "footprint_tiles": [
+    3,
+    3
+   ],
+   "pixels": [
+    48,
+    48
+   ],
+   "kind": "worn",
+   "form": "worn-loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Laid over the packed picture as it wears."
+  },
+  {
+   "file": "ItmLitTsStationNavWide",
+   "part": "Zhuangzi wide nav console, glow",
+   "milestone": 6,
+   "footprint_tiles": [
+    3,
+    3
+   ],
+   "pixels": [
+    48,
+    48
+   ],
+   "kind": "installed",
+   "form": "overlay",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Laid over the installed picture while the console is on, in place of the stock console's. Soft alpha: light only, lined up with its screen and lamps. Used only together with the installed picture."
+  },
+  {
    "file": "ItmTsPeroxideGen",
    "part": "Peroxide generator",
    "milestone": 7,

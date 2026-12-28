@@ -10,7 +10,7 @@ namespace Torchship
     ///
     /// It goes by the game's own call for showing a part's wear: made when a part is made or read from a save, when its damage
     /// has changed, and when it is mended or changes form; not every frame. A part starts with its own normal, so one read from a save
-    /// between the two marks has that. CoolantParts.Form says which parts have a worn one.
+    /// between the two marks has that. CoolantParts.Form and ConsoleParts say which parts have a worn one.
     /// </summary>
     [HarmonyPatch(typeof(Item), "VisualizeOverlays")]
     internal static class WornNormals

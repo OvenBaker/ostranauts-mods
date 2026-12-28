@@ -2,7 +2,7 @@
 
 A fusion drive for Ostranauts that runs at four fixed firing rates and reads its performance from the parts fitted. Fuel has weight. Not yet released.
 
-Version 0.24.5, for game version 1.1.0.7 (also runs on 1.1.0.4). The new gas tanks, fittings, L-pump, hoses, coolers, radiators, peroxide generator, peroxide intake, electrojets, gas heaters, atmosphere scoop, oxygen extractor, gas extractor, Great Gong reactor, Valadares ring reactor, two-panel and tandem nav consoles, refitted ships and Huygens Drydock were built and checked against 1.1.0.13; on 1.1.0.4 the game's data lacks parts of the stock canister they are copied from, so they are all left out, the refitted ships and the drydock with them, and the rest of the mod runs as before.
+Version 0.25.1, for game version 1.1.0.7 (also runs on 1.1.0.4). The new gas tanks, fittings, L-pump, hoses, coolers, radiators, peroxide generator, peroxide intake, electrojets, gas heaters, atmosphere scoop, oxygen extractor, gas extractor, Great Gong reactor, Valadares ring reactor, two-panel, tandem and wide nav consoles, refitted ships and Huygens Drydock were built and checked against 1.1.0.13; on 1.1.0.4 the game's data lacks parts of the stock canister they are copied from, so they are all left out, the refitted ships and the drydock with them, and the rest of the mod runs as before.
 
 The nav console's course limiter is a lever with a scale engraved in g (marks at 1, 1.5, 2, 3, 4, 5, 6 and 8 as standard, evenly spaced; the setting `LimiterPositions` takes 2 to 10 values from 0.1 to 20 g). It moves smoothly and stays wherever it is put; between two marks the limit runs straight from one to the next, so halfway from 6 to 8 is 7 g. A course is plotted to stay within the limit it stands at, and the torch safety holds it to 2 g (3 g on a ship with a Great Gong reactor) whatever the lever says. With the reactor off, for an RCS course, the game's own slider is shown instead. `ThrottleTopG` now only sets the continuous drive's throttle (FixedRates off) and carries limiter settings from before 0.1.6 over to the lever.
 
@@ -322,6 +322,18 @@ The same, for two people, with four panels. Untested in play.
 - **5x3 tiles**, with the power coming in behind the middle. Leave both seats a way in from the front. It weighs 1,150 kg and draws 4 kW, twice a stock console's.
 - **Sold** by San Diego's Polaris trader, one at a time, for a base price of 72,000. No shop sells a damaged one. **Setting**: `TandemConsole` in the `Console` section. Off, it is not sold, and any you have keep working.
 - **Before you remove the mod**, do as for the two-panel console.
+
+## Zhuangzi Wide Nav Console
+
+A nav console with one panel that holds more. Not from Polaris, but it takes Polaris's modules. Untested in play.
+
+- **Modules are drawn at 80% of their usual size**, so more fit in view at once. A stock console's usual arrangement takes up under two thirds of the panel, and all twenty of the game's modules can be on it together. They work as they always do.
+- **Mount modules the usual way**: put them in the console's inventory, click a corner screw, and drag them from the tray. The console comes without any, and new ones wait in the tray.
+- **28 slots** for modules, where a stock console has 20.
+- **It takes a stock console's place**: the same 3x3 tiles, one seat, the same damage and repairs. A worn one looks rubbed and grimy but whole; only a broken one is torn open. It weighs 560 kg and draws 2.75 kW, against a stock console's 2.0.
+- **Sold** at the supply kiosks that sell the Course Plot module, about one restock in four, for a base price of 26,000. Polaris's trader does not sell it, and does not buy it. No shop sells a damaged one.
+- **Settings**, in the `Console` section. `WideModuleSize`: the size modules are drawn at, 80, 90 or 100 percent, if 80 is hard to read on your screen. When you next open the console its modules are arranged again to suit, each where it was beside the others. Drawn larger, fewer fit, and any with no room go to the tray. `WideConsole`: off, it is not sold, and any you have keep working.
+- **Before you remove the mod**, take the modules out and sell the console, as for the two-panel one.
 
 Stock consoles are unchanged.
 

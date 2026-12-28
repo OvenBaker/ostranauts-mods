@@ -291,6 +291,8 @@ namespace Torchship
                     foreach (KeyValuePair<string, string> l in NamedShops("console")) if (!Add(l)) missing.Add(l.Key);
                 if (ConsoleParts.Selling(ConsoleModel.Kinds[1]))
                     foreach (KeyValuePair<string, string> l in NamedShops("tandem")) if (!Add(l)) missing.Add(l.Key);
+                if (ConsoleParts.Selling(ConsoleModel.Kinds[2]))
+                    foreach (KeyValuePair<string, string> l in NamedShops("wide")) if (!Add(l)) missing.Add(l.Key);
                 if (missing.Count > 0) Plugin.Log.LogWarning("These lists are not in the game's data, so Torchship's equipment is not in them: " + string.Join(", ", missing.ToArray()) + ".");
             }
             catch (Exception e) { Report.Once("Putting Torchship's equipment in the game's lists failed", e); }

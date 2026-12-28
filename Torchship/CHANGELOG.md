@@ -4,7 +4,7 @@ What changed for players in each version, newest first. For game version 1.1.0.7
 
 Nothing has been released yet.
 
-## 0.24.5
+## 0.25.1
 
 Test build. Not released. Needs Ad Aspera 0.15.0.
 
@@ -12,6 +12,14 @@ Test build. Not released. Needs Ad Aspera 0.15.0.
 - **A faint contact is flown to where the map shows it.** Its place is a guess until your sensors have it clearly, so plot again when they do.
 - **Long courses no longer end in the wrong place now and then.** When a ship grew light enough on the way for the torch to step down from FULL to HALF under the torch safety or the course limit, roughly one course in ten was laid out wrongly and ended up to tens of thousands of kilometres off and still moving at hundreds of metres a second, stations included. It affected the laser reactors, not the Great Gong or the ring. All other courses to stations, planets and points are exactly as they were.
 - **A jet or gas heater kept cold by a computer pilot says so** on its info panel: "computer is flying" on the jet, "cold: computer flying" on the heater.
+
+## 0.25.0
+
+Test build. Not released. Needs Ad Aspera 0.15.0.
+
+- **Zhuangzi Wide Nav Console.** One panel, one seat, and room for more on it: modules are drawn at 80% of their usual size, so all twenty of the game's can be in view together. It is not from Polaris, but it is Polaris-compatible and takes the usual navigation modules, 28 of them. It fits where a stock console does. As it wears it looks used, not torn: only a broken one looks broken.
+- **Sold at the supply kiosks that sell the Course Plot module**, about one restock in four, for a base price of 26,000. It weighs 560 kg, draws 2.75 kW and comes without modules. To stop it being sold, turn off `WideConsole` in the `Console` settings.
+- **If 80% is hard to read on your screen**, set `WideModuleSize` to 90 or 100. The modules are arranged again to suit when you next open the console. Fewer fit, and any with no room go to the edit tray.
 
 ## 0.24.4
 
