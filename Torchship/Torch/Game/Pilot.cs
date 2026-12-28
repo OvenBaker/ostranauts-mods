@@ -34,7 +34,7 @@ namespace Torchship
 
         // ================================================================ entry points
 
-        /// <summary>A point a fixed height over the top of a planet's air, above a station inside the air, or with Ad Aspera's real heights beside it, just outside its no-wake zone (EntrySpots). It turns with the planet.</summary>
+        /// <summary>A point over the top of a planet's air: straight above a station inside the air and out of every no-wake zone, or with Ad Aspera's real heights low down beside it, just outside its zone (EntrySpots). It turns with the planet.</summary>
         internal sealed class EntryMarker : IStellarObject
         {
             public string strID { get; set; }
@@ -61,6 +61,7 @@ namespace Torchship
             if (planet == null) return null;
             BodyOrbit oc = own.CreatePredictionCopy(copies), pc = planet.CreatePredictionCopy(copies);
             oc.UpdateTime(epoch, true, false);
+            pc.UpdateTime(epoch, true, false);      // a station copied when it was already at this time leaves its planet where the last one asked about put it
             double rx = oc.dXReal - pc.dXReal, ry = oc.dYReal - pc.dYReal, r = Math.Sqrt(rx * rx + ry * ry);
             if (!(r > 0.0)) return null;
             oc.UpdateTime(epoch + 60.0, true, false);
@@ -84,7 +85,7 @@ namespace Torchship
             double epoch = StarSystem.fEpoch;
             HashSet<string> live = new HashSet<string>();
             Dictionary<BodyOrbit, BodyOrbit> copies = new Dictionary<BodyOrbit, BodyOrbit>();
-            Dictionary<BodyOrbit, List<EntryStation>> inAir = new Dictionary<BodyOrbit, List<EntryStation>>();
+            Dictionary<BodyOrbit, List<EntryStation>> inAir = new Dictionary<BodyOrbit, List<EntryStation>>(), all = new Dictionary<BodyOrbit, List<EntryStation>>();
             foreach (Ship station in CrewSim.system.GetStations(false))
             {
                 try
@@ -92,8 +93,11 @@ namespace Torchship
                     BodyOrbit planet;
                     EntryStation e = StationAt(station, epoch, copies, out planet);
                     double top = AirTopKm(planet);
-                    if (e == null || station.HideFromSystem || !(top > 0.0) || e.R / 1000.0 >= top) continue;
+                    if (e == null || !(top > 0.0)) continue;
                     List<EntryStation> there;
+                    if (!all.TryGetValue(planet, out there)) all[planet] = there = new List<EntryStation>();
+                    there.Add(e);
+                    if (station.HideFromSystem || e.R / 1000.0 >= top) continue;
                     if (!inAir.TryGetValue(planet, out there)) inAir[planet] = there = new List<EntryStation>();
                     there.Add(e);
                 }
@@ -102,9 +106,11 @@ namespace Torchship
             foreach (KeyValuePair<BodyOrbit, List<EntryStation>> kv in inAir)
             {
                 BodyOrbit planet = kv.Key;
-                double r = (AirTopKm(planet) + (AdAspera.AirTop.Km(planet) > 0.0 ? overReal : height)) * 1000.0;
-                foreach (EntrySpot spot in EntrySpots.Place(kv.Value, r, AdAspera.AirTop.Km(planet) > 0.0 ? NoWakeM + 5000.0 : 0.0, 60000.0))
+                bool real = AdAspera.AirTop.Km(planet) > 0.0;
+                double least = (AirTopKm(planet) + (real ? overReal : height)) * 1000.0, clear = NoWakeM + 5000.0;
+                foreach (EntrySpot spot in EntrySpots.Place(kv.Value, least, real ? clear : 0.0, 60000.0))
                 {
+                    double r = real ? least : EntrySpots.Raise(spot, least, all[planet], clear);
                     EntryMarker m;
                     if (!Markers.TryGetValue(spot.Name, out m))
                     {

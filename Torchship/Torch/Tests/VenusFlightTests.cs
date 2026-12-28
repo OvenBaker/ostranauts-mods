@@ -271,6 +271,13 @@ internal static partial class TorchTests
         True("  a lone station across bearing 0 has two; with the planet turning the other way E and W change over", one.Count == 2 && one.Exists(e => e.Name == "LONE ENTRY E" && Math.Sin(e.Bearing) < 0) && one.Exists(e => e.Name == "LONE ENTRY W" && Math.Sin(e.Bearing) > 0));
         List<EntrySpot> high = EntrySpots.Place(venusSt, 6452 * Km, 0.0, 60 * Km);
         True("  50 km over the game's own air (400 km up): straight above each station, as before", high.Count == venusSt.Count && high[0].Name == "VNCA ENTRY" && high[0].Bearing == venusSt[0].Bearing);
+        True("  high enough already, they stay", high.TrueForAll(e => EntrySpots.Raise(e, 6452 * Km, venusSt, clear) == 6452 * Km));
+        List<EntrySpot> low0 = EntrySpots.Place(marsSt, 3650 * Km, 0.0, 60 * Km);
+        True("  over Mars, 50 km over the game's own air is inside the zone: raised to 305 km above the station", low0.Count == 3 && low0.TrueForAll(e => Math.Abs(EntrySpots.Raise(e, 3650 * Km, marsSt, clear) - 3702 * Km) < 1.0));
+        List<EntryStation> stack = new List<EntryStation> { st("LOW", 0, 3397, mw), st("HIGH", 1, 3980, mw), st("PASSING", 0, 4100, 5 * mw), new EntryStation { Name = "OUTPOST", R = 4300 * Km, W = mw } };
+        double over = EntrySpots.Raise(low0[0], 3650 * Km, stack, clear);
+        Near("  lifted out of one zone into another, it goes on up, to the real distance from a station to one side; one that only passes, or has no zone, does not count",
+            Dist(over - 3980 * Km * Math.Cos(deg), 3980 * Km * Math.Sin(deg)) / Km, 305, 1e-9);
         Zone z1 = new Zone { R = 6102 * Km, Radius = zone };
         Near("  a no-wake zone's far side straight above the station", z1.Top(0.0, 0.0) / Km, 6403, 1e-12);
         Near("  and none 5 degrees round", z1.Top(5 * deg, 0.0), 0.0, 1e-12);

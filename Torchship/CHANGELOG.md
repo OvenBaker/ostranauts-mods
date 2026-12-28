@@ -9,6 +9,8 @@ Nothing has been released yet.
 Test build. Not released. Needs Ad Aspera 0.15.0.
 
 - **Opening the nav console during a course no longer plots a new one by itself.** The game took its own sliders being put back where you left them for you moving them, and half a second later plotted to the sun. Usually you were only told there was no valid course, but the autopilot lost its target. If another of your crew was at the console when the course ended, it could set off for the sun. Moving a slider yourself plots again as before.
+- **Entry points stand above their own stations again.** On each planet only one was in its right place. The others stood up to 25 degrees round the planet from their stations and slid about, so a course to one could miss it by thousands of kilometres. Titan showed one it should not have: its stations are above its air.
+- **Entry points over Mars are outside the no-wake zones,** 305 km above the stations instead of 258. Those over Venus have not moved. `EntryHeightKm` is now the least height above the air. The ship still starts to fall as soon as the course ends, and over Mars it is in the zone within a minute.
 
 ## 0.25.1
 

@@ -124,9 +124,9 @@ namespace Torchship
                 new AcceptableValueList<int>(ConsoleModel.Sizes)));
 
             PilotEntry = Flag("Pilot", "EntryPoints", true,
-                "With a qualified pilot at the nav console (Spaceship Operations), a torch ship's nav map shows an entry point straight above every station that lies inside a planet's air: plot to it, arrive at rest above the station, and drop in from there. Without a pilot it is not shown.");
+                "With a qualified pilot at the nav console (Spaceship Operations), a torch ship's nav map shows an entry point straight above every station that lies inside a planet's air, outside the no-wake zones: plot to it, arrive at rest above the station, and drop in from there. Without a pilot it is not shown.");
             PilotEntryKm = Num("Pilot", "EntryHeightKm", 50f, 0f, 5000f,
-                "How far above the top of the planet's air data an entry point stands, in km. Used when Ad Aspera's RealHeights is off.");
+                "How far above the top of the planet's air data an entry point stands at least, in km. One that would be inside a station's no-wake zone stands higher, just outside it, as over Mars. Used when Ad Aspera's RealHeights is off.");
             PilotEntryRealKm = Num("Pilot", "EntryAboveRealAirKm", 3f, 0f, 5000f,
                 "The same while Ad Aspera's RealHeights is on, above the band of air the nav map draws. Entry points then stand on both sides of a station, just outside its no-wake zone, not straight above it. Real air starts suddenly, so a drop from higher up arrives faster and brakes harder: over Venus about 4 g from 3 km, 7 from 50 and 19 from 280.");
             PilotAvoid = Flag("Pilot", "AvoidBodies", true,

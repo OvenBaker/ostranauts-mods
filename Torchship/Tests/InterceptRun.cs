@@ -54,6 +54,7 @@ internal static class InterceptRun
     private static double mass, limitG, coast, rcs = 6.7e-12, gas;
     private static bool fitted = true, ring, rail;        // ring, rail: the ship has the Valadares ring reactor or the beamline, not the two lasers and two feeders
     private static UnityEngine.UI.Slider limitSlide;
+    private static bool posts;                                  // the stations are there
     private static bool opened;                                 // the sliders are the engine's own, not stood in for
     private static int warned;                                  // messages shown at the console
     private static System.Collections.IEnumerator waiting;      // what the console has asked the engine to do later
@@ -78,6 +79,15 @@ internal static class InterceptRun
             if (sendCallback) __instance.onValueChanged.Invoke(v);
             return false;
         }
+        internal static bool Post(Ship __instance, ref bool __result) { __result = posts && __instance.objSS.bIsBO; return false; }
+        internal static bool Built(string strRegID, BodyOrbit bo, Ship.TypeClassification classification, ref Ship __result)
+        {
+            Ship s = Make(strRegID, new Spot());
+            s.Classification = classification;
+            s.objSS.bIsBO = true; s.objSS.strBOPORShip = bo.strName;
+            __result = s;
+            return false;
+        }
         internal static bool Warned() { warned++; return false; }
         internal static bool Later(System.Collections.IEnumerator routine) { waiting = routine; return false; }
         internal static bool Unfitted(ref bool __result) { __result = false; return fitted; }
@@ -92,6 +102,7 @@ internal static class InterceptRun
     // ------------------------------------------------------------- the sky
 
     private static StarSystem sky;
+    private static JsonSpawnStation[] stations;
     private static void Sky(string data)
     {
         Dictionary<string, JsonStarSystemSave> all = new Dictionary<string, JsonStarSystemSave>();
@@ -103,6 +114,7 @@ internal static class InterceptRun
         foreach (JsonSpawnBodyOrbit b in all["NewGame"].aSpawnBodies) spawn.Invoke(sky, new object[] { b });
         foreach (BodyOrbit b in sky.aBOs.Values) if (b.boParent == null) Set(sky, "boStar", b);
         CrewSim.system = sky;
+        stations = all["NewGame"].aSpawnStations;
         At(Epoch);
     }
 
@@ -516,6 +528,116 @@ internal static class InterceptRun
         finally { opened = false; waiting = null; }
     }
 
+    // ------------------------------------------------------------- entry points
+
+    private static readonly List<Ship> Posts = new List<Ship>();
+
+    /// <summary>The game's own stations round the planets with air, placed by the game's own routines.</summary>
+    private static void Post()
+    {
+        foreach (JsonSpawnStation s in stations.Where(s => new[] { "Venus", "Mars", "Titan" }.Contains(s.strNameParent)))
+        {
+            s.aStartingConds = null; s.aFactions = null;
+            sky.SpawnStationFromJSON(s);
+            Posts.Add(sky.dictShips[s.strName]);
+        }
+    }
+
+    private static Dictionary<string, Pilot.EntryMarker> Laid(float height)
+    {
+        Plugin.PilotEntryKm.Value = height;
+        typeof(Pilot).GetField("_refreshedAt", Any).SetValue(null, -999f);
+        typeof(Pilot).GetMethod("Refresh", Any).Invoke(null, null);
+        return (Dictionary<string, Pilot.EntryMarker>)typeof(Pilot).GetField("Markers", Any).GetValue(null);
+    }
+
+    private static double Up(ShipSitu s, string body) { BodyOrbit b = sky.aBOs[body]; return s.GetDistance(b.dXReal, b.dYReal) * AU / 1e3; }
+    private static double Bearing(ShipSitu s, string body) { BodyOrbit b = sky.aBOs[body]; return Math.Atan2(s.vPosy - b.dYReal, s.vPosx - b.dXReal) * 180 / Math.PI; }
+
+    /// <summary>Km to the nearest station with a no-wake zone. VORB is left out: it is in orbit, and only passes.</summary>
+    private static double Nearest(ShipSitu s) { return Posts.Where(p => !p.IsNotAFullStation && !p.strRegID.StartsWith("VORB")).Min(p => { p.objSS.UpdateTime(StarSystem.fEpoch); return p.objSS.GetDistance(s); }) * AU / 1e3; }
+
+    /// <summary>What the reactor's own no-wake test makes of where the ship is.</summary>
+    private static bool Barred()
+    {
+        FusionIC core = Alive<FusionIC>();
+        CondOwner co = Alive<CondOwner>();
+        co.ship = us; Set(co, "Clock", Activator.CreateInstance(typeof(CondOwner).GetField("Clock").FieldType));
+        co.mapGUIPropMaps = new Dictionary<string, Dictionary<string, string>> { { "Panel A", new Dictionary<string, string>() } };
+        Set(core, "co", co);
+        typeof(FusionIC).GetMethod("CheckNWZ", Any).Invoke(core, null);
+        return co.mapGUIPropMaps["Panel A"]["bNWZ"] == "true";
+    }
+
+    private static void Entries()
+    {
+        Console.WriteLine("Entry points above the stations, Ad Aspera's RealHeights off");
+        posts = true;
+        try
+        {
+            sky.dictShips.Clear();
+            At(Epoch);
+            Post();
+            Dictionary<string, Pilot.EntryMarker> laid = Laid(50f);
+            Check("one for each station in the air of Venus and Mars; Titan's are above its air, and have none", laid.Count == 17 && laid.Values.Count(m => m.Body == "Venus") == 13 && laid.Values.Count(m => m.Body == "Mars") == 4, laid.Count + " points");
+            double off = 0, turn = 0;
+            foreach (Pilot.EntryMarker m in laid.Values)
+            {
+                Ship under = sky.dictShips[m.strID.Replace(" ENTRY", "")];
+                foreach (double later in new[] { 0.0, 7200.0 })
+                {
+                    under.objSS.UpdateTime(Epoch + later); m.Situ.UpdateTime(Epoch + later);
+                    double d = Math.Abs(Math.IEEERemainder(Bearing(m.Situ, m.Body) - Bearing(under.objSS, m.Body), 360.0));
+                    if (later > 0) turn = Math.Max(turn, d); else off = Math.Max(off, d);
+                }
+                under.objSS.UpdateTime(Epoch); m.Situ.UpdateTime(Epoch);
+            }
+            Check("each straight above its own station, now and two hours on", off < 0.001 && turn < 0.001, off.ToString("0.000") + " and " + turn.ToString("0.000") + " degrees off at most");
+            Func<Dictionary<string, Pilot.EntryMarker>, string, string> heights = (all, body) => string.Join(", ", all.Values.Where(m => m.Body == body).Select(m => Up(m.Situ, body).ToString("0.0")).Distinct().ToArray());
+            Check("over Venus where they were, 6,452 km from the middle", heights(laid, "Venus") == "6452.0", heights(laid, "Venus"));
+            Check("over Mars raised out of the no-wake zones", heights(laid, "Mars") == "3696.5" && Math.Abs(laid.Values.Where(m => m.Body == "Mars").Min(m => Nearest(m.Situ)) - 305) < 0.1, heights(laid, "Mars") + " km from the middle, the nearest " + laid.Values.Where(m => m.Body == "Mars").Min(m => Nearest(m.Situ)).ToString("0.0") + " km from a station");
+            Check("  a greater height asked for is kept", heights(Laid(500f), "Mars") == "4100.0" && heights(Laid(500f), "Venus") == "6902.0", heights(Laid(500f), "Mars"));
+            Plugin.TorchNoWake.Value = false;
+            Check("  and with the no-wake lock off they are where they were", heights(Laid(50f), "Mars") == "3696.5" && heights(Laid(50f), "Venus") == "6452.0");
+            Plugin.TorchNoWake.Value = true;
+
+            FieldInfo locks = typeof(Pilot).GetField("_lock", Any);
+            object real = locks.GetValue(null);
+            NavPOI back = null;
+            locks.SetValue(null, (Action<GUIOrbitDraw, NavPOI>)((map, poi) => back = poi));
+            MethodInfo reopen = typeof(Pilot).GetMethod("ReopenPost", Any);
+            reopen.Invoke(null, new object[] { null, "MTRS ENTRY" });
+            double x = 0, y = 0;
+            if (back != null) back.GetSXY(out x, out y);
+            Check("a console left with one in the crosshair opens on it where it is now", back != null && laid["MTRS ENTRY"].Situ.GetDistance(x, y) * AU < 1);
+            back = null;
+            reopen.Invoke(null, new object[] { null, "SVIR_Shipyard ENTRY" });
+            Check("  and on nothing if there is no such point any more", back == null);
+            locks.SetValue(null, real);
+
+            foreach (string at in new[] { "MTRS", "MTRS_SUB", "MLAB", "MTAM_LZ", "VCBR", "VENC_GRN" })
+            foreach (double far in new[] { 40000.0, 5.0e6 })
+            {
+                string body = at[0] == 'M' ? "Mars" : "Venus";
+                Scene(Epoch, () => Round(body, far, 2.0), null, 119, 10000, 42000, 1.0, 0.8);
+                foreach (Ship p in Posts) sky.dictShips[p.strRegID] = p;
+                Pilot.EntryMarker m = Laid(50f)[at + " ENTRY"];
+                GUIOrbitDraw.CrossHairTarget = new NavPOI(m.Situ.vPosx, m.Situ.vPosy) { stellarObj = m };
+                NavData route = Plot();
+                string what = "a course to " + m.strID + " from " + far.ToString("#,0") + " km ends on it, at rest over the station and in no zone";
+                if (route == null) { Check(what, false, "no course"); continue; }
+                us.objSS.NavData = route;
+                double end = route.Destination.ArrivalTime, through = 0;
+                while (StarSystem.fEpoch < end) { double dt = Math.Min(2.0, end - StarSystem.fEpoch); Move(dt); if (sky.IsWithinNoWakeRangeOfAnyStation(us.objSS, StarSystem.fEpoch)) through += dt; }
+                m.Situ.UpdateTime(end);
+                double miss = us.objSS.GetDistance(m.Situ) * AU / 1e3, slip = Math.Sqrt(Math.Pow(us.objSS.vVelX - m.Situ.vVelX, 2) + Math.Pow(us.objSS.vVelY - m.Situ.vVelY, 2)) * AU;
+                bool zone = sky.IsWithinNoWakeRangeOfAnyStation(us.objSS, end), barred = Barred();
+                Check(what, miss < 1 && slip < 1 && !zone && !barred, miss.ToString("0.00") + " km off, " + slip.ToString("0.00") + " m/s, " + Nearest(us.objSS).ToString("0.0") + " km from a station" + (zone ? ", in a zone" : "") + (barred ? ", torch barred" : "") + (through > 0 ? ", " + through + " s in a zone on the way" : ""));
+            }
+        }
+        finally { posts = false; }
+    }
+
     // ------------------------------------------------------------- what must not change
 
     private static string Written(NavData route)
@@ -568,7 +690,7 @@ internal static class InterceptRun
         var file = new BepInEx.Configuration.ConfigFile(Path.Combine(home, "intercept.cfg"), false) { SaveOnConfigSet = false };
         Plugin.NewTorch = file.Bind("Test", "NewTorch", true); Plugin.TorchRates = file.Bind("Test", "TorchRates", true); Plugin.TorchNoWake = file.Bind("Test", "TorchNoWake", true); Plugin.TorchLiner = file.Bind("Test", "TorchLiner", true);
         Plugin.TorchThrust = file.Bind("Test", "TorchThrust", 1.4f); Plugin.TorchIdle = file.Bind("Test", "TorchIdle", 4.8f); Plugin.TorchTopG = file.Bind("Test", "TorchTopG", 6f); Plugin.LimiterList = file.Bind("Test", "LimiterList", LimiterScale.DefaultText);
-        Plugin.PilotAvoid = file.Bind("Test", "PilotAvoid", true); Plugin.PilotEntry = file.Bind("Test", "PilotEntry", true);
+        Plugin.PilotAvoid = file.Bind("Test", "PilotAvoid", true); Plugin.PilotEntry = file.Bind("Test", "PilotEntry", true); Plugin.PilotEntryKm = file.Bind("Test", "PilotEntryKm", 50f); Plugin.PilotEntryRealKm = file.Bind("Test", "PilotEntryRealKm", 3f);
         Plugin.PilotMargin = file.Bind("Test", "PilotMargin", 0.1f); Plugin.PilotSunAU = file.Bind("Test", "PilotSunAU", 0.05f);
 
         Harmony stubs = new Harmony("test.stubs"), mods = new Harmony("test.mods");
@@ -581,7 +703,7 @@ internal static class InterceptRun
         Sky(args[0]);
 
         foreach (string s in new[] { "DamageOverTime", "Sparks", "UpdateCrewSkills", "GravApplyCrew", "PostUpdate", "get_Reactor", "set_Gravity", "UpdateGravAndAtmo", "GetReactorGPMValue", "SetReactorGPMValue", "Maneuver", "AddFluidMass", "SetThrust" }) Stub(stubs, typeof(Ship), s, "Skip");
-        Stub(stubs, typeof(Ship), "get_NavPlayerManned", "Yes"); Stub(stubs, typeof(Ship), "IsStation", "No"); Stub(stubs, typeof(Ship), "get_SkilledPilot", "Yes"); Stub(stubs, typeof(Ship), "get_IsAIShip", "Yes");
+        Stub(stubs, typeof(Ship), "get_NavPlayerManned", "Yes"); Stub(stubs, typeof(Ship), "IsStation", "Post"); Stub(stubs, typeof(Ship), "get_SkilledPilot", "Yes"); Stub(stubs, typeof(Ship), "get_IsAIShip", "Yes");
         foreach (string s in new[] { "get_Mass", "get_MassWithDockedShips" }) Stub(stubs, typeof(Ship), s, "Mass");
         Stub(stubs, typeof(Ship), "get_RCSAccelMax", "Jets"); Stub(stubs, typeof(Ship), "GetRCSRemain", "Gas"); Stub(stubs, typeof(Ship), "RemoveGasMass", "Use");
         Stub(stubs, typeof(GUIOrbitDraw), "ClearDebugDraws", "Skip"); Stub(stubs, typeof(GUIOrbitDraw), "CGClampWarning", "Warned", new[] { typeof(string), typeof(bool) });
@@ -589,6 +711,7 @@ internal static class InterceptRun
         Stub(stubs, typeof(UnityEngine.UI.Slider), "UpdateVisuals", "Skip");
         Stub(stubs, typeof(UnityEngine.UI.Slider), "Set", "Put"); Stub(stubs, typeof(MonoBehaviour), "StartCoroutine", "Later", new[] { typeof(System.Collections.IEnumerator) });
         Stub(stubs, typeof(NavModCoursePlot), "UpdateUI", "Skip");
+        Stub(stubs, typeof(StarSystem), "SpawnStation", "Built"); Stub(stubs, typeof(Ship), "ToggleVis", "Skip");
         Stub(stubs, typeof(TorchLimiter), "PlanG", "Limit"); Stub(stubs, typeof(TorchDrive), "Count", "Skip"); Stub(stubs, typeof(Pilot), "Showing", "Yes");
         CrewSim.bPoolShipUpdates = true;
 
@@ -604,7 +727,7 @@ internal static class InterceptRun
         stubs.Patch(AccessTools.Method(typeof(TargetPath), "Moves"), new HarmonyMethod(typeof(Stubs).GetMethod("Unfitted", Any)));
 
         string only = args.Length > 1 ? args[1] : "";
-        foreach (KeyValuePair<string, Action> t in new Dictionary<string, Action> { { "recorded", Recorded }, { "others", Others }, { "course", OnCourse }, { "ring", Ringed }, { "rail", Railed }, { "orbits", Orbits }, { "slider", Slider }, { "jets", Jets }, { "shown", Shown }, { "oddly", Oddly }, { "opened", Opened } })
+        foreach (KeyValuePair<string, Action> t in new Dictionary<string, Action> { { "recorded", Recorded }, { "others", Others }, { "course", OnCourse }, { "ring", Ringed }, { "rail", Railed }, { "orbits", Orbits }, { "slider", Slider }, { "jets", Jets }, { "shown", Shown }, { "oddly", Oddly }, { "opened", Opened }, { "entries", Entries } })
             if (only == "" || only == t.Key) t.Value();
         Console.WriteLine(bad == 0 ? "All " + ran + " interception checks passed." : bad + " of " + ran + " interception checks FAILED.");
         return bad == 0 ? 0 : 1;

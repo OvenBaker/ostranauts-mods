@@ -101,6 +101,32 @@ namespace Torchship
             return spots;
         }
 
+        /// <summary>
+        /// How far from the planet's centre a point at this bearing has to be to stay clear of every station that has a no-wake zone:
+        /// r, or the first height above it that will do. A station that goes round at another rate is passed over: it would only
+        /// be in the way now and then, and a point that dodged it would never stand still.
+        /// </summary>
+        public static double Raise(EntrySpot spot, double r, IList<EntryStation> stations, double clear)
+        {
+            for (int i = 0; i <= stations.Count; i++)
+            {
+                double up = r;
+                foreach (EntryStation s in stations)
+                {
+                    if (!s.NoWake || Math.Abs(s.W - spot.W) > Together) continue;
+                    double a = s.Bearing - spot.Bearing, along = s.R * Math.Cos(a), aside = s.R * Math.Sin(a);
+                    if (Math.Abs(aside) >= clear) continue;
+                    double half = Math.Sqrt(clear * clear - aside * aside);
+                    if (r > along - half && r < along + half) up = Math.Max(up, along + half);
+                }
+                if (up == r) break;
+                r = up;
+            }
+            return r;
+        }
+
+        private const double Together = 1e-9;       // radians a second: half a kilometre a day at Venus's cloud cities
+
         /// <summary>Of the stations at one place, the shortest name (the main station's: VNCA, not VNCA_SD).</summary>
         private static string NameOf(EntryStation at, IList<EntryStation> stations, double near)
         {
