@@ -77,7 +77,7 @@ For jets that heat their own gas, half of every figure. None of the three ships 
 - **Scoop, "Acid" row:** `none outside`, or the bare share, `0.79%`. It shows with the mouth shut and without power. Its help: `Sulphuric acid in the air outside, by weight of what the scoop would bottle.`
 - **Scoop, help on the "Catch" row** says: `Smoke is knocked out and goes overboard; everything else is kept, sulphuric acid too.`
 - **Thruster intake, "Acid" row**, only when its gas holds some: `0.79%`. Its help: `Sulphuric acid in the gas this intake draws, by weight.`
-- **A vessel, "Acid" row**, only when it holds some: `0.79%`. Its help: `Sulphuric acid in the gas in this vessel, by weight.` Until 0.24.1 the share stood in front of the game's own H2SO4 line, which had no room for it above about 1%.
+- **A vessel, "Acid" row**, only when it holds some: `0.79%`. Its help: `Sulphuric acid in the gas in this vessel, by weight.` Until 0.24.4 the share stood in front of the game's own H2SO4 line, which had no room for it above about 1%.
 - **Message log**, for a ship the player owns, or flies:
   - when acid brings a jet to a third of its life, whatever wore it before: `Warning: Abnormal wear rate on the RCS thrusters.` For a gas heater `Warning: Abnormal wear rate on the gas heaters.`, for both at once `Warning: Abnormal wear rate on the RCS thrusters and the gas heaters.` At most one an hour of game time for a ship; loading a save starts the hour afresh. A part already past a third when acid first gets to it brings none, nor does one that a single step takes past a third and breaks.
   - nothing when a part breaks. The player learns of it as of any other broken part, and when a jet breaks on a plotted course from the game's own alarm.

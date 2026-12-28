@@ -257,6 +257,15 @@ namespace Torchship
             // The rail reactor's four parts, from the stock fusion core and laser array.
             string notRail = RailParts.Prepare(b);
             if (notRail != null) return notRail;
+            // The ring reactor's four parts, from the stock fusion core and laser array.
+            string notRing = RingParts.Prepare(b);
+            if (notRing != null) return notRing;
+            // Its manual, from the stock fusion manual.
+            string notRingManual = RingManual.Prepare(b);
+            if (notRingManual != null) return notRingManual;
+            // Its fuel tank, from the stock heavy water tank.
+            string notDeuterium = Deuterium.Prepare(b);
+            if (notDeuterium != null) return notDeuterium;
             // The nav console with several panels, from the stock nav console.
             string notConsoles = ConsoleParts.Prepare(b);
             if (notConsoles != null) return notConsoles;

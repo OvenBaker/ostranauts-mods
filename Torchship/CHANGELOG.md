@@ -4,13 +4,31 @@ What changed for players in each version, newest first. For game version 1.1.0.7
 
 Nothing has been released yet.
 
-## 0.24.1
+## 0.24.4
 
 Test build. Not released. Needs Ad Aspera 0.15.0.
 
 - **Info panel lines no longer run off the panel.** On the scoop, the coolers, the peroxide parts, the extractors, the jets and the gas heaters, long ones are shortened or split in two. What a short word stands for is in the line's hover help.
 - **New lines of their own:** the scoop's ram temperature, what limits a jet's heat, what your jets can use of the gas heaters, each product of the gas extractor, and the acid in a vessel.
 - **Temperatures on these lines** follow your own choice of kelvin or Celsius, radiators' ratings too.
+
+## 0.24.3
+
+Test build. Not released. Needs Ad Aspera 0.15.0.
+
+- **A new reactor, the Valadares ring.** A ring of very cold coils in a steel cradle, eleven tiles wide by nine deep, that holds a steady burn: 2.67 MN at 18,000 km/s on 320 kg of helium-3 an hour, or up to 3.64 MN for 595. Its thrust lever stops anywhere. With two pumps, two field banks, a metering block and four of the game's cryo pumps it weighs 1,962 kg, and 500 kg of salt on top.
+- **It takes a while to start.** The coils are cooled, then the field is raised on 250 kW of the ship's own power. AUTO has it steady in 45 to 70 minutes; by hand, with the shaping knobs, it can be done in much less. It has two panels of its own and a manual that comes with it.
+- **It heats its room.** What it takes out of the coils goes into the salt and from there into the air. Give the room wall coolers and radiators to match.
+- **Reactor overheat alarm.** If the room, the salt or the coils get too hot you are warned as you are of a collision, wherever you are on the ship, and time goes back to normal. What to do about it is up to you. No time can be skipped while it is on, and a skip that would run into it stops there. If the coils warm too far, or the power goes, the field is lost and the coils, the banks and the metering block are damaged.
+- **Liquid deuterium**, its second fuel, and a large vacuum flask to keep it in: 6,500 kg, $9,600 empty, no power needed. Refuel kiosks sell the fuel wherever they sell heavy water. A little of it always boils off, 65 kg a day from each tank. Less is lost while the ring runs, because it burns that vapour first. The ring does not burn heavy water, and heavy water cannot be turned into it.
+- **Sold only at the faction kiosk at Tharsis Landing on Mars.** About one restock in four brings a whole one: the ring, two circulation pumps, two field banks and the metering block, each to be bought by itself. Spare pumps, banks and metering blocks come separately, and there is always a deuterium tank. The cryo pumps are the game's own, sold where they always were.
+- **The Great Gong comes whole too.** On about one restock in four the faction kiosk at Ceres has a complete seven-section rail: breech, six rail sections, crossing and chamber. Before, you could never find all of it in one visit. The spare parts turn up as often as they did.
+
+## 0.24.2
+
+Test build. Not released. Needs Ad Aspera 0.15.0. This is 0.24.0 with one mend. The ring reactor comes in 0.24.3.
+
+- **At the tandem nav console, choosing the seat you are already in no longer has you get up and sit down again.** You stay in the seat, and the screen comes back if you had closed it. Choosing the other seat still has you get up and move across.
 
 ## 0.24.0
 

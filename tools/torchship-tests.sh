@@ -60,7 +60,7 @@ compile() {
 SYS=(-r:$L/mscorlib.dll -r:$L/System.dll -r:$L/System.Core.dll)
 ENGINE=("${SYS[@]}" -r:"$M/netstandard.dll" -r:"$M/Assembly-CSharp.dll" -r:"$M/UnityEngine.CoreModule.dll")
 MODELS=(Torchship/Torch/MigrationModel.cs Torchship/Torch/CoolantModel.cs Torchship/Torch/FittingModel.cs Torchship/Torch/TankModel.cs Torchship/Torch/DeckModel.cs)
-PARTS=(Torchship/Tests/EquipmentTests.cs Torchship/Tests/SleeveTests.cs Torchship/Tests/ConsoleTests.cs Torchship/Tests/ScanTests.cs Torchship/Tests/PeroxideTests.cs Torchship/Tests/ElectrojetTests.cs Torchship/Tests/ScoopTests.cs Torchship/Tests/ExtractorTests.cs Torchship/Tests/RailTests.cs)
+PARTS=(Torchship/Tests/EquipmentTests.cs Torchship/Tests/SleeveTests.cs Torchship/Tests/ConsoleTests.cs Torchship/Tests/ScanTests.cs Torchship/Tests/PeroxideTests.cs Torchship/Tests/ElectrojetTests.cs Torchship/Tests/ScoopTests.cs Torchship/Tests/ExtractorTests.cs Torchship/Tests/RailTests.cs Torchship/Tests/RingTests.cs)
 refs=()
 for f in "$M"/*.dll; do case "$(basename "$f")" in Mono.*.dll) ;; *) refs+=("-r:$f") ;; esac; done
 start build-equipment compile equipment-tests "${ENGINE[@]}" "${PARTS[@]}" "${MODELS[@]}"
@@ -69,6 +69,7 @@ start build-migration compile migration-tests "${SYS[@]}" -r:"$M/netstandard.dll
 start build-watch compile watch-tests -nowarn:0618 "${refs[@]}" -r:"$B/BepInEx.dll" -r:"$B/0Harmony.dll" Torchship/Tests/WatchTests.cs
 start build-peroxide compile peroxide-run -main:PeroxideRun -nowarn:0618 "${refs[@]}" -r:out/AdAspera.dll -r:"$B/BepInEx.dll" -r:"$B/0Harmony.dll" Torchship/Tests/PeroxideRun.cs Torchship/Tests/PeroxideJetRun.cs Torchship/Tests/ElectrojetRun.cs Torchship/Tests/JetPlaceRun.cs Torchship/Tests/ExtractorRun.cs Torchship/Tests/AcidRun.cs Torchship/Tests/PipesRun.cs Torchship/Torch/Tests/RowBox.cs Torchship/Tests/WatchTests.cs "${PARTS[@]}" "${MODELS[@]}"
 start build-rail compile rail-run -main:RailRun -nowarn:0618 "${refs[@]}" -r:"$B/BepInEx.dll" -r:"$B/0Harmony.dll" Torchship/Tests/RailRun.cs Torchship/Tests/WatchTests.cs "${PARTS[@]}" "${MODELS[@]}"
+start build-ring compile ring-run -main:RingRun -nowarn:0618,0436 "${refs[@]}" -r:out/Torchship.dll -r:out/AdAspera.dll -r:"$B/BepInEx.dll" -r:"$B/0Harmony.dll" Torchship/Tests/RingRun.cs Torchship/Tests/WatchTests.cs "${PARTS[@]}" "${MODELS[@]}"
 start build-availability compile availability-run -main:AvailabilityRun -nowarn:0618 "${refs[@]}" -r:"$B/BepInEx.dll" -r:"$B/0Harmony.dll" Torchship/Tests/AvailabilityRun.cs Torchship/Tests/WatchTests.cs "${PARTS[@]}" "${MODELS[@]}"
 start build-yards compile yards-run -main:YardsRun -nowarn:0618 "${refs[@]}" -r:"$B/BepInEx.dll" -r:"$B/0Harmony.dll" Torchship/Tests/YardsRun.cs Torchship/Tests/WatchTests.cs "${PARTS[@]}" "${MODELS[@]}"
 start build-air-data compile air-data-tests -main:AirDataTests -nowarn:0618 "${refs[@]}" $(for f in Torchship/res/ItmNavModAirData*; do echo "-res:$f,$(basename "$f")"; done) -r:out/AdAspera.dll -r:"$B/BepInEx.dll" -r:"$B/0Harmony.dll" Torchship/Tests/AirDataTests.cs Torchship/Torchship.cs Torchship/Torch/*.cs Torchship/Torch/Game/*.cs
@@ -86,6 +87,7 @@ mono "$T/no-engine.exe" "$T/UnityEngine.CoreModule.dll"
 watching() { mono "$T/watch-tests.exe" "$T/Torchship.dll" "$T/AbleSpacer.dll" 2>"$T/watch.err" || { tail -20 "$T/watch.err"; return 1; }; }
 running() { mono "$T/peroxide-run.exe" "$T/Torchship.dll" "$DATA" 2>"$T/peroxide.err" || { tail -20 "$T/peroxide.err"; return 1; }; }
 lighting() { mono "$T/rail-run.exe" "$T/Torchship.dll" "$DATA" 2>"$T/rail.err" || { tail -20 "$T/rail.err"; return 1; }; }
+ringing() { mono "$T/ring-run.exe" "$T/Torchship.dll" "$DATA" 2>"$T/ring.err" || { tail -20 "$T/ring.err"; return 1; }; }
 finding() { mono "$T/availability-run.exe" "$T/Torchship.dll" "$DATA" 2>"$T/availability.err" || { tail -20 "$T/availability.err"; return 1; }; }
 standing() { mono "$T/yards-run.exe" "$T/Torchship.dll" "$DATA" 2>"$T/yards.err" || { tail -20 "$T/yards.err"; return 1; }; }
 reading() { mono "$T/air-data-tests.exe" "$DATA" 2>"$T/air-data.err" || { grep -A12 "Unhandled" "$T/air-data.err" || tail -20 "$T/air-data.err"; return 1; }; }
@@ -108,6 +110,7 @@ if [ -z "${EXPECT:-}" ]; then
   start watch watching
   start peroxide running
   start rail lighting
+  start ring ringing
   start availability finding
   start yards standing
   start air-data reading

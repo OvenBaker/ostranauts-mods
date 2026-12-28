@@ -1294,9 +1294,20 @@ internal static class YardsRun
         List<string> none = new List<string>();
         foreach (string p in parts)
         {
+            if (marked(p, "IsReadable")) continue;                       // a book is carried, not built
             bool fitted = marked(p, "IsInstalled");
             if (!has(p, fitted ? "uninstall" : "install")) none.Add(p + (fitted ? " uninstall" : " install"));
             if (marked(p, "IsDamaged") && !has(p, "repair")) none.Add(p + " repair");
+        }
+        // The ring's manual, once the batch makes it: the stock fusion manual with our pages, and with none of its maker's marks.
+        JsonCondOwner book, like = DataHandler.dictCOs["ItmBookFusionManual01"];
+        if (DataHandler.dictCOs.TryGetValue("ItmTsRingManual", out book))
+        {
+            Dictionary<string, string> pages;
+            Check("the ring's manual is read in the game's own reader, opens our pages and leaves the stock manual's alone", DataHandler.dictGUIPropMaps.TryGetValue(book.mapGUIPropMaps[1], out pages) && pages["strGUIPrefab"] == "GUIMultiSheet" && pages["strManual"] == "TsRing"
+                && book.aInteractions.Contains("GUIMultiSheet") && DataHandler.dictGUIPropMaps[like.mapGUIPropMaps[1]]["strManual"] == "Fusion", null);
+            Check("it goes in a pocket, looks like a stock book, and is not a Sulaiman's", marked("ItmTsRingManual", "IsReadable") && marked("ItmTsRingManual", "IsPocketable") && !marked("ItmTsRingManual", "IsSulaiman") && !marked("ItmTsRingManual", "IsFusionManual")
+                && book.strItemDef == like.strItemDef && marked("ItmBookFusionManual01", "IsSulaiman"), null);
         }
         // The drydock's own fittings stay where they are; a valve is clipped on from its menu; a core that runs is shut down first, as the game's is.
         string[] rightly = { "ItmTsBridge uninstall", "ItmTsBridgeFloor uninstall", "ItmTsBridgeWall uninstall", "ItmTsDeck uninstall", "ItmTsDeckCorner uninstall", "ItmTsDeckLamp uninstall", "ItmTsDeliveryBay uninstall",

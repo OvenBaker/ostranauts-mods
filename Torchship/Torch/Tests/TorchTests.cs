@@ -708,7 +708,7 @@ internal static partial class TorchTests
             Near("  liner wears half again as fast", TorchModel.LinerWear(l322, 1.0, l_cfg) / TorchModel.LinerWear(l322p, 1.0, l_cfg), 1.5, 1e-12);
             Near("  0.67% of a liner an hour, primary", 100.0 * TorchLedger.He3Rate(l322p, l_cfg) * 3600.0 * TorchModel.LinerWear(l322p, 1.0, l_cfg) / l_cfg.LinerHe3, 0.671, 1e-3);
         }
-        RailChecks(); RailFaceChecks();
+        RailChecks(); RailFaceChecks(); RingChecks(); RingFaceChecks();
         Avoid();
         EquipmentModel();
         FittingModelChecks();

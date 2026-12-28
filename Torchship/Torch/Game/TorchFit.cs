@@ -42,6 +42,15 @@ namespace Torchship
             catch (Exception) { return false; }
         }
 
+        internal const string RingCore = "IsTsRingCore";            // on a ring reactor, which is its own core
+
+        /// <summary>This reactor is a ring: its own model, panels, second fuel and safety, and a lever that stops anywhere.</summary>
+        internal static bool OnRing(CondOwner reactor)
+        {
+            try { return reactor != null && reactor.HasCond(RingCore); }
+            catch (Exception) { return false; }
+        }
+
         private static double Rating(CondOwner part, string stat, double stock)
         {
             try { double v = part.GetCondAmount(stat); return v > 0.0 ? v : stock; }
@@ -80,6 +89,7 @@ namespace Torchship
 
         internal static Reading Read(FusionIC core, CondOwner reactor)
         {
+            if (OnRing(reactor)) return new Reading { Fit = PlantFit.Ring(), Feeders = new List<CondOwner>(), Lasers = new List<CondOwner>() };
             Reading r = new Reading();
             r.Feeders = Parts(core, "aPellets"); r.Lasers = Parts(core, "aLasers");
             List<CondOwner> pumps = Parts(core, "aCryos"), caps = Parts(core, "aCaps"), regs = Parts(core, "aFuelRegs");

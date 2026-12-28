@@ -43,7 +43,7 @@ namespace Torchship
                 Ship ship = TorchDrive.ShipOf(__instance);
                 TorchDrive.Rec rec = ship == null ? null : TorchDrive.ForShip(ship);
                 if (rec == null || !(rec.Rated > 0.0) || !(rec.HeRate > 0.0)) return true;
-                if (!(rec.Hw.Pumps > 0.0) && !rec.Plant.OnRail) return true;      // nothing to cool with: the model would plot no thrust at all, so leave it to the game's plot and the heat gauge (a rail plant's course is refused for it instead)
+                if (!(rec.Hw.Pumps > 0.0) && !rec.Plant.OnRail && !rec.Plant.OnRing) return true;      // nothing to cool with: the model would plot no thrust at all, so leave it to the game's plot and the heat gauge (a rail plant's course is refused for it instead)
                 __result = Build(ship, rec, navOrigin, navDestination, fLimiter, fDurationEst, bInAtmo, ___fTorchSpeedLimit, ref ___LastSpeedMax);
                 return false;
             }
@@ -64,7 +64,7 @@ namespace Torchship
             double g = TorchDrive.FixedRates ? TorchLimiter.PlanG(ship) : TorchDrive.RequestG(fLimiter);
             if (!(g > 0.0)) return null;
 
-            TorchConfig cfg = TorchDrive.Cfg.Copy();
+            TorchConfig cfg = TorchDrive.CfgOf(rec).Copy();
             cfg.RatedThrustPerFeeder *= rec.Health;
             TorchHardware hw = rec.Hw;
             TorchLimits limits;
@@ -76,7 +76,9 @@ namespace Torchship
                 // One configuration for the whole trip. The course limit is an acceleration, as it reads on the console:
                 // the plan flies the highest rate that keeps under it, stepping down as the tanks empty. It never goes
                 // below QUARTER: a limit under what QUARTER gives is exceeded, there being no gentler torch.
-                hw = hw.OnPlant(rec.Plant, TorchRate.Full, TorchDrive.PlantCfg);
+                PlantFit plant = rec.Plant;
+                plant.RingFloor = plant.OnRing;      // a ring's course is worked down to its lowest setting; if that is still too much for the ship, TorchLimiter refuses it
+                hw = hw.OnPlant(plant, TorchRate.Full, TorchDrive.PlantCfg);
                 limits.OutputCap = 1.0;
                 if (rec.Plant.OnRail)
                 {
@@ -354,7 +356,8 @@ namespace Torchship
             if (thrust && d.OnPlant)
             {
                 double force = Math.Sqrt(ax * ax + ay * ay) * before.WetMass, best = double.PositiveInfinity;
-                for (int m = 1; m <= 3; m++)
+                if (d.Plant.OnRing) cycle = RingModel.ToSlide(Math.Max(RingModel.Least, RingModel.LeverFor(force / 1e6)));
+                else for (int m = 1; m <= 3; m++)
                 {
                     double t = TorchPlant.Evaluate(d.Plant, (TorchRate)m, TorchDrive.PlantCfg).Thrust;
                     if (t > 0.0 && Math.Abs(t - force) < best) { best = Math.Abs(t - force); cycle = TorchDrive.LeverAt((TorchRate)m); }

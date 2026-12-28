@@ -8350,6 +8350,1050 @@
    "placeholder": null,
    "art_priority": 1,
    "notes": "The section's own normal map. Three lie end to end, always out, as Huygens Drydock's corridor to its berth, over walls and floor that have no picture. Drawn by studies/titan-dock/bridge (27 Dec 2026); the author has not seen it in the game."
+  },
+  {
+   "file": "ItmTsRing",
+   "part": "Ring reactor",
+   "milestone": 9,
+   "footprint_tiles": [
+    13,
+    10
+   ],
+   "pixels": [
+    208,
+    160
+   ],
+   "kind": "installed",
+   "form": "installed",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "The approved picture. Copied unchanged from studies/ring/final/ring.png on the design site (approved 28 December 2026)."
+  },
+  {
+   "file": "ItmTsRingn",
+   "part": "Ring reactor, normal map",
+   "milestone": 9,
+   "footprint_tiles": [
+    13,
+    10
+   ],
+   "pixels": [
+    208,
+    160
+   ],
+   "kind": "normal",
+   "form": "installed",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Drawn with the picture. Copied unchanged from studies/ring/final/ringn.png on the design site (approved 28 December 2026)."
+  },
+  {
+   "file": "ItmTsRingDmg",
+   "part": "Ring reactor, damaged",
+   "milestone": 9,
+   "footprint_tiles": [
+    13,
+    10
+   ],
+   "pixels": [
+    208,
+    160
+   ],
+   "kind": "damaged",
+   "form": "damaged",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "The broken part, drawn over the worn picture; only the broken item shows it. Copied unchanged from studies/ring/final/ringDmg.png on the design site (approved 28 December 2026)."
+  },
+  {
+   "file": "ItmTsRingDmgn",
+   "part": "Ring reactor, damaged normal map",
+   "milestone": 9,
+   "footprint_tiles": [
+    13,
+    10
+   ],
+   "pixels": [
+    208,
+    160
+   ],
+   "kind": "normal",
+   "form": "damaged",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "The broken picture's own. Copied unchanged from studies/ring/final/ringDmgn.png on the design site (approved 28 December 2026)."
+  },
+  {
+   "file": "ItmTsRingLoose",
+   "part": "Ring reactor, loose",
+   "milestone": 9,
+   "footprint_tiles": [
+    2,
+    3
+   ],
+   "pixels": [
+    32,
+    48
+   ],
+   "kind": "loose",
+   "form": "loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Packed. Copied unchanged from studies/ring/final/ringLoose.png on the design site (approved 28 December 2026)."
+  },
+  {
+   "file": "ItmTsRingLoosen",
+   "part": "Ring reactor, loose normal map",
+   "milestone": 9,
+   "footprint_tiles": [
+    2,
+    3
+   ],
+   "pixels": [
+    32,
+    48
+   ],
+   "kind": "normal",
+   "form": "loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Drawn with the packed picture. Copied unchanged from studies/ring/final/ringLoosen.png on the design site (approved 28 December 2026)."
+  },
+  {
+   "file": "ItmTsRingDmgLoose",
+   "part": "Ring reactor, damaged and loose",
+   "milestone": 9,
+   "footprint_tiles": [
+    2,
+    3
+   ],
+   "pixels": [
+    32,
+    48
+   ],
+   "kind": "damaged",
+   "form": "damaged-loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Packed and broken. Copied unchanged from studies/ring/final/ringDmgLoose.png on the design site (approved 28 December 2026)."
+  },
+  {
+   "file": "ItmTsRingWorn",
+   "part": "Ring reactor, worn",
+   "milestone": 9,
+   "footprint_tiles": [
+    13,
+    10
+   ],
+   "pixels": [
+    208,
+    160
+   ],
+   "kind": "worn",
+   "form": "worn",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Laid over the part by the game as it wears. Copied unchanged from studies/ring/final/ringWorn.png on the design site (approved 28 December 2026)."
+  },
+  {
+   "file": "ItmTsRingWornn",
+   "part": "Ring reactor, worn normal map",
+   "milestone": 9,
+   "footprint_tiles": [
+    13,
+    10
+   ],
+   "pixels": [
+    208,
+    160
+   ],
+   "kind": "normal",
+   "form": "worn",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Shown from half worn. Copied unchanged from studies/ring/final/ringWornn.png on the design site (approved 28 December 2026)."
+  },
+  {
+   "file": "ItmTsRingWornLoose",
+   "part": "Ring reactor, worn and loose",
+   "milestone": 9,
+   "footprint_tiles": [
+    2,
+    3
+   ],
+   "pixels": [
+    32,
+    48
+   ],
+   "kind": "worn",
+   "form": "worn-loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Laid over the packed part as it wears. Copied unchanged from studies/ring/final/ringWornLoose.png on the design site (approved 28 December 2026)."
+  },
+  {
+   "file": "ItmLitTsRingOn",
+   "part": "Ring reactor, running lamps",
+   "milestone": 9,
+   "footprint_tiles": [
+    13,
+    10
+   ],
+   "pixels": [
+    208,
+    160
+   ],
+   "kind": "glow",
+   "form": "installed, on",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Laid over the part while it runs. Copied unchanged from studies/ring/final/ringOn.png on the design site (approved 28 December 2026)."
+  },
+  {
+   "file": "ItmLitTsRingFault",
+   "part": "Ring reactor, fault lamps",
+   "milestone": 9,
+   "footprint_tiles": [
+    13,
+    10
+   ],
+   "pixels": [
+    208,
+    160
+   ],
+   "kind": "glow",
+   "form": "installed, fault",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Laid over the part when it is at fault. Copied unchanged from studies/ring/final/ringFault.png on the design site (approved 28 December 2026)."
+  },
+  {
+   "file": "ItmTsRingPump",
+   "part": "Ring circulation pump",
+   "milestone": 9,
+   "footprint_tiles": [
+    2,
+    2
+   ],
+   "pixels": [
+    32,
+    32
+   ],
+   "kind": "installed",
+   "form": "installed",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "The approved picture. Copied unchanged from studies/ring/final/circulation-pump.png on the design site (approved 28 December 2026)."
+  },
+  {
+   "file": "ItmTsRingPumpn",
+   "part": "Ring circulation pump, normal map",
+   "milestone": 9,
+   "footprint_tiles": [
+    2,
+    2
+   ],
+   "pixels": [
+    32,
+    32
+   ],
+   "kind": "normal",
+   "form": "installed",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Drawn with the picture. Copied unchanged from studies/ring/final/circulation-pumpn.png on the design site (approved 28 December 2026)."
+  },
+  {
+   "file": "ItmTsRingPumpDmg",
+   "part": "Ring circulation pump, damaged",
+   "milestone": 9,
+   "footprint_tiles": [
+    2,
+    2
+   ],
+   "pixels": [
+    32,
+    32
+   ],
+   "kind": "damaged",
+   "form": "damaged",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "The broken part, drawn over the worn picture; only the broken item shows it. Copied unchanged from studies/ring/final/circulation-pumpDmg.png on the design site (approved 28 December 2026)."
+  },
+  {
+   "file": "ItmTsRingPumpDmgn",
+   "part": "Ring circulation pump, damaged normal map",
+   "milestone": 9,
+   "footprint_tiles": [
+    2,
+    2
+   ],
+   "pixels": [
+    32,
+    32
+   ],
+   "kind": "normal",
+   "form": "damaged",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "The broken picture's own. Copied unchanged from studies/ring/final/circulation-pumpDmgn.png on the design site (approved 28 December 2026)."
+  },
+  {
+   "file": "ItmTsRingPumpLoose",
+   "part": "Ring circulation pump, loose",
+   "milestone": 9,
+   "footprint_tiles": [
+    2,
+    1
+   ],
+   "pixels": [
+    32,
+    16
+   ],
+   "kind": "loose",
+   "form": "loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Packed. Copied unchanged from studies/ring/final/circulation-pumpLoose.png on the design site (approved 28 December 2026)."
+  },
+  {
+   "file": "ItmTsRingPumpLoosen",
+   "part": "Ring circulation pump, loose normal map",
+   "milestone": 9,
+   "footprint_tiles": [
+    2,
+    1
+   ],
+   "pixels": [
+    32,
+    16
+   ],
+   "kind": "normal",
+   "form": "loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Drawn with the packed picture. Copied unchanged from studies/ring/final/circulation-pumpLoosen.png on the design site (approved 28 December 2026)."
+  },
+  {
+   "file": "ItmTsRingPumpDmgLoose",
+   "part": "Ring circulation pump, damaged and loose",
+   "milestone": 9,
+   "footprint_tiles": [
+    2,
+    1
+   ],
+   "pixels": [
+    32,
+    16
+   ],
+   "kind": "damaged",
+   "form": "damaged-loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Packed and broken. Copied unchanged from studies/ring/final/circulation-pumpDmgLoose.png on the design site (approved 28 December 2026)."
+  },
+  {
+   "file": "ItmTsRingPumpWorn",
+   "part": "Ring circulation pump, worn",
+   "milestone": 9,
+   "footprint_tiles": [
+    2,
+    2
+   ],
+   "pixels": [
+    32,
+    32
+   ],
+   "kind": "worn",
+   "form": "worn",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Laid over the part by the game as it wears. Copied unchanged from studies/ring/final/circulation-pumpWorn.png on the design site (approved 28 December 2026)."
+  },
+  {
+   "file": "ItmTsRingPumpWornn",
+   "part": "Ring circulation pump, worn normal map",
+   "milestone": 9,
+   "footprint_tiles": [
+    2,
+    2
+   ],
+   "pixels": [
+    32,
+    32
+   ],
+   "kind": "normal",
+   "form": "worn",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Shown from half worn. Copied unchanged from studies/ring/final/circulation-pumpWornn.png on the design site (approved 28 December 2026)."
+  },
+  {
+   "file": "ItmTsRingPumpWornLoose",
+   "part": "Ring circulation pump, worn and loose",
+   "milestone": 9,
+   "footprint_tiles": [
+    2,
+    1
+   ],
+   "pixels": [
+    32,
+    16
+   ],
+   "kind": "worn",
+   "form": "worn-loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Laid over the packed part as it wears. Copied unchanged from studies/ring/final/circulation-pumpWornLoose.png on the design site (approved 28 December 2026)."
+  },
+  {
+   "file": "ItmLitTsRingPumpOn",
+   "part": "Ring circulation pump, running lamps",
+   "milestone": 9,
+   "footprint_tiles": [
+    2,
+    2
+   ],
+   "pixels": [
+    32,
+    32
+   ],
+   "kind": "glow",
+   "form": "installed, on",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Laid over the part while it runs. Copied unchanged from studies/ring/final/circulation-pumpOn.png on the design site (approved 28 December 2026)."
+  },
+  {
+   "file": "ItmLitTsRingPumpFault",
+   "part": "Ring circulation pump, fault lamps",
+   "milestone": 9,
+   "footprint_tiles": [
+    2,
+    2
+   ],
+   "pixels": [
+    32,
+    32
+   ],
+   "kind": "glow",
+   "form": "installed, fault",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Laid over the part when it is at fault. Copied unchanged from studies/ring/final/circulation-pumpFault.png on the design site (approved 28 December 2026)."
+  },
+  {
+   "file": "ItmTsRingBank",
+   "part": "Ring field bank",
+   "milestone": 9,
+   "footprint_tiles": [
+    2,
+    5
+   ],
+   "pixels": [
+    32,
+    80
+   ],
+   "kind": "installed",
+   "form": "installed",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "The approved picture. Copied unchanged from studies/ring/final/field-bank.png on the design site (approved 28 December 2026)."
+  },
+  {
+   "file": "ItmTsRingBankn",
+   "part": "Ring field bank, normal map",
+   "milestone": 9,
+   "footprint_tiles": [
+    2,
+    5
+   ],
+   "pixels": [
+    32,
+    80
+   ],
+   "kind": "normal",
+   "form": "installed",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Drawn with the picture. Copied unchanged from studies/ring/final/field-bankn.png on the design site (approved 28 December 2026)."
+  },
+  {
+   "file": "ItmTsRingBankDmg",
+   "part": "Ring field bank, damaged",
+   "milestone": 9,
+   "footprint_tiles": [
+    2,
+    5
+   ],
+   "pixels": [
+    32,
+    80
+   ],
+   "kind": "damaged",
+   "form": "damaged",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "The broken part, drawn over the worn picture; only the broken item shows it. Copied unchanged from studies/ring/final/field-bankDmg.png on the design site (approved 28 December 2026)."
+  },
+  {
+   "file": "ItmTsRingBankDmgn",
+   "part": "Ring field bank, damaged normal map",
+   "milestone": 9,
+   "footprint_tiles": [
+    2,
+    5
+   ],
+   "pixels": [
+    32,
+    80
+   ],
+   "kind": "normal",
+   "form": "damaged",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "The broken picture's own. Copied unchanged from studies/ring/final/field-bankDmgn.png on the design site (approved 28 December 2026)."
+  },
+  {
+   "file": "ItmTsRingBankLoose",
+   "part": "Ring field bank, loose",
+   "milestone": 9,
+   "footprint_tiles": [
+    3,
+    1
+   ],
+   "pixels": [
+    48,
+    16
+   ],
+   "kind": "loose",
+   "form": "loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Packed. Copied unchanged from studies/ring/final/field-bankLoose.png on the design site (approved 28 December 2026)."
+  },
+  {
+   "file": "ItmTsRingBankLoosen",
+   "part": "Ring field bank, loose normal map",
+   "milestone": 9,
+   "footprint_tiles": [
+    3,
+    1
+   ],
+   "pixels": [
+    48,
+    16
+   ],
+   "kind": "normal",
+   "form": "loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Drawn with the packed picture. Copied unchanged from studies/ring/final/field-bankLoosen.png on the design site (approved 28 December 2026)."
+  },
+  {
+   "file": "ItmTsRingBankDmgLoose",
+   "part": "Ring field bank, damaged and loose",
+   "milestone": 9,
+   "footprint_tiles": [
+    3,
+    1
+   ],
+   "pixels": [
+    48,
+    16
+   ],
+   "kind": "damaged",
+   "form": "damaged-loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Packed and broken. Copied unchanged from studies/ring/final/field-bankDmgLoose.png on the design site (approved 28 December 2026)."
+  },
+  {
+   "file": "ItmTsRingBankWorn",
+   "part": "Ring field bank, worn",
+   "milestone": 9,
+   "footprint_tiles": [
+    2,
+    5
+   ],
+   "pixels": [
+    32,
+    80
+   ],
+   "kind": "worn",
+   "form": "worn",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Laid over the part by the game as it wears. Copied unchanged from studies/ring/final/field-bankWorn.png on the design site (approved 28 December 2026)."
+  },
+  {
+   "file": "ItmTsRingBankWornn",
+   "part": "Ring field bank, worn normal map",
+   "milestone": 9,
+   "footprint_tiles": [
+    2,
+    5
+   ],
+   "pixels": [
+    32,
+    80
+   ],
+   "kind": "normal",
+   "form": "worn",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Shown from half worn. Copied unchanged from studies/ring/final/field-bankWornn.png on the design site (approved 28 December 2026)."
+  },
+  {
+   "file": "ItmTsRingBankWornLoose",
+   "part": "Ring field bank, worn and loose",
+   "milestone": 9,
+   "footprint_tiles": [
+    3,
+    1
+   ],
+   "pixels": [
+    48,
+    16
+   ],
+   "kind": "worn",
+   "form": "worn-loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Laid over the packed part as it wears. Copied unchanged from studies/ring/final/field-bankWornLoose.png on the design site (approved 28 December 2026)."
+  },
+  {
+   "file": "ItmLitTsRingBankOn",
+   "part": "Ring field bank, running lamps",
+   "milestone": 9,
+   "footprint_tiles": [
+    2,
+    5
+   ],
+   "pixels": [
+    32,
+    80
+   ],
+   "kind": "glow",
+   "form": "installed, on",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Laid over the part while it runs. Copied unchanged from studies/ring/final/field-bankOn.png on the design site (approved 28 December 2026)."
+  },
+  {
+   "file": "ItmLitTsRingBankFault",
+   "part": "Ring field bank, fault lamps",
+   "milestone": 9,
+   "footprint_tiles": [
+    2,
+    5
+   ],
+   "pixels": [
+    32,
+    80
+   ],
+   "kind": "glow",
+   "form": "installed, fault",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Laid over the part when it is at fault. Copied unchanged from studies/ring/final/field-bankFault.png on the design site (approved 28 December 2026)."
+  },
+  {
+   "file": "ItmTsRingMeter",
+   "part": "Ring metering block",
+   "milestone": 9,
+   "footprint_tiles": [
+    4,
+    2
+   ],
+   "pixels": [
+    64,
+    32
+   ],
+   "kind": "installed",
+   "form": "installed",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "The approved picture. Copied unchanged from studies/ring/final/metering-block.png on the design site (approved 28 December 2026)."
+  },
+  {
+   "file": "ItmTsRingMetern",
+   "part": "Ring metering block, normal map",
+   "milestone": 9,
+   "footprint_tiles": [
+    4,
+    2
+   ],
+   "pixels": [
+    64,
+    32
+   ],
+   "kind": "normal",
+   "form": "installed",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Drawn with the picture. Copied unchanged from studies/ring/final/metering-blockn.png on the design site (approved 28 December 2026)."
+  },
+  {
+   "file": "ItmTsRingMeterDmg",
+   "part": "Ring metering block, damaged",
+   "milestone": 9,
+   "footprint_tiles": [
+    4,
+    2
+   ],
+   "pixels": [
+    64,
+    32
+   ],
+   "kind": "damaged",
+   "form": "damaged",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "The broken part, drawn over the worn picture; only the broken item shows it. Copied unchanged from studies/ring/final/metering-blockDmg.png on the design site (approved 28 December 2026)."
+  },
+  {
+   "file": "ItmTsRingMeterDmgn",
+   "part": "Ring metering block, damaged normal map",
+   "milestone": 9,
+   "footprint_tiles": [
+    4,
+    2
+   ],
+   "pixels": [
+    64,
+    32
+   ],
+   "kind": "normal",
+   "form": "damaged",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "The broken picture's own. Copied unchanged from studies/ring/final/metering-blockDmgn.png on the design site (approved 28 December 2026)."
+  },
+  {
+   "file": "ItmTsRingMeterLoose",
+   "part": "Ring metering block, loose",
+   "milestone": 9,
+   "footprint_tiles": [
+    3,
+    1
+   ],
+   "pixels": [
+    48,
+    16
+   ],
+   "kind": "loose",
+   "form": "loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Packed. Copied unchanged from studies/ring/final/metering-blockLoose.png on the design site (approved 28 December 2026)."
+  },
+  {
+   "file": "ItmTsRingMeterLoosen",
+   "part": "Ring metering block, loose normal map",
+   "milestone": 9,
+   "footprint_tiles": [
+    3,
+    1
+   ],
+   "pixels": [
+    48,
+    16
+   ],
+   "kind": "normal",
+   "form": "loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Drawn with the packed picture. Copied unchanged from studies/ring/final/metering-blockLoosen.png on the design site (approved 28 December 2026)."
+  },
+  {
+   "file": "ItmTsRingMeterDmgLoose",
+   "part": "Ring metering block, damaged and loose",
+   "milestone": 9,
+   "footprint_tiles": [
+    3,
+    1
+   ],
+   "pixels": [
+    48,
+    16
+   ],
+   "kind": "damaged",
+   "form": "damaged-loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Packed and broken. Copied unchanged from studies/ring/final/metering-blockDmgLoose.png on the design site (approved 28 December 2026)."
+  },
+  {
+   "file": "ItmTsRingMeterWorn",
+   "part": "Ring metering block, worn",
+   "milestone": 9,
+   "footprint_tiles": [
+    4,
+    2
+   ],
+   "pixels": [
+    64,
+    32
+   ],
+   "kind": "worn",
+   "form": "worn",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Laid over the part by the game as it wears. Copied unchanged from studies/ring/final/metering-blockWorn.png on the design site (approved 28 December 2026)."
+  },
+  {
+   "file": "ItmTsRingMeterWornn",
+   "part": "Ring metering block, worn normal map",
+   "milestone": 9,
+   "footprint_tiles": [
+    4,
+    2
+   ],
+   "pixels": [
+    64,
+    32
+   ],
+   "kind": "normal",
+   "form": "worn",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Shown from half worn. Copied unchanged from studies/ring/final/metering-blockWornn.png on the design site (approved 28 December 2026)."
+  },
+  {
+   "file": "ItmTsRingMeterWornLoose",
+   "part": "Ring metering block, worn and loose",
+   "milestone": 9,
+   "footprint_tiles": [
+    3,
+    1
+   ],
+   "pixels": [
+    48,
+    16
+   ],
+   "kind": "worn",
+   "form": "worn-loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Laid over the packed part as it wears. Copied unchanged from studies/ring/final/metering-blockWornLoose.png on the design site (approved 28 December 2026)."
+  },
+  {
+   "file": "ItmLitTsRingMeterOn",
+   "part": "Ring metering block, running lamps",
+   "milestone": 9,
+   "footprint_tiles": [
+    4,
+    2
+   ],
+   "pixels": [
+    64,
+    32
+   ],
+   "kind": "glow",
+   "form": "installed, on",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Laid over the part while it runs. Copied unchanged from studies/ring/final/metering-blockOn.png on the design site (approved 28 December 2026)."
+  },
+  {
+   "file": "ItmLitTsRingMeterFault",
+   "part": "Ring metering block, fault lamps",
+   "milestone": 9,
+   "footprint_tiles": [
+    4,
+    2
+   ],
+   "pixels": [
+    64,
+    32
+   ],
+   "kind": "glow",
+   "form": "installed, fault",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Laid over the part when it is at fault. Copied unchanged from studies/ring/final/metering-blockFault.png on the design site (approved 28 December 2026)."
+  },
+  {
+   "file": "ItmTsDeuteriumTank",
+   "part": "Deuterium tank",
+   "milestone": 9,
+   "footprint_tiles": [
+    3,
+    3
+   ],
+   "pixels": [
+    48,
+    48
+   ],
+   "kind": "installed",
+   "form": "installed",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "The head in the deck, 3 by 3 of its 7 by 7 tiles. Copied unchanged from studies/ring/dewar/out/tank.png on the design site (approved 28 December 2026)."
+  },
+  {
+   "file": "ItmTsDeuteriumTankn",
+   "part": "Deuterium tank, normal map",
+   "milestone": 9,
+   "footprint_tiles": [
+    3,
+    3
+   ],
+   "pixels": [
+    48,
+    48
+   ],
+   "kind": "normal",
+   "form": "installed",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "The head in the deck, 3 by 3 of its 7 by 7 tiles. Copied unchanged from studies/ring/dewar/out/tankn.png on the design site (approved 28 December 2026)."
+  },
+  {
+   "file": "ItmTsDeuteriumTankWorn",
+   "part": "Deuterium tank, worn",
+   "milestone": 9,
+   "footprint_tiles": [
+    3,
+    3
+   ],
+   "pixels": [
+    48,
+    48
+   ],
+   "kind": "worn",
+   "form": "worn",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "The head in the deck, 3 by 3 of its 7 by 7 tiles. Copied unchanged from studies/ring/dewar/out/tankWorn.png on the design site (approved 28 December 2026)."
+  },
+  {
+   "file": "ItmTsDeuteriumTankWornn",
+   "part": "Deuterium tank, worn normal map",
+   "milestone": 9,
+   "footprint_tiles": [
+    3,
+    3
+   ],
+   "pixels": [
+    48,
+    48
+   ],
+   "kind": "normal",
+   "form": "worn",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "The head in the deck, 3 by 3 of its 7 by 7 tiles. Copied unchanged from studies/ring/dewar/out/tankWornn.png on the design site (approved 28 December 2026)."
+  },
+  {
+   "file": "ItmTsDeuteriumTankDmg",
+   "part": "Deuterium tank, broken",
+   "milestone": 9,
+   "footprint_tiles": [
+    3,
+    3
+   ],
+   "pixels": [
+    48,
+    48
+   ],
+   "kind": "damaged",
+   "form": "damaged",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "The head in the deck, 3 by 3 of its 7 by 7 tiles. Copied unchanged from studies/ring/dewar/out/tankDmg.png on the design site (approved 28 December 2026)."
+  },
+  {
+   "file": "ItmTsDeuteriumTankDmgn",
+   "part": "Deuterium tank, broken normal map",
+   "milestone": 9,
+   "footprint_tiles": [
+    3,
+    3
+   ],
+   "pixels": [
+    48,
+    48
+   ],
+   "kind": "normal",
+   "form": "damaged",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "The head in the deck, 3 by 3 of its 7 by 7 tiles. Copied unchanged from studies/ring/dewar/out/tankDmgn.png on the design site (approved 28 December 2026)."
+  },
+  {
+   "file": "ItmTsDeuteriumTankLoose",
+   "part": "Deuterium tank, packed",
+   "milestone": 9,
+   "footprint_tiles": [
+    3,
+    3
+   ],
+   "pixels": [
+    48,
+    48
+   ],
+   "kind": "loose",
+   "form": "loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "The head in the deck, 3 by 3 of its 7 by 7 tiles. Copied unchanged from studies/ring/dewar/out/tankLoose.png on the design site (approved 28 December 2026)."
+  },
+  {
+   "file": "ItmTsDeuteriumTankLoosen",
+   "part": "Deuterium tank, packed normal map",
+   "milestone": 9,
+   "footprint_tiles": [
+    3,
+    3
+   ],
+   "pixels": [
+    48,
+    48
+   ],
+   "kind": "normal",
+   "form": "loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "The head in the deck, 3 by 3 of its 7 by 7 tiles. Copied unchanged from studies/ring/dewar/out/tankLoosen.png on the design site (approved 28 December 2026)."
+  },
+  {
+   "file": "ItmTsDeuteriumTankWornLoose",
+   "part": "Deuterium tank, packed and worn",
+   "milestone": 9,
+   "footprint_tiles": [
+    3,
+    3
+   ],
+   "pixels": [
+    48,
+    48
+   ],
+   "kind": "worn",
+   "form": "worn-loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "The head in the deck, 3 by 3 of its 7 by 7 tiles. Copied unchanged from studies/ring/dewar/out/tankWornLoose.png on the design site (approved 28 December 2026)."
+  },
+  {
+   "file": "ItmTsDeuteriumTankDmgLoose",
+   "part": "Deuterium tank, packed and broken",
+   "milestone": 9,
+   "footprint_tiles": [
+    3,
+    3
+   ],
+   "pixels": [
+    48,
+    48
+   ],
+   "kind": "damaged",
+   "form": "damaged-loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "The head in the deck, 3 by 3 of its 7 by 7 tiles. Copied unchanged from studies/ring/dewar/out/tankDmgLoose.png on the design site (approved 28 December 2026)."
   }
  ]
 }

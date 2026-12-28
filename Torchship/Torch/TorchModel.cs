@@ -39,6 +39,14 @@ namespace Torchship
         public static readonly TorchConfig Default = new TorchConfig();
 
         public TorchConfig Copy() { return (TorchConfig)MemberwiseClone(); }
+
+        /// <summary>The same with a ring reactor's fuel split: liquid deuterium in place of heavy water, all of it burned.</summary>
+        public TorchConfig OnRing()
+        {
+            TorchConfig c = Copy();
+            c.D2OPerHe3 = RingModel.DeuteriumPerHe3; c.MassPerHe3 = RingModel.FuelPerHe3; c.OxygenPerHe3 = 0.0; c.He3Fraction = 1.0 / RingModel.FuelPerHe3;
+            return c;
+        }
     }
 
     /// <summary>Working reactor hardware, already reduced to what can actually fire.</summary>
@@ -434,6 +442,15 @@ namespace Torchship
             double limitG = Math.Max(0.0, cmd.RequestG);
             bool burn = cmd.Mode == TorchMode.Burn && dt > 0.0 && len > 0.0 && limitG > 0.0 && m0 > 0.0 && h.Rate != TorchRate.Standby;
             TorchRate run = burn ? TorchPlant.Allowed(h.Plant, h.Rate, m0, limitG, limits.TorchSafety, pc) : TorchRate.Standby;
+            // A ring's lever is worked in small steps, each held until the ship is light enough for it to reach the limit, as the four rates are.
+            if (h.Plant.OnRing && run != TorchRate.Standby)
+            {
+                int lowest = (int)(RingModel.Least * 1000.0), at = (int)(TorchPlant.RingLever(run) * 1000.0 + 0.5) / TorchPlant.RingStep * TorchPlant.RingStep;
+                // Already as light as this step may be flown at: the next one down, or the rest of the burn would be flown at this one.
+                double most = (limits.TorchSafety ? Math.Min(limitG, h.Plant.SafetyGees) : limitG) * TorchPlant.G0 * m0 * (1.0 - 1e-9);
+                if (at > lowest && TorchPlant.Evaluate(h.Plant, (TorchRate)at, pc).Thrust >= most) at -= TorchPlant.RingStep;
+                run = (TorchRate)Math.Max(lowest, at);
+            }
             PlantOutput o = burn ? TorchPlant.Evaluate(h.Plant, run, pc) : new PlantOutput();
             if (burn && !(o.Thrust > 0.0 && o.MassLost > 0.0)) { burn = false; r.Limit = run != TorchRate.Standby || !h.AtRate.Valid ? TorchLimit.NoHardware : (limits.TorchSafety ? TorchLimit.TorchSafety : TorchLimit.Request); }
 
@@ -455,7 +472,7 @@ namespace Torchship
             Earlier(ref t, ref end, budget / rate, dry);
             // The next step down falls due when the ship is light enough for this rate to reach the limit. At QUARTER there is nothing lower.
             // A rail plant goes out there, so its limit is taken at the same g that Allowed judges it by.
-            if (run != TorchRate.Quarter) Earlier(ref t, ref end, (m0 - thrust / (held * (h.Plant.OnRail ? TorchPlant.G0 : cfg.G0))) / rate, TorchBoundary.RegimeChange);
+            if (run != TorchRate.Quarter && !(h.Plant.RingFloor && TorchPlant.RingLever(run) <= RingModel.Least)) Earlier(ref t, ref end, (m0 - thrust / (held * (h.Plant.OnRail || h.Plant.OnRing ? TorchPlant.G0 : cfg.G0))) / rate, TorchBoundary.RegimeChange);
             if (cmd.StopAtDeltaV > 0.0) Earlier(ref t, ref end, m0 * (1.0 - Math.Exp(-cmd.StopAtDeltaV / ve)) / rate, TorchBoundary.DeltaVReached);
             if (t < 0.0) t = 0.0;
             if (end == TorchBoundary.RegimeChange && t <= 0.0) t = Math.Min(dt, 1e-3);      // never stand still on a boundary

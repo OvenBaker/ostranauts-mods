@@ -35,14 +35,14 @@ namespace Torchship
     {
         public const string Guid = "com.badmojo.ostranauts.torchship";
         public const string Title = "Torchship";
-        public const string Version = "0.24.1";
+        public const string Version = "0.24.4";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> TraceTorch, NewTorch, TorchPanelOn, TorchLiner, TorchRates, TorchNoWake;
         internal static ConfigEntry<float> TorchIdle, TorchThrust, TorchTopG, TubeGlow;
         internal static ConfigEntry<string> LimiterList;
         internal static ConfigEntry<bool> FuelPrices, WreckHelium, TwoPanel, Tandem;
-        internal static ConfigEntry<float> PriceHe3, PriceHeavyWater, PricePeroxide, SealedOdds, VentedMost, SealedLeast, FuelBuyback;
+        internal static ConfigEntry<float> PriceHe3, PriceHeavyWater, PricePeroxide, PriceDeuterium, SealedOdds, VentedMost, SealedLeast, FuelBuyback;
         internal static ConfigEntry<bool> PilotEntry, PilotAvoid;
         internal static ConfigEntry<float> PilotEntryKm, PilotEntryRealKm, PilotMargin, PilotSunAU;
         internal static ConfigEntry<string> PricesO2, PricesN2, PricesNH3, PricesPeroxide, PricesHe3, PricesHeavyWater;
@@ -97,6 +97,8 @@ namespace Torchship
                 "Price of heavy water per kg. The game prices it as hydrogen, so this also sets the hydrogen price.");
             PricePeroxide = Num("Economy", "PricePeroxide", (float)PeroxideModel.Price, 0.01f, 100f,
                 "Price of 90% peroxide per kg at the refuel kiosk, before the region's factor (PricesPeroxide). Below about 1.76 the oxygen and water a recovery condenser gets back are worth more than the peroxide (about 2.08 where the Ship's Water mod sells water at its standard price).");
+            PriceDeuterium = Num("Economy", "PriceDeuterium", (float)Deuterium.Price, 0.01f, 100f,
+                "Price of liquid deuterium per kg at the refuel kiosk, before the region's factor (PricesHeavyWater, the same as heavy water's). For a ring reactor.");
             FuelBuyback = Num("Economy", "FuelBuyback", 0.8f, 0f, 1f,
                 "A station's refuel kiosk buys helium-3 and heavy water back out of your tanks at this share of its selling price. Drag the row's slider below what you have aboard to sell. 0 = stations do not buy fuel back.");
             WreckHelium = Flag("Economy", "WreckHelium", false,
@@ -146,6 +148,8 @@ namespace Torchship
             TorchPanel.Install(harmony);
             TorchControls.Install(harmony);
             try { RailPanels.Install(harmony); } catch (Exception e) { Log.LogError("The rail reactor has no panels of its own: " + e.Message); }
+            RingPanels.StateOf = Ring.StateOf; RingPanels.SetLever = Ring.SetLever; RingPanels.SetSafety = Ring.SetSafety;
+            try { RingPanels.Install(harmony); } catch (Exception e) { Log.LogError("The ring reactor has no panels of its own: " + e.Message); }
             TorchSwitch.Install(harmony);
             Pilot.Install(harmony);
             foreach (Type type in AccessTools.GetTypesFromAssembly(typeof(Plugin).Assembly))
@@ -167,6 +171,8 @@ namespace Torchship
             try { TorchSwitch.Tick(); } catch (Exception e) { Report.Once("New game drive choice failed", e); }
             try { Fittings.Tick(); } catch (Exception e) { Report.Once("Torchship's fittings failed", e); }
             try { Migration.Tick(); } catch (Exception e) { Report.Once("Swapping stock coolers failed", e); }
+            try { Deuterium.Tick(); } catch (Exception e) { Report.Once("Liquid deuterium's boil-off failed", e); }
+            try { Ring.Tick(); } catch (Exception e) { Report.Once("The ring reactor's alarm failed", e); }
             try { Peroxide.Tick(); } catch (Exception e) { Report.Once("Torchship's peroxide parts failed", e); }
             try { HeaterPipes.Tick(); } catch (Exception e) { Report.Once("Drawing the pipes between heaters failed", e); }
             try { DrydockDeck.Tick(); } catch (Exception e) { Report.Once("The drydock's deck lamps failed", e); }
@@ -200,6 +206,7 @@ namespace Torchship
                 GUIStationRow he = t.Field("rowFuelHe3").GetValue<GUIStationRow>();
                 GUIStationRow d = t.Field("rowFuelH2").GetValue<GUIStationRow>();
                 if (he == null || d == null) return;
+                if (TorchFit.OnRing(Traverse.Create(__instance).Field("ship").GetValue<Ship>()?.Reactor)) return;       // a ring burns none of it
                 double match = Math.Max(0.0, he.fOnBoard + he.fPurchased) * TorchConfig.Default.D2OPerHe3;
                 string label = DataHandler.GetString("GUI_REFUEL_SERVICE_D2O") + " (match " + match.ToString("N0") + ")";
                 Traverse.Create(d).Field("txtService").Property("text").SetValue(label);

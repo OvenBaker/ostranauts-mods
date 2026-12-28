@@ -132,7 +132,7 @@ namespace Torchship
             s.Line = RailModel.Judge(condition, crossing, Condition(s.Breech) > 0.0);
         }
 
-        private static bool Gone(CondOwner co) { return co == null || co.bDestroyed || co.ship == null; }
+        internal static bool Gone(CondOwner co) { return co == null || co.bDestroyed || co.ship == null; }
 
         // ---------------------------------------------------------------- the reactor's turn
 
@@ -321,7 +321,7 @@ namespace Torchship
             Lamp(s.Breech, want[n], RailFigures.Breech);
         }
 
-        private static void Lamp(CondOwner part, char show, PartFigures fig)
+        internal static void Lamp(CondOwner part, char show, PartFigures fig)
         {
             if (Gone(part) || part.Item == null) return;
             Renderer[] both;

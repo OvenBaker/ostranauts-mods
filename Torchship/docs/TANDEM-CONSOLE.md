@@ -26,7 +26,7 @@ As first built, Use always took the right seat and was greyed out when someone w
 |---|---|
 | You order someone to use either seat | They walk to that seat, sit down, and the console's screen opens. |
 | Someone else is in a seat, using the console, on watch or between two stints of a watch | That seat's entry says "(Seat Taken)" and is greyed out. The other can still be chosen. |
-| Someone using the console chooses their own seat again | The screen comes back, as on a stock console. |
+| Someone using the console chooses their own seat again | They stay in it, and the screen comes back (since 0.24.2). |
 | They choose the other seat | They get up, walk round and sit there. |
 | Two are sent to one seat | The first there sits. The other stays standing behind it, and the crew log says who is in which seat. |
 | Two people use the console, one in each seat | Both count: a pilot's skill and a gunner's work at the same time. |
@@ -73,6 +73,7 @@ Each looks for a console with two seats first, and does nothing for any other.
 | Hook | What it does |
 |---|---|
 | `Interaction.Teleport` | The game stands everyone up at `use`, behind the left seat. From the right one it is now `use2`. Sitting down to a watch: the handover, or the refusal if the seats have filled. |
+| `CondOwner.AIIssueOrder` | An order to use the seat they are using the console from already: nothing is cancelled, and the screen is raised if they are the one being played. Before 0.24.2 the order went to the game, which cancels what a person is doing before it starts the next thing: they got up, then sat down again. The author reported it on 28 December 2026. |
 | `CondOwner.LookAt` | The game turns people to the middle of what they use. In a seat they now face the desk. |
 | `Interaction.Triggered` | Refuses a Sit in a seat someone else is in, and a watch when there is no seat for it. |
 | `WorkManager.CollectTasks` | Holds back the game's own check while there is no seat for it. |
@@ -108,7 +109,7 @@ Nothing here has been seen in the game.
 *The seats*
 
 6. The menu shows "Use Right Seat" first, then "Use Left Seat". With nobody at the console, use each. They walk to that seat, sit in the middle of it facing the desk, and the screen opens. Repeat with the console turned each way.
-7. Close the screen and choose the same seat again. The screen comes back.
+7. Close the screen and choose the same seat again, for each seat. They do not get up, and the screen comes back. The crew log does not say they are getting up or sitting down.
 8. From the right seat, choose the left. They stand up behind the right seat, walk round and sit on the left. Then go back. The seat they left is free for someone else.
 9. Get up from each seat. They stand behind that one.
 10. Put a pilot in one seat and a gunner in the other. Both skills count: the entry points show on the map, and weapon range is the gunner's. Swap seats and check again.

@@ -2,7 +2,11 @@ using System;
 
 namespace Torchship
 {
-    /// <summary>The four rates the plant runs at. Nothing between them. A rail plant (PlantFit.OnRail) has two of them: Standby, and Full, which its lever calls ON.</summary>
+    /// <summary>
+    /// The four rates the plant runs at. Nothing between them. A rail plant (PlantFit.OnRail) has two of them: Standby, and Full, which its
+    /// lever calls ON. A ring's lever (PlantFit.OnRing) stops anywhere from 0.4 to 2: its rates are that in thousandths, 400 to 2000,
+    /// and Full means its end. TorchPlant.RingLever and RingRate turn one into the other.
+    /// </summary>
     public enum TorchRate { Standby = 0, Quarter = 1, Half = 2, Full = 3 }
 
     /// <summary>
@@ -25,8 +29,14 @@ namespace Torchship
         public int RailSections;           // sections in the line, the crossing among them
         public double RailWorst;           // the worst section's condition, 1 new. 0: the rail is broken or wrongly laid, and will not fire.
 
+        public bool OnRing;                // a ring plant (RingModel). Its second fuel is liquid deuterium, and its lever stops anywhere.
+        public bool RingFloor;             // while a course is worked out: never below its lowest setting, so the course's peak shows what the ship would pull
+
         /// <summary>What this plant's torch safety holds a ship to, in g.</summary>
-        public double SafetyGees { get { return OnRail ? RailModel.SafetyGees : TorchPlant.SafetyGees; } }
+        public double SafetyGees { get { return OnRail ? RailModel.SafetyGees : (OnRing ? RingModel.SafetyGees : TorchPlant.SafetyGees); } }
+
+        /// <summary>A ring plant. Its heat never holds the drive back, so its cooling is only marked as there.</summary>
+        public static PlantFit Ring() { PlantFit f = Stock(0, 0, 0); f.OnRing = true; f.Cooling = 1.0; return f; }
 
         /// <summary>A rail plant with a sound rail, its target feeder and its regulator.</summary>
         public static PlantFit Rail(int sections, double worst, double pumps)
@@ -111,6 +121,7 @@ namespace Torchship
         public static PlantOutput Evaluate(PlantFit fit, TorchRate rate, PlantConfig cfg)
         {
             if (fit.OnRail) return Rail(fit, rate, cfg);
+            if (fit.OnRing) return Ring(rate);
             PlantOutput o = new PlantOutput();
             int m = (int)rate;
             int feeders = fit.Feeders != null ? fit.Feeders.Length : 0, heads = fit.Lasers != null ? fit.Lasers.Length : 0;
@@ -189,6 +200,25 @@ namespace Torchship
             return o;
         }
 
+        /// <summary>Where a ring's lever stands for a rate, 0 or 0.4 to 2, and the rate for a place on it.</summary>
+        public static double RingLever(TorchRate rate) { return rate == TorchRate.Standby ? 0.0 : ((int)rate < 100 ? RingModel.Most : (int)rate / 1000.0); }
+        public static TorchRate RingRate(double lever) { return lever >= RingModel.Least - 1e-9 ? (TorchRate)(int)Math.Floor(Math.Min(lever, RingModel.Most) * 1000.0 + 1e-6) : TorchRate.Standby; }
+        /// <summary>A course steps a ring's lever down in stretches this many thousandths apart, not without end.</summary>
+        public const int RingStep = 20;
+
+        /// <summary>The ring at one place of its lever, holding at Standby. HeavyWater is the second fuel, deuterium here. Its warmth is the room's business (Ring.cs), so none is counted.</summary>
+        private static PlantOutput Ring(TorchRate rate)
+        {
+            RingSetting at = RingModel.Setting(RingLever(rate));
+            PlantOutput o = new PlantOutput();
+            o.Order = new PlantBeat[8];
+            for (int i = 0; i < 8; i++) o.Order[i].Feeder = -1;
+            o.Valid = true;
+            o.He3 = at.He3 / 3600.0; o.HeavyWater = o.He3 * RingModel.DeuteriumPerHe3; o.MassLost = o.He3 + o.HeavyWater;
+            o.Thrust = at.Thrust * 1e6; o.ExhaustSpeed = at.Exhaust * 1000.0;
+            return o;
+        }
+
         public const double G0 = 9.80665;
 
         /// <summary>Acceleration in g for a ship of this mass, now. It rises as the tanks empty: thrust does not change.</summary>
@@ -213,6 +243,12 @@ namespace Torchship
             {
                 PlantOutput on = Evaluate(fit, TorchRate.Full, cfg);
                 return on.Thrust > 0.0 && Gees(on, massKg) <= limit * (1.0 + 1e-9) && (!safety || on.CryoLoad <= 1.0 + 1e-9) ? TorchRate.Full : TorchRate.Standby;
+            }
+            if (fit.OnRing)
+            {
+                // It eases back along its lever to what keeps under the limit, and holds if even its lowest setting is too much.
+                double lever = Math.Min(RingLever(selected), RingModel.LeverFor(limit * massKg * G0 / 1e6));
+                return RingRate(fit.RingFloor ? Math.Max(lever, RingModel.Least) : lever);
             }
             for (int m = (int)selected; m > (int)TorchRate.Quarter; m--)
             {
