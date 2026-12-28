@@ -59,7 +59,10 @@ namespace Torchship
                 like = Family.Copy(like); laid = Family.Copy(laid);
                 like.strName = canister.strName;                              // whose jobs it takes
                 like.aUpdateCommands = canister.aUpdateCommands;              // and what it becomes when it breaks
-                laid.strImgDamaged = "ours";                                  // the stock tank shows no wear; Form puts our worn picture here
+                // The stock tank shows wear as a coat of rust. Ours has a worn picture (put in by Form), untinted, on the working forms; a broken one is drawn broken already.
+                bool broken = f.StartsWith("Dmg", StringComparison.Ordinal);
+                laid.strImgDamaged = broken ? "" : "ours";
+                if (!broken) laid.strDmgColor = "DamageTintNone";
                 fam.Like[f] = like; fam.LikeItem[f] = laid;
             }
             fam.Marks["IsVesselN2"] = fam.Marks["IsRTA"] = fam.Marks["IsVesselH2"] = Mark;

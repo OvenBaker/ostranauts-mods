@@ -33,7 +33,7 @@
 
 ## Whose figures
 
-*The author's:* thrust, exhaust and fuel along the lever; 1,962 kg with 500 kg of salt on top; the size and the drawing; 250 kW at NORMAL; 45 to 70 minutes on AUTO; 50 C, 430 C and warming coils for the alarm; collapse at 32 K and its damage (the approved page); liquid deuterium: the tank, its pictures, its 6,500 kg and $9,600, $5.50 a kilogram at K-Leg with heavy water's regional factors, 1% of a full tank a day boiled off, the vapour burned first by a lit ring, no power, no other source than buying it (settled 28 December 2026); the salt's 21.7 kW at 400 degrees; 2 g.
+*The author's:* thrust, exhaust and fuel along the lever; 1,962 kg with 500 kg of salt on top; the size and the drawing; 250 kW at NORMAL; 45 to 70 minutes on AUTO; 50 C, 430 C and warming coils for the alarm; collapse at 32 K and its damage (the approved page); the plasma's arcs in the round glass ("Looks great", 28 December 2026); liquid deuterium: the tank, its pictures, its 6,500 kg and $9,600, $5.50 a kilogram at K-Leg with heavy water's regional factors, 1% of a full tank a day boiled off, the vapour burned first by a lit ring, no power, no other source than buying it (settled 28 December 2026); the salt's 21.7 kW at 400 degrees; 2 g.
 
 *Proposals:* how the weight is split; all prices and repair bills; work to fit and mend; odds in the shop; no buying back of deuterium; that a tank boils off the same however full it is; that a packed tank boils off too, with nothing to burn it; that a broken tank loses all it held, and what mends it (four scrap steel, two small mechanical parts).
 
