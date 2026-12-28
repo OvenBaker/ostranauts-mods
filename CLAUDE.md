@@ -20,9 +20,9 @@ BepInEx 5 / Harmony mods for Ostranauts, written by BadMojo. This file is the st
 
 - `GAME=<game folder> ./build.sh` builds every mod into `out/`. `GAME` must look like an install: `Ostranauts_Data/Managed` and `BepInEx/core`. Needs the .NET SDK (its bundled `csc`) and mono for the tests. C# language version 7.3.
 - To build one mod while someone else edits another: `sed 's/^for mod in .*; do$/for mod in <Mod>; do/' build.sh > /tmp/build-one.sh` and run that.
-- The game currently on Steam's main branch is 1.1.0.7. The mods also claim to run on 1.1.0.4; check with the 1.1.0.4 game code from the reference pack (see HANDOVER.md) before saying so for a new change. Where the two versions differ, look game members up by name (`AccessTools`) and skip cleanly when absent.
+- The mods support the current game version only: 1.1.0.13 (the author, 24 Dec 2026: "we only need to support current"). Do not add code for older versions, or claim to run on them. Look private game members up by name (`AccessTools`) and skip cleanly when absent.
 - Every build that goes into the author's game gets a new version number (the `Version` constant, the README header, the top `CHANGELOG.md` entry). Builds are not byte-for-byte repeatable, so copy the DLL out once, install that copy into `BepInEx/plugins`, and check its md5 against the build.
-- Tests: `./tools/torch-tests.sh` (Torchship model), `GAME=... ./tools/orbit-tests.sh` (Ad Aspera orbit work, against the real game code; build first). Keep them passing and add to them: maths that can be tested outside the game must be.
+- Tests: `./tools/torch-tests.sh` (Torchship model), `GAME=... ./tools/orbit-tests.sh` (Ad Aspera orbit work, against the real game code; build first), `GAME=... ./tools/lift-tests.sh` (its lift from the hull, in the game's own ship step). Keep them passing and add to them: maths that can be tested outside the game must be.
 - All suites at once: `GAME=... ./tools/all-tests.sh` builds every mod and runs every suite on a copy of the checkout, in about two minutes (the author agreed these four rules on 23 December 2026):
   - While working, run only the suites that cover the change.
   - Run `all-tests.sh` once on the finished commit, before anything is installed. If the agent that built it has done that on that very commit, nobody runs it again.

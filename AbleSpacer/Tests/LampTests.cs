@@ -398,7 +398,7 @@ internal static partial class LampTests
         Console.WriteLine("6. Hooks: the real Harmony on the game's real routines");
         Engine();
         Harmony mod = new Harmony("test.ablespacer"), stubs = new Harmony("test.stubs");
-        foreach (Type t in new[] { typeof(BatteryWear), typeof(ShoulderLightAdded), typeof(ShoulderLightFrame), typeof(ShoulderLightScale), typeof(ShoulderLampSlotted), typeof(ShoulderLampUnslotted) })
+        foreach (Type t in new[] { typeof(BatteryWear), typeof(ShoulderLightAdded), typeof(ShoulderLightFrame), typeof(ShoulderLightScale), typeof(ShoulderLampSlotted), typeof(ShoulderLampUnslotted), typeof(StrayLamps) })
         {
             string why = null;
             try { mod.CreateClassProcessor(t).Patch(); } catch (Exception e) { why = e.Message; }
@@ -409,6 +409,10 @@ internal static partial class LampTests
         Stub(stubs, AccessTools.Method(typeof(Crew), "SetVis"), "SetVis");
         Stub(stubs, AccessTools.Method(typeof(Slots), "SlotItem"), "SlotItem");
         Stub(stubs, AccessTools.Method(typeof(Slots), "UnSlotItem", new[] { typeof(string), typeof(CondOwner), typeof(bool) }), "UnSlotItem");
+
+        Check("a work lamp in a slot of a removed mod is a stray", StrayLamps.Stray(Phoebus, "beltlamp") && StrayLamps.Stray(Phoebus + "On", "beltlamp"));
+        Check("one in a hand or any slot the game has is not", !StrayLamps.Stray(Phoebus, "heldL") && !StrayLamps.Stray(Phoebus, null) && DataHandler.dictSlots.Keys.All(k => !StrayLamps.Stray(Phoebus, k)));
+        Check("nothing but a work lamp is", !StrayLamps.Stray("OutfitEVA06A", "beltlamp"));
 
         // Batteries, through the game's own routine.
         MethodInfo insert = AccessTools.Method(typeof(CondOwner), "InsertUndamage");

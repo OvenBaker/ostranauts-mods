@@ -60,7 +60,7 @@ namespace AdAspera
     {
         public const string Guid = "com.badmojo.ostranauts.adaspera";
         public const string Title = "Ad Aspera Per Ostra";
-        public const string Version = "0.21.0";
+        public const string Version = "0.23.0";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> FlowEnabled, ThermalEnabled;
@@ -73,7 +73,7 @@ namespace AdAspera
         internal static ConfigEntry<float> SolarRatio;
         internal static ConfigEntry<bool> AtmoEnabled;
         internal static ConfigEntry<float> HullAirU, BrakingHeat, RotorThinAir;
-        internal static ConfigEntry<bool> RealHeights;
+        internal static ConfigEntry<bool> RealHeights, RealLift;
         internal static ConfigEntry<bool> PlanetViews;
         internal static ConfigEntry<bool> CrewEnabled, CrewOthers, SuitHeat, GravityAtrophy;
         internal static ConfigEntry<float> AtrophyFreeG;
@@ -176,6 +176,8 @@ namespace AdAspera
                 "A ship inside a planet's atmosphere trades heat with the air outside: through its hull, and off its radiators, which also stop radiating to cold space. Moving fast through air heats both. Off = every ship is treated as being in vacuum. Stations are not affected.");
             RealHeights = Flag("Atmosphere", "RealHeights", false,
                 "How deep each planet's air is. Off = as deep as the game has it (350 km over Venus). On = as deep as measured, which is far less for Venus (about 118 km), Earth, Mars and Titan: ships start to brake much lower and much harder, rotor ships cannot climb as high, and a drop from high up can kill the crew. Venus, Earth, Mars, Titan and the giant planets are covered. The nav map's band of air follows. Either way the air thins smoothly with height. Best changed before a game is loaded.");
+            RealLift = Flag("Atmosphere", "RealLift", false,
+                "Air pushes on a tilted hull. On = with the nose above your direction of travel the air lifts the ship, more so with aerodynamic walls, and a small tilt costs little drag; nose level there is no lift and the rotors carry you; side on is as hard a brake as ever. Off = the game's own: a small tilt costs a great deal of drag, heavy ships get no lift, and light winged ships get theirs with the nose level. For ships you can see; the rest fly without air either way.");
             RotorThinAir = Num("Atmosphere", "RotorThinAir", 0.3f, 0.2f, 1f,
                 "How well lift rotors hold up in air thinner than 100 kPa, while RealHeights is on: efficiency is the pressure over 100 kPa raised to this power. Lower = more lift high up. At 0.3 rotor ships reach roughly 100 km above Venus. 1 = the game's own rule, which at real heights stops them at about 70 km.");
             PlanetViews = Flag("Planets", "TrueViews", true,
@@ -444,7 +446,7 @@ namespace AdAspera
                 // Bulk flow: from the higher pressure room, carrying that room's mix and temperature.
                 bool aHigh = pA >= pB;
                 double tHigh = aHigh ? tA : tB;
-                double nHigh = aHigh ? nA : nB, nLow = aHigh ? nB : nA;
+                double nHigh = aHigh ? nA : nB;
                 double bulk = Math.Abs(pA - pB) / (R * tHigh * (1.0 / fVolA + 1.0 / fVolB)) * flowShare;
                 if (bulk > nHigh) bulk = nHigh;
                 if (double.IsNaN(bulk) || bulk < 0.0) bulk = 0.0;
@@ -454,14 +456,17 @@ namespace AdAspera
                 foreach (KeyValuePair<string, double> kv in molsB) if (kv.Key != Total && !molsA.ContainsKey(kv.Key)) Keys.Add(kv.Key);
 
                 // Mixing: equal amounts swap both ways, so each gas moves by its difference in share.
-                double nReduced = nA + nB > 0.0 ? nA * nB / (nA + nB) : 0.0;
+                // The swap is between the two airs as the bulk flow leaves them, so nothing is moved twice in a long step.
+                double leftA = aHigh ? nA - bulk : nA + bulk, leftB = aHigh ? nB + bulk : nB - bulk;
+                double nReduced = leftA > 0.0 && leftB > 0.0 ? leftA * leftB / (leftA + leftB) : 0.0;
                 double outOfA = 0.0, intoA = 0.0;
                 foreach (string key in Keys)
                 {
                     double a = Get(molsA, key), b = Get(molsB, key);
                     double xA = nA > 0.0 ? a / nA : 0.0, xB = nB > 0.0 ? b / nB : 0.0;
                     // Positive = leaves A for B.
-                    double move = (aHigh ? bulk * xA : -bulk * xB) + nReduced * (xA - xB) * mixShare;
+                    double flow = aHigh ? bulk * xA : -bulk * xB;
+                    double move = flow + (nReduced > 0.0 ? nReduced * ((a - flow) / leftA - (b + flow) / leftB) * mixShare : 0.0);
                     if (double.IsNaN(move) || move == 0.0) continue;
                     if (move > a) move = a;
                     if (move < -b) move = -b;
@@ -472,17 +477,8 @@ namespace AdAspera
 
                 // Temperature: the bulk flow arrives at the source room's temperature, and the
                 // mixing swap carries heat both ways.
-                double dTA = 0.0, dTB = 0.0;
-                if (bulk > 0.0)
-                {
-                    double warm = bulk * (tHigh - (aHigh ? tB : tA)) / (nLow + bulk);
-                    if (aHigh) dTB += warm; else dTA += warm;
-                }
-                if (nA + nB > 0.0)
-                {
-                    dTA += (tB - tA) * nB / (nA + nB) * mixShare;
-                    dTB += (tA - tB) * nA / (nA + nB) * mixShare;
-                }
+                double dTA, dTB;
+                Exchange.Heat(nA, tA, nB, tB, aHigh, bulk, mixShare, out dTA, out dTB);
                 if (!double.IsNaN(dTA)) gcA.fDGasTemp += dTA;
                 if (!double.IsNaN(dTB)) gcB.fDGasTemp += dTB;
 
@@ -1757,8 +1753,16 @@ namespace AdAspera
             CoolerPatch.Reading hvac;
             if (CoolerPatch.Readings.TryGetValue(co, out hvac))
             {
+                double worked = hvac.SkipSeconds, drew = hvac.SkipKwh, asked = kWh;
+                hvac.SkipSeconds = hvac.SkipKwh = 0.0;
                 // A heater or cooler that is switched on but has nothing to do.
                 if (rated > 0.0 && !(hvac.Electric > 0.0)) kWh *= Math.Min(1.0, Plugin.IdleDraw.Value / rated);
+                // The gap a time skip leaves: by what it did through the skip, not by what it is doing at the end of it.
+                if (skip && worked > 0.0 && rated > 0.0)
+                {
+                    double gap = asked * 3.6e6 / rated;
+                    kWh = Exchange.Charge(gap, drew, worked, kWh / gap);
+                }
                 return kWh;
             }
 
@@ -3163,6 +3167,8 @@ namespace AdAspera
         public static bool Bearing(Ship ship, out double wx, out double wy, out double r)
         {
             wx = wy = r = 0.0;
+            // The game's ship editor sets its ship down at the middle of the sun, where sunlight would cook it.
+            if (CrewSim.bShipEdit) return false;
             StarSystem system = CrewSim.system;
             BodyOrbit sol;
             if (ship == null || system == null || system.aBOs == null || ship.objSS == null
@@ -5070,6 +5076,7 @@ namespace AdAspera
             public double Cooling, Electric, Shed, SunLoad, HotTemp, Duty, Boiled;
             public double Want, Plate;      // what it asked of an outside radiator in its last step (W), and its cold plate (K)
             public double View = 1.0;       // share of space its radiator can see
+            public double SkipKwh, SkipSeconds;     // what it drew in the time skip just worked through, and how long that was; charged once, when the game charges the gap
             public bool Outside, IsHeater, AtLimit;
         }
 
@@ -5177,6 +5184,23 @@ namespace AdAspera
             r.Shed = heat;
         }
 
+        /// <summary>A step of a time skip: notes what this one drew in it (watts; NaN: as its step left its reading), or the idle draw if nothing.</summary>
+        internal static void Drew(CondOwner co, double watts, double rated, double dt)
+        {
+            Reading r = Readings.GetOrCreateValue(co);
+            if (double.IsNaN(watts)) watts = r.Electric;
+            if (!(watts > 0.0)) watts = Math.Min(rated, Plugin.IdleDraw.Value);
+            r.SkipKwh += watts * dt / 3.6e6;
+            r.SkipSeconds += dt;
+        }
+
+        /// <summary>A new time skip begins: nothing is owed from an earlier one.</summary>
+        internal static void NewSkip(CondOwner co)
+        {
+            Reading r;
+            if (Readings.TryGetValue(co, out r)) r.SkipKwh = r.SkipSeconds = 0.0;
+        }
+
         /// <summary>A time skip leaves this cooler off for now: it puts nothing on a radiator it shares.</summary>
         internal static void Rest(CondOwner co)
         {
@@ -5197,7 +5221,8 @@ namespace AdAspera
 
         /// <summary>
         /// One cooler step. In a time skip (skip true) the cooler is taken to be running whatever its signal says,
-        /// moves no more than most joules out of the cold room, and draws nothing beyond its standard rate.
+        /// moves no more than most joules out of the cold room, and is charged nothing here: TimeSkip notes what it drew
+        /// (Drew), and the game's charge for the gap is set to that (Equipment.Adjust).
         /// </summary>
         internal static void Step(CondOwner co, double dt, string coldPoint, string hotPoint, string signal, string remoteId,
             bool skip = false, double most = double.PositiveInfinity)
@@ -5610,6 +5635,7 @@ namespace AdAspera
                     catch (Exception e) { Report.Once("A time skip passed over something it could not read", e); }
                 }
 
+                foreach (Hvac v in hvacs) CoolerPatch.NewSkip(v.Co);
                 int steps = (int)Math.Round(3600.0 / Step);
                 for (int h = 1; h <= hours; h++)
                 {
@@ -5879,10 +5905,12 @@ namespace AdAspera
             {
                 if (v.Co == null || v.Co.bDestroyed || v.Room == null || v.Room.CO == null) continue;
                 bool on = v.Source != null ? !v.Source.Silent && v.Source.State == v.Wants : v.On;
-                if (!on) { if (v.Cooler) CoolerPatch.Rest(v.Co); continue; }
-                if (v.Cooler) { CoolerPatch.Step(v.Co, dt, v.Cold, v.Hot, v.Signal, v.Remote, true); continue; }
-                double watts = v.Co.Pwr != null && v.Co.Pwr.jsonPI != null ? v.Co.Pwr.jsonPI.fAmount * 3.6e6 * Plugin.HeaterOutput.Value : 0.0;
+                double rated = v.Co.Pwr != null && v.Co.Pwr.jsonPI != null ? v.Co.Pwr.jsonPI.fAmount * 3.6e6 : 0.0;
+                if (!on) { if (v.Cooler) CoolerPatch.Rest(v.Co); CoolerPatch.Drew(v.Co, 0.0, rated, dt); continue; }
+                if (v.Cooler) { CoolerPatch.Step(v.Co, dt, v.Cold, v.Hot, v.Signal, v.Remote, true); CoolerPatch.Drew(v.Co, double.NaN, rated, dt); continue; }
+                double watts = rated * Plugin.HeaterOutput.Value;
                 if (watts > 0.0) Equipment.Give(v.Room, v.Co.ship, watts * dt);
+                CoolerPatch.Drew(v.Co, rated, rated, dt);
             }
 
             // Tanks with their rooms.
@@ -6721,6 +6749,8 @@ namespace AdAspera
         }
 
         internal static bool Framed { get { return framed; } }
+        /// <summary>The clock at the start of the step, while Framed.</summary>
+        internal static double Start { get { return frameStart; } }
         internal static void Groups(bool on) { inGroups = on && framed; }
         internal static bool InGroups { get { return inGroups; } }
 
@@ -7070,6 +7100,9 @@ namespace AdAspera
     ///    change in relative velocity less the ship's own thrust, and thrust against. Inside a small box it
     ///    coasts, and fires again only once the ship is heading out of a larger one, as a real thruster with a
     ///    minimum impulse would; it aims upwind of the place so the drift carries it across the whole box.
+    ///  - Held up (0.22.0): beside something that hangs in place in a body's gravity, a cloud city, the ship alone falls.
+    ///    That pull is worked out (Pull) and handed in, and thrust against in full from the first frame; what is measured is
+    ///    only what is left over. No coasting then, and no aiming upwind.
     /// Gains shrink with the step so a long frame at 16x cannot make it overshoot (velocity gain times step at
     /// most 0.35, position gain a quarter of the velocity gain), and every wanted acceleration is then cut to
     /// what the thrusters can give, so too little thrust means drift, never a swing.
@@ -7096,9 +7129,23 @@ namespace AdAspera
         }
 
         /// <summary>
+        /// What a body's gravity does to the ship that it does not do to the thing it holds on, in m/s2: gravity in full beside
+        /// something that hangs there or stands on the ground, nothing beside something in orbit, which falls as the ship
+        /// does. gm in m3/s2; x, y the ship from the body's centre (m); vx, vy the velocity of the thing held on round it (m/s).
+        /// </summary>
+        internal static void Pull(double gm, double x, double y, double vx, double vy, out double ax, out double ay)
+        {
+            ax = ay = 0.0;
+            double r = Math.Sqrt(x * x + y * y);
+            if (!(gm > 0.0) || !(r > 0.0) || (vx * vx + vy * vy) * r > 0.25 * gm) return;      // half of orbit speed and up: in orbit
+            ax = -gm * x / (r * r * r);
+            ay = -gm * y / (r * r * r);
+        }
+
+        /// <summary>
         /// One frame. io in: [0,1] position (m) and [2,3] velocity (m/s) relative to the target, [4,5] the thrust
         /// acceleration the ship had over the step just ended (m/s2), [6] the acceleration of full thrust on one
-        /// axis (m/s2), [7] the share of it allowed (0 to 1). Out: [8,9] acceleration wanted (m/s2, before the
+        /// axis (m/s2), [7] the share of it allowed (0 to 1), [11,12] the push known beforehand (Pull, m/s2). Out: [8,9] acceleration wanted (m/s2, before the
         /// cut to what is available), [10] 1 when coasting.
         /// </summary>
         internal void Step(double dt, double[] io)
@@ -7106,8 +7153,10 @@ namespace AdAspera
             io[8] = io[9] = 0.0;
             io[10] = 0.0;
             double px = io[0], py = io[1], vx = io[2], vy = io[3], ax = io[4], ay = io[5];
+            double hx = io[11], hy = io[12];
+            bool held = hx != 0.0 || hy != 0.0;
             double room = io[6] * io[7];
-            if (!(dt > 0.0) || double.IsNaN(px + py + vx + vy + ax + ay + room) || double.IsInfinity(px + py + vx + vy + ax + ay + room))
+            if (!(dt > 0.0) || double.IsNaN(px + py + vx + vy + ax + ay + room + hx + hy) || double.IsInfinity(px + py + vx + vy + ax + ay + room + hx + hy))
             {
                 Reset();
                 return;
@@ -7117,9 +7166,10 @@ namespace AdAspera
             {
                 // A jump the step cannot explain (a time skip, a push off a dock, a velocity set from outside):
                 // start again from matching.
-                double reach = 0.5 * (Math.Max(room, 0.0) + ObsMax) * dt * dt;
+                double reach = 0.5 * (Math.Max(room, 0.0) + ObsMax + Math.Sqrt(hx * hx + hy * hy)) * dt * dt;
                 double qx = px - LastPx - LastVx * dt, qy = py - LastPy - LastVy * dt;
                 double mx = (vx - LastVx) / dt - ax, my = (vy - LastVy) / dt - ay;
+                mx -= hx; my -= hy;
                 if (Math.Sqrt(qx * qx + qy * qy) > Jump + reach || Math.Sqrt(mx * mx + my * my) * dt > 5.0 + ObsMax * dt)
                     Reset();
                 else
@@ -7138,12 +7188,13 @@ namespace AdAspera
             LastPx = px; LastPy = py; LastVx = vx; LastVy = vy;
 
             double kv = Math.Min(KvTop, KvStep / dt), kp = Math.Min(KpTop, kv / 4.0);
-            double d = Math.Sqrt(Dx * Dx + Dy * Dy);
+            double tx = Dx + hx, ty = Dy + hy;                       // all that pushes it
+            double d = Math.Sqrt(tx * tx + ty * ty);
             double v = Math.Sqrt(vx * vx + vy * vy);
             if (!Anchored)
             {
-                io[8] = -kv * vx - Dx;
-                io[9] = -kv * vy - Dy;
+                io[8] = -kv * vx - tx;
+                io[9] = -kv * vy - ty;
                 // Matched; or, against a push that swings faster than a long frame lets it follow, near enough.
                 Matching += dt;
                 if (v < MatchV || (Matching > 30.0 && v < 5.0 * MatchV))
@@ -7165,10 +7216,10 @@ namespace AdAspera
             // downwind it asks only the speed that the push will take off by the time the ship gets there, so it
             // can coast up to the aim point, stop there, and fall back across the box (a bounce: what it spends is
             // what the push takes, and nothing for stopping and starting).
-            bool bounce = d >= DBounce;
+            bool bounce = d >= DBounce && !held;
             double ux = 0.0, uy = 0.0;
-            if (d > 0.0) { ux = Dx / d; uy = Dy / d; }
-            double up = Upwind * Math.Min(1.0, d / DBounce);
+            if (d > 0.0) { ux = tx / d; uy = ty / d; }
+            double up = held ? 0.0 : Upwind * Math.Min(1.0, d / DBounce);
             double ex = px - (AnchorX - ux * up), ey = py - (AnchorY - uy * up);
             double ea = ex * ux + ey * uy, va = vx * ux + vy * uy;
             double epx = ex - ea * ux, epy = ey - ea * uy, vpx = vx - va * ux, vpy = vy - va * uy;
@@ -7195,8 +7246,8 @@ namespace AdAspera
                     return;
                 }
             }
-            io[8] = -kv * gx - Dx;
-            io[9] = -kv * gy - Dy;
+            io[8] = -kv * gx - tx;
+            io[9] = -kv * gy - ty;
         }
     }
 
@@ -7215,7 +7266,7 @@ namespace AdAspera
         private sealed class Held
         {
             public readonly HoldLaw Law = new HoldLaw();
-            public readonly double[] Io = new double[11];
+            public readonly double[] Io = new double[13];
             public Ostranauts.Ships.Commands.CommandStatus Running;
         }
 
@@ -7326,6 +7377,7 @@ namespace AdAspera
             io[5] = me.vAccRCS.y * MetresPerAU;
             io[6] = full;
             io[7] = cap;
+            HeldUp(me, target, out io[11], out io[12]);
             h.Law.Step(dt, io);
             bool coast = io[10] != 0.0;
             if (coast && still)
@@ -7344,6 +7396,20 @@ namespace AdAspera
             }
             us.Maneuver(fx, fy, turn * cap, 0, dt, mode);
             return h.Running;
+        }
+
+        /// <summary>The body's pull on the ship beside a station that does not fall with it: HoldLaw.Pull, m/s2. Nothing beside a free ship.</summary>
+        private static void HeldUp(ShipSitu me, Ship target, out double ax, out double ay)
+        {
+            ax = ay = 0.0;
+            ShipSitu it = target.objSS;
+            BodyOrbit bo;
+            if (!it.bIsBO && !it.bBOLocked && !target.IsGroundStation()) return;
+            if (string.IsNullOrEmpty(me.strBOPORShip) || CrewSim.system.aBOs == null || !CrewSim.system.aBOs.TryGetValue(me.strBOPORShip, out bo) || bo == null) return;
+            HoldLaw.Pull(OrbitGravityPatch.Raw() * bo.fMass * MetresPerAU * MetresPerAU * MetresPerAU, (me.vPosx - bo.dXReal) * MetresPerAU, (me.vPosy - bo.dYReal) * MetresPerAU,
+                (it.vVelX - bo.dVelX) * MetresPerAU, (it.vVelY - bo.dVelY) * MetresPerAU, out ax, out ay);
+            // The cities go round Venus at 37 m/s and its air stands still: up to half a g on a 50 t ship side on, more on a light one. Docked, she has the group's.
+            if (RealLiftAir.On) { ax += (me.vAccLift.x + me.vAccDrag.x) * MetresPerAU; ay += (me.vAccLift.y + me.vAccDrag.y) * MetresPerAU; }
         }
 
         /// <summary>

@@ -1,124 +1,43 @@
 # Ad Aspera Per Ostra: changelog
 
-What changed for players in each version, newest first. For game version 1.1.0.7 (also runs on 1.1.0.4).
+What changed for players in each version, newest first. For game version 1.1.0.13.
 
 A note on settings: when a version changes a standard value, a config file you already have keeps your old value. Press "std" beside the setting in the tuning window (F8) to pick up the new one.
 
-## 0.21.0
+## 0.23.0
 
-Test build. Not released.
+Everything since 0.12.0, the last version on the Workshop. Now for game version 1.1.0.13 only.
 
-- **Lumpy moons.** Phobos and Deimos now appear beside Mars, as the lumps they really are: approach one from its night side and it stands dark against the stars. Jupiter's small moons too (Amalthea, Thebe, Metis, Himalia, Elara, Pasiphae, Carme, Sinope, Lysithea and Ananke), and Achilles, Patroclus and Ultima Thule.
+**Planets and light**
 
-## 0.20.0
+- **Worlds as you would really see them.** Planets and moons are drawn from where your ship is: they grow as you come closer, are lit from where the sun really is, move round the screen as you go round them, and have a view of their own from low orbit. Air shows as a thin glowing ring with the sun behind it. Saturn's rings pass in front and behind. Going down, haze closes in and clears into drifting clouds, or the ground comes up. The mod is about 12 MB larger for the paintings. Setting: Planets, `TrueViews`.
+- **Moons and dwarf worlds that had no backdrop** now have one, with their planet behind them where it really is: Jupiter behind Io, Saturn behind Titan, Earth behind Luna. Phobos, Deimos and Jupiter's small moons are the lumps they really are.
+- **Air colours the sunlight on your ship:** warm yellow in the clouds of Venus, orange when the sun is low, blue sunsets on Mars. Setting: Sun, `AirLight`.
+- **Whiter sunlight in space, and yours to choose.** `SpaceSunWarmth` runs from white (0) to the game's yellow (1) and beyond; `SpaceSunBrightness` sets how bright.
+- **Moonlight.** A planet or moon close by throws sunlight back onto your ship, in its own colour. Setting: Sun, `Moonlight`.
 
-Test build. Not released.
+**Flying**
 
-- **Planets behind their moons.** Near a moon you now see its planet too, where it really is and as large as it really looks: Jupiter behind Io, Saturn and its rings behind Titan, Earth behind Luna. Moons come into view as a small dot from far out, where Europa, Ganymede, Titan and Luna used to appear suddenly in their planet's place.
+- **Smooth air.** Every planet's air thins steadily with height, where the game's ended in a wall, so drag and heating start faintly and build. It is as deep as before, and rotor ceilings are about the same. `RealHeights` (Atmosphere, off as standard) makes the air as deep as measured instead: harder flying.
+- **Lift from the hull, if you want it.** With `RealLift` on (Atmosphere, off as standard), pointing the nose above your direction of travel makes the air lift the ship, more so with aerodynamic walls. Heavy ships can fly on it and glide, a small tilt no longer costs a great deal of drag, and letting go of the throttle no longer brakes you so hard. Turning side on still does. Rotors are unchanged. Light winged ships lose the lift they had with the nose level.
+- **Ships stay with stations and moons.** A ship flying free near a planet or moon is carried along with it, and stepped accurately at any time speed. Before, a ship left beside a station slid tens or hundreds of kilometres off it in an hour. Settings: Orbits, `CarriedGravity` and `AccurateStep`.
+- **Hold station flies the ship.** The autopilot matches the target's speed with your thrusters or rotors, then keeps the ship within about 2 m in orbit. Beside a Venus cloud city it holds you up against gravity, given the thrust: the throttle slider is its limit, so turn it up. Holding costs gas, about 20 kg an hour for an 85 t ship in low orbit. Setting: Orbits, `HoldStation`.
+- **True velocities, and clean releases.** Speeds shown beside a station no longer flicker, and coming off an orbit no longer kicks the ship. Settings: Orbits, `FreshVelocity`, `ConsistentGravity` and `CleanRelease`.
+- **More traffic round the Venus cloud stations.** Ships that fly on rotors alone launch where their rotors can hold them, turn down jobs above the air, and fly when they leave their course. Ships that dock and leave play no longer fall through the planet. Settings: Traffic.
 
-## 0.19.0
+**Time skips**
 
-Test build. Not released.
+- **Skipped hours count.** Rooms, walls, tanks, equipment heat, heaters, coolers and thermostats carry on through a fast-forward as they would in play, and equipment in a hot room wears. Heaters and coolers are charged the electricity they really used on the way. Batteries' own heat, breathing, scrubbers, fires and leaks are still left out. Setting: TimeSkip, `Simulate`.
+- With Able Spacer, someone on watch stops the skip when a device breaks down in the heat or a room gets dangerously hot or cold.
 
-- **Backdrops for worlds that had none.** Io, Callisto, Rhea, Iapetus, Dione, Tethys, Enceladus, Mimas, Triton, Vesta and Pluto have paintings of their own, and ten far dwarf worlds and large asteroids borrow them in their own colours. Before, you saw their planet or empty space. Their reflected light on your ship has their colour too. The mod is about 4 MB larger again.
+**Heat, gas and suits**
 
-## 0.18.0
-
-Test build. Not released.
-
-- **True views of every world.** Mercury, Earth, Luna, Mars, Ceres, Jupiter, Europa, Ganymede, Saturn, Titan, Uranus and Neptune are now drawn as Venus is: they grow as you come closer, are lit from where the sun really is, and have a view of their own from low orbit. Saturn has rings that pass in front of it and behind it, with its shadow across them. Moons without air have no glow, and coming down over them you see the ground. The mod is about 8 MB larger for the paintings.
-
-## 0.17.3
-
-Test build. Not released.
-
-- **Fix: blocky clouds.** The clouds of Venus are smoothed, where on a large screen their square pixels showed.
-
-## 0.17.2
-
-Test build. Not released.
-
-- **Fix: Venus blinking out for a frame** while time is skipped fast.
-
-## 0.17.1
-
-Test build. Not released.
-
-- **Fix: black sky at Venus.** With `TrueViews` on, the stars and Venus could be missing altogether. Venus is now drawn in a sturdier way, and if nothing shows, the game's own picture comes back by itself.
-
-## 0.17.0
-
-Test build. Not released.
-
-- **Air colours the sunlight on your ship.** Warm yellow in the clouds of Venus, orange when the sun is low, and other colours for the other worlds: Mars has blue sunsets. The light changes smoothly on the way down, where the game changes it all at once, and fades at sunset. The Venus stations look warmer, without the game's blue shadows. Setting: Sun, `AirLight`.
-- **Whiter sunlight in space, and yours to choose.** `SpaceSunWarmth` runs from pure white (0) to the game's yellow (1) and beyond. `SpaceSunBrightness` sets how bright it is.
-- **Moonlight.** A planet or moon close by throws sunlight back onto your ship, in its own colour: strong low over the day side of Venus, faint from Jupiter, nothing from a dark side. Setting: Sun, `Moonlight`.
-- **Venus is drawn where it really is.** It moves round the screen as you go round it, so its lit side, the sun and the moonlight agree.
-
-## 0.16.0
-
-Test build. Not released.
-
-- **Venus as you would really see it.** The game shows a globe of one size at every distance and then cuts to clouds. Now Venus grows as you come closer, and is lit from where the sun really is: full by day, half-lit at the day-night line, and with a thin glowing ring of haze when the sun is behind it. From low orbit you look down on the cloud tops. Going down, haze closes in and clears into the clouds round the stations, which now drift, and stream past faster the faster you fly. By night the clouds are dark. Only the picture changes. Setting: Planets, `TrueViews`, on as standard. The other planets still have the game's own pictures.
-
-## 0.15.0
-
-Test build. Not released.
-
-- **Smooth air.** The air of every planet now thins steadily with height. The game keeps the pressure at a few heights and draws straight lines between them, so its air was too thick in between and most planets' air ended in a wall. Each planet's air is still as deep as in the game, and the pressure at the game's own heights is unchanged. Drag and heating now start faintly and build. Rotors hold up a little better in thin air to make up for it: with rotors in auto, ceilings over Venus are within about 12 km of the old ones. The lightest ships flown by hand can hover about 20 km higher than before.
-- **Realistic heights, if you want them.** Setting: Atmosphere, `RealHeights`, off as standard. On, the air of Venus, Earth, Mars, Titan and the giant planets is as deep as measured: about 118 km over Venus, where the game has 350. The nav map's band of air follows. It is harder flying. Ships brake much lower and much harder, a drop from high up can kill the crew, and rotors reach only about 100 km above Venus (`RotorThinAir` sets how far).
-
-## 0.14.1
-
-Test build. Not released.
-
-- **For other mods: a ship's orbit can be stepped from outside** (`OrbitFrame`), which Flight Plan uses when time is skipped. Nothing changes without a mod that uses it.
-
-## 0.14.0
-
-Test build. Not released.
-
-- **Ready for coolers that share a radiator**, which Torchship 0.8.0 adds. The radiator settles at one temperature, where it sheds the heat and the electricity of every cooler on it and any sunlight. So it runs hotter than with one cooler, and each cooler draws more power. At its limit every cooler gets the same share of what it wants. A cooler with a radiator of its own, and the stock cooler, work exactly as before.
-- **The "View" line's help says what a blocked view does.** A blocked radiator sheds less, so it runs hotter, and the cooler draws more power because of that.
-
-## 0.13.0
-
-Test build. Not released.
-
-- **Radiators need a clear view of space.** A cooler's radiator that faces your own hull, a docked ship or another radiator within 10 tiles now sheds less heat, so it runs hotter and the cooler draws more power. The check is generous. Up to a quarter of the view blocked costs nothing, so an ordinary flank, a mast or a neighbour in the same row changes nothing. In a yard walled in all round the radiator keeps half its view: a full-size cooler there moves 2.9 of its 3 kW, for 3.4 kW of power instead of 1.3. It does not apply on the ground, where radiators are on the upper hull. In an atmosphere it takes away only the heat the radiator sheds by glowing, not what the air carries off. The item info panel has a new "View" line on a cooler with an outside radiator. Setting: Coolers, `RadiatorClearance`.
-- **Ready for coolers and radiators that come apart.** Torchship 0.7.0 adds coolers that stand in one wall with their radiator in another. Ad Aspera works them out as it does the stock cooler. On its own Ad Aspera adds no parts.
-- **For other mods: insulating jackets with a cooling head on gas vessels** (`TankJackets`), which Torchship's cooling sleeves use. Nothing changes without a mod that uses it.
-- **Pressing Accept at the refuel kiosk without buying gas leaves your gas alone.** It used to bring the first bottle or tank of each kind to room temperature, and let gas out of it if it was then over its rating.
-- **The refuel kiosk no longer takes gas out of a tank that is over its rating.** The game did, on any Accept, whether or not you bought gas. A tank filled cold that had since warmed up could lose a third of its load. Now it keeps what it holds and is given no more.
-
-## 0.12.12
-
-Test build. Not released.
-
-- **The big nitrogen tank is lighter: 4.0 t empty, not 6.7 t.** The 7x7 tank is built into the deck, so the deck framing it stands in for now comes off its weight. Tanks already in your save change the first time you play it. This is a first figure and may change. Bottles and canisters weigh what they did. Setting: Thermal, `TankWeights`.
-
-- **EVA suits clear CO2 wherever you stand.** A suit's scrubber now keeps the CO2 it takes out of your helmet in its own filter, as real suits do. The game's scrubber had to hand it to the compartment you stood in, or to a bottle or canister lying at your feet, and where it found neither it stopped altogether: the suit showed nothing wrong while CO2 built up in the helmet (seen while mining an asteroid). It takes what the game's takes when it works, all of it every second, and suits that also filter CO, acid, ammonia and smoke do the same with those. Setting: Crew, `SuitScrubber`.
-- **Suit CO2 log.** If anyone sealed in a suit has more than 0.8 kPa of CO2 in their helmet, what the suit's air pumps are doing and where the wearer stands go to `AdAsperaLog.jsonl` every 10 seconds, with a line in the BepInEx log, so the cause can be found. Setting: Debug, `SuitCO2Log`.
-
-- **More traffic round the Venus cloud stations.** About a third of the scavengers the cloud stations send out (the Sundancer among them) fly on lift rotors alone, with no thrusters, and the game kept losing them: some were launched hundreds of km above the clouds and fell, and others were sent on jobs up to the orbital station or its derelicts, where they had nothing to fly on and were given up with their pilots. Now a rotor ship launches just above its home station when its launch spot is too high for its rotors, and turns down jobs where the air is too thin to hold it up. Setting: Traffic, `RotorShipsStayInAir`.
-- **Rotor ships fly when they leave their course.** Pulling away from a station, dodging another ship or closing on a target off its plotted course, a ship with rotors and no thrusters had no thrust at all and fell, even in thick air. It now flies on its rotors, with the game's own piloting. Setting: Traffic, `RotorHandFlying`.
-- **Ships that dock and leave play stay at the station.** An AI ship that docks at a station and is taken out of play used to carry on falling: at a cloud station or a ground station it went through the planet and out into space. It now waits beside the station until the game uses it again. Ships already flung away in your save come back as soon as you play it. Setting: Traffic, `ParkedShips`.
-
-- **Orbits: ships stay with stations and moons.** A ship flying free near a planet or moon is now carried along with it, as stations, derelict fields and docked ships always were. Before, it felt a steady push away from everything orbiting with it (about 6 mm/s² near Earth, 11 near Venus, 25 near Titan, 110 near Ganymede), and slid away from stations and off its orbit: kilometres in minutes near the moons of Jupiter and Saturn. Left alongside a station at normal speed, a ship now ends an hour a few kilometres off it in low Earth or Venus orbit instead of 90 to 190 km, and a few hundred metres off round Titan or Ganymede instead of hundreds of kilometres. The pull, the gravity felt aboard and plotted courses are unchanged. Setting: Orbits, `CarriedGravity`.
-- **Orbits: steady at any time speed.** The game steps a free ship with one pull held fixed for the whole frame, taken from where the ship was at the start of the frame to where the planet will be at its end. At 16x every frame is 16 times longer, and a ship left alongside a station in low orbit slid 110 to 220 km off it in an hour (Earth, Venus, the Moon), and a few km at normal speed. Now each frame is stepped with the pull worked out properly across it: a ship co-orbiting with a station ends an hour within about 5 m of it, at normal speed or 16x, round any planet or moon. Thrust, the gravity felt aboard, AI flying, plotted courses and everything on a fixed orbit are as before. Super fast-forward is left to the game. Setting: Orbits, `AccurateStep`.
-- **Hold station uses less gas.** With nothing pushing the ship off station any more, the hold-station autopilot needs about 20 kg an hour for an 85 t ship in low orbit, at normal speed or 16x, instead of 40 at normal speed and 150 at 16x.
-- **Orbits: true velocities.** Planets, moons, stations and your coasting ship report the velocity they really have at that moment, worked out from their orbit. The game measured it over the last second and refreshed it only every second and a half, so near a planet it was several m/s out and changed in steps: relative speed to a station flickered, and coming off an orbit could kick the ship. Nothing moves: positions are exactly the game's. Setting: Orbits, `FreshVelocity`.
-- **Orbits: one gravity.** When the game fits an orbit to a coasting ship it used gravity about 1.6% stronger than the gravity that actually pulls it, so the ship slowly left the path it had been flying. The fitted orbit now uses the same strength. This covers your coasting ship (and on game 1.1.0.7 the ships docked to it), and on 1.1.0.7 every ship the game holds on an orbit through a super fast-forward, AI ships and drifting derelicts included: they now come out of the skip on the path they were coasting on. Stations, planets and derelict fields move exactly as before. Setting: Orbits, `ConsistentGravity`.
-- **Orbits: clean release.** Firing thrusters after coasting, undocking from a station, or coming out of a super fast-forward, a ship leaves with the orbit's true velocity at that moment. On game 1.1.0.7 a docked group coasting together leaves as one, every ship in it with the same velocity. Setting: Orbits, `CleanRelease`.
-- **Hold station flies the ship.** The nav station's hold-station autopilot now matches the target's speed with the thrusters, then keeps the ship where that leaves it, within about 2 m, coasting between short puffs. The game's set your speed to the target's outright on one axis, did nothing within about 1.5 m/s, and let the ship wander a kilometre or two an hour. Holding still costs gas, as any flying does: about 20 kg an hour for an 85 t ship in low orbit (more without `CarriedGravity` and `AccurateStep`). The throttle slider is its limit, as before. Only your own ship; AI ships keep the game's. Setting: Orbits, `HoldStation`.
-
-- **A hot room is not called out skip after skip.** Once the watch has called out a room as too hot or too cold, or a device as shut down in the heat, later skips measure from where it stood at that call-out instead of from their own start, so it is news again only after another 3 K the wrong way, or after it has come back inside the limits and gone out again. Kept for the session. With Able Spacer 0.11.6 these are call-outs for attention only: no emergency, no helmets.
-
-- **A skip is stopped by change, not by the ship as it stands.** A room drifting a fraction of a degree past freezing (273.5 K to 273.1 K, say) stopped the skip. Now a room is watched only with at least 50 kPa of air in it (a pumped-down airlock or a room in vacuum never is), and counts only once it is out of limits having moved at least 3 K the wrong way since the skip began, whether it started inside the limits or already outside them. Cold counts only in a room with a bunk, a seat or a nav station in it, or someone in it. Each finding now carries the room or device, its room, and the values against the limits, which Able Spacer 0.10.13 writes to the log.
-- **Skipped hours count.** In a fast-forward, rooms, walls, tanks, equipment heat, heaters and coolers, and air moving between rooms carry on as they would in play, so rooms end the skip at the temperature they would have reached. Equipment running in a hot room wears and shuts down as in play, so a long burn can now end with something worn or broken. Batteries, breathing, scrubbers, fires and leaks are still left out. Setting: TimeSkip, `Simulate`.
-- **Thermostats are followed through a skip.** A heater or cooler wired to a thermostat switches on and off as the thermostat would, by its own setpoint and deadband (the Signals plate's, or the game's 296 to 299 K), so a room still warming up or cooling down carries on to its band and then cycles in it. Rooms without their own heater or cooler follow their neighbours through open doors. Nothing holds a room in its band: a cooler moves only what its radiator can shed, so a room with more heat coming in than that keeps climbing, as in play. Anything wired to another kind of source stays as it was when the skip began.
-- **The sun moves with you.** Sunlight on the hull and radiators follows the ship's distance from the sun through the skip, from its plotted course: falling sunward on a burn, it gets stronger by the hour.
-- With Able Spacer 0.10.4, someone on watch stops the skip in the hour a device breaks down or shuts down in the heat, or a compartment gets dangerously hot or cold.
+- **Radiators need a clear view of space.** A cooler's radiator facing your own hull, a docked ship or another radiator within 10 tiles sheds less, so the cooler draws more power. An ordinary flank costs nothing.
+- **EVA suits clear CO2 wherever you stand.** The game's scrubber could stop without a word in open space or on an asteroid. Setting: Crew, `SuitScrubber`.
+- **The refuel kiosk leaves your gas alone** when you press Accept without buying any, and no longer takes gas out of a tank that is over its rating.
+- **The big nitrogen tank is lighter:** 4.0 t empty, not 6.7 t.
+- **Fix: air through a door no longer makes or loses heat** in a long step, such as a time skip.
+- **Fix: ships no longer cook in the game's ship editor.** It puts them at the middle of the sun; sunlight is now left out there.
 
 ## 0.12.0
 

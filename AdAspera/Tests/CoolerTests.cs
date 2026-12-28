@@ -312,12 +312,47 @@ internal static class CoolerTests
         return rows.ToArray();
     }
 
+    /// <summary>Air through a door: the heat in the two rooms together stays what it was, however long the step.</summary>
+    private static void Doors()
+    {
+        double worst = 0.0;
+        foreach (double nB in new[] { 0.0, 0.01, 5.0, 40.0, 400.0 })
+            foreach (double tB in new[] { 150.0, 250.0, 300.0, 420.0 })
+                foreach (double share in new[] { 0.0, 0.01, 0.5, 1.0 })
+                    foreach (double mix in new[] { 0.0, 0.01, 0.5, 1.0 })
+                        foreach (bool aHigh in new[] { true, false })
+                        {
+                            double nA = 40.0, tA = 300.0, bulk = share * 0.5 * (aHigh ? nA : nB), dA, dB;
+                            Exchange.Heat(nA, tA, nB, tB, aHigh, bulk, mix, out dA, out dB);
+                            double a = aHigh ? nA - bulk : nA + bulk, b = aHigh ? nB + bulk : nB - bulk;
+                            worst = Math.Max(worst, Math.Abs(a * (tA + dA) + b * (tB + dB) - nA * tA - nB * tB) / (nA * tA + nB * tB));
+                            double lo = Math.Min(tA, tB) - 1e-9, hi = Math.Max(tA, tB) + 1e-9;
+                            if (nB > 0.0 && (tA + dA < lo || tA + dA > hi || tB + dB < lo || tB + dB > hi)) True("a door leaves a room hotter or colder than either was", false);
+                        }
+        True("air through a door makes or loses heat: " + worst.ToString("E1"), worst < 1e-12);
+        // Equal rooms, 100 kPa at 300 K and 10 kPa at 250 K, wide open for long enough: one temperature for both.
+        double p = 100.0 / 300.0, q = 10.0 / 250.0, flow = 90.0 / (300.0 * 2.0), da, db;
+        Exchange.Heat(p, 300.0, q, 250.0, true, flow, 1.0, out da, out db);
+        Near("door, the full room", 300.0 + da, (100.0 + 10.0) / (p + q), 1e-9);
+        Near("door, the empty room", 250.0 + db, (100.0 + 10.0) / (p + q), 1e-9);
+    }
+
+    private static void Skips()
+    {
+        Near("a skip it ran a quarter of", Exchange.Charge(21600.0, 6.0, 21600.0, 0.0011), 6.0, 1e-9);
+        Near("no skip worked through", Exchange.Charge(21600.0, 0.0, 0.0, 0.001), 21.6, 1e-9);
+        Near("a gap longer than what was worked through", Exchange.Charge(7200.0, 2.0, 3600.0, 0.001), 5.6, 1e-9);
+        Near("a gap cut short", Exchange.Charge(1800.0, 2.0, 3600.0, 0.001), 1.0, 1e-9);
+    }
+
     private static int Main()
     {
         SameAsBefore();
         Tables();
         Sharing();
         Clear();
+        Doors();
+        Skips();
         Console.WriteLine();
         Console.WriteLine(_passed + " passed, " + _failed + " failed");
         return _failed == 0 ? 0 : 1;

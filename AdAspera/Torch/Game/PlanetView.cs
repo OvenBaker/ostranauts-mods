@@ -39,7 +39,13 @@ namespace AdAspera
         private static bool seen;
         private static readonly HashSet<string> visited = new HashSet<string>();        // worlds the log has a line about
         private static float looked;                // and once a minute after that, whether it has gone black
-        private static int blacks;
+        // A world that comes out black three looks running, a second apart, is left to the game's own picture until the game is started again.
+        private static readonly Dictionary<string, int> blacks = new Dictionary<string, int>();
+        private const int Blacks = 3;
+        // When each picture was last wanted. One not wanted for five minutes is let go, and made again if the ship comes back.
+        private static readonly Dictionary<string, float> wanted = new Dictionary<string, float>();
+        private const float Keep = 300f;
+        private static float swept;
         // A single odd frame, as in a fast time skip, must not blink the planet away: the last good view stands in for a moment.
         private const int Patience = 6;             // frames
         private static PlanetScene.Body lastBody;
@@ -57,6 +63,7 @@ namespace AdAspera
             bool pushed = false;
             try
             {
+                if (Time.unscaledTime - swept > 30f) Sweep();
                 string scene = ParallaxController.ActiveParallax;
                 CondOwner crew = CrewSim.GetSelectedCrew();
                 Ship ship = crew != null ? crew.ship : null;
@@ -81,6 +88,8 @@ namespace AdAspera
                     if (CrewSim.system.aBOs.TryGetValue(b.Parent, out over) && over != null && (over.strParallax == scene || over.strGravParallax == scene)) { body = b; bo = its; most = radii; }
                 }
                 if (body == null && recent && ship == lastShip && CrewSim.system.aBOs.TryGetValue(lastBody.Name, out bo) && bo != null) { body = lastBody; if (odd == null) odd = "scene " + scene; }
+                int dark;
+                if (body != null && blacks.TryGetValue(body.Name, out dark) && dark >= Blacks) return;
                 double wx, wy, r;
                 if (body == null || !CrewSim.system.aBOs.TryGetValue("Sol", out sol) || sol == null || !Sun.Bearing(ship, out wx, out wy, out r)) return;
 
@@ -123,8 +132,9 @@ namespace AdAspera
                 if (then != null) Build(far, planet, then, pixel);
 
                 // Something large should show: the disc, or haze and cloud all over.
-                bool large = now.R > 0.08 || now.Veil > 0.5, again = seen && now.R > 0.05 && blacks < 3 && Mathf.Abs(Time.unscaledTime - looked) > 60f;
-                bool look = large && (!seen || !visited.Contains(body.Name)) || again;
+                // Only where the sun lights most of what is seen: the night side is meant to be black.
+                bool large = (now.R > 0.08 || now.Veil > 0.5) && now.CosPhase > 0.3;
+                bool look = large && (!seen || Mathf.Abs(Time.unscaledTime - looked) > (visited.Contains(body.Name) && !blacks.ContainsKey(body.Name) ? 60f : 1f));
                 string had = look ? Look(to) : null;
                 float ztest = Shader.GetGlobalFloat(ZTest);
                 GL.PushMatrix(); pushed = true;
@@ -176,7 +186,13 @@ namespace AdAspera
                     string got = Look(to);
                     bool black = got.StartsWith("0 "), known = seen;
                     looked = Time.unscaledTime;
-                    if (black && known) blacks++;
+                    if (!black) blacks.Remove(body.Name);
+                    else if (known)
+                    {
+                        blacks.TryGetValue(body.Name, out dark);
+                        blacks[body.Name] = dark + 1;
+                        if (dark + 1 >= Blacks) Plugin.Log.LogWarning("Planet view: " + body.Name + " came out black " + Blacks + " times running, so the game's own picture is used there until the game is started again.");
+                    }
                     if (black || visited.Add(body.Name)) Plugin.Log.LogInfo("Planet view of " + body.Name + ", way " + (way + 1) + ": " + (black ? "nothing was drawn" : "drawn") + ". Lit points of 576: the game's " + had + ", ours " + got + ". " + scene + ", "
                         + (d * 149597872.0 - body.RadiusKm).ToString("0") + " km up, radius " + now.R.ToString("0.000") + ", centre " + now.Cy.ToString("0.000") + ", phase " + now.CosPhase.ToString("0.00") + ", low " + now.LowBlend.ToString("0.00")
                         + ", haze " + now.Veil.ToString("0.00") + "/" + now.Cloud.ToString("0.00") + ", screen " + to.width + "x" + to.height + ", " + SystemInfo.graphicsDeviceType + ", " + QualitySettings.activeColorSpace
@@ -357,6 +373,29 @@ namespace AdAspera
         private static readonly Dictionary<string, Copy> soft = new Dictionary<string, Copy>();
         private static int handed;
 
+        /// <summary>Lets go of the pictures not wanted for a while: a world's take tens of megabytes.</summary>
+        private static void Sweep()
+        {
+            swept = Time.unscaledTime;
+            List<string> old = null;
+            foreach (KeyValuePair<string, float> k in wanted) if (swept - k.Value > Keep) (old ?? (old = new List<string>())).Add(k.Key);
+            if (old == null) return;
+            foreach (string name in old)
+            {
+                Copy c;
+                Texture2D t;
+                if (soft.TryGetValue(name, out c))
+                {
+                    if (c.Picture == null) continue;            // still being made, or the game's own is used: nothing of ours to free
+                    UnityEngine.Object.Destroy(c.Picture);
+                    soft.Remove(name);
+                    handed--;
+                }
+                if (pictures.TryGetValue(name, out t)) { if (t != null) UnityEngine.Object.Destroy(t); pictures.Remove(name); }
+                wanted.Remove(name);
+            }
+        }
+
         private static void Ready(PlanetScene.Body body)
         {
             Ask(body.Sky, body.Mirror);
@@ -377,6 +416,7 @@ namespace AdAspera
 
         private static void Ask(string name, bool mirror)
         {
+            wanted[name] = Time.unscaledTime;
             if (soft.ContainsKey(name)) return;
             Copy c = new Copy();
             soft[name] = c;
@@ -399,6 +439,7 @@ namespace AdAspera
         private static Texture2D Soft(string name)
         {
             Copy c;
+            wanted[name] = Time.unscaledTime;
             return soft.TryGetValue(name, out c) && c.Picture != null ? c.Picture : Stock(name);
         }
 
@@ -409,6 +450,7 @@ namespace AdAspera
         {
             Texture2D t;
             string name = b.Shape;
+            wanted[name] = Time.unscaledTime;
             if (pictures.TryGetValue(name, out t) && t != null && outlines.ContainsKey(b.Globe)) return t;
             Texture2D colour = Load(b.Globe, false), mask = Load(name, false);
             try
@@ -430,6 +472,7 @@ namespace AdAspera
         private static Texture2D Ours(string name)
         {
             Texture2D t;
+            wanted[name] = Time.unscaledTime;
             if (pictures.TryGetValue(name, out t) && t != null) return t;
             t = Load(name, true);
             pictures[name] = t;

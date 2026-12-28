@@ -1,6 +1,12 @@
 # Able Spacer: changelog
 
-What changed for players in each version, newest first. For game version 1.1.0.7 (also runs on 1.1.0.4).
+What changed for players in each version, newest first. For game version 1.1.0.13.
+
+## 0.11.31
+
+Test build. Not released.
+
+- **Work lamps floating in space.** If you clipped work lamps to suits with the Hands Free Lamp mod and then removed it, the lamps people were wearing hung in space round your ship. They now go into a pocket or bag of whoever wore them, or are removed if there is no room. With that mod installed nothing changes.
 
 ## 0.11.30
 

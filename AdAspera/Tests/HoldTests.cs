@@ -50,6 +50,7 @@ internal static class HoldTests
         public float CapShare;
         public double Afull = AFullAU;         // AU/s2 for full thrust on one axis
         public bool Carried;                   // CarriedGravity (0.12.8): the ship carried along with the planet's own motion
+        public bool Hover;                     // the thing held on hangs in place over the body, as a cloud city does
         public bool Accurate;                  // AccurateStep (0.12.9): the mod's Verlet correction after the step
 
         public void Body(double t, out double ex, out double ey, out double evx, out double evy)
@@ -63,7 +64,7 @@ internal static class HoldTests
         {
             double ex, ey, evx, evy;
             Body(t, out ex, out ey, out evx, out evy);
-            double n = Math.Sqrt(G * EarthMass / (R * R * R));
+            double n = Hover ? 0.0 : Math.Sqrt(G * EarthMass / (R * R * R));
             x = ex + R * Math.Cos(n * t); y = ey + R * Math.Sin(n * t);
             vx = evx - R * n * Math.Sin(n * t); vy = evy + R * n * Math.Cos(n * t);
         }
@@ -199,10 +200,20 @@ internal static class HoldTests
 
     // Ad Aspera's: HoldStation.Run's step with the mod's HoldLaw.
     internal static Result Mod(Type lawType, double rKm, double ts, double fps, double offset, double speed, double seconds,
-                               double dtOverride = 0, float capShare = -1, double tank = Tank, double thrustScale = 1, bool carried = false, bool accurate = false)
+                               double dtOverride = 0, float capShare = -1, double tank = Tank, double thrustScale = 1, bool carried = false, bool accurate = false, bool hover = false, bool told = true)
     {
         Sim s = Start(rKm, ts, fps, offset, speed, dtOverride, carried);
         s.Accurate = accurate;
+        if (hover)
+        {
+            double x0, y0, vx0, vy0, x1, y1, vx1, vy1;
+            s.Station(0, out x0, out y0, out vx0, out vy0);
+            s.Hover = true;
+            s.Station(0, out x1, out y1, out vx1, out vy1);
+            s.Sx += x1 - x0; s.Sy += y1 - y0; s.Vx += vx1 - vx0; s.Vy += vy1 - vy0;
+        }
+        MethodInfo pull = lawType.GetMethod("Pull", BindingFlags.Static | BindingFlags.NonPublic);
+        var pulled = new object[7];
         if (capShare >= 0) s.CapShare = capShare;
         s.GasLeft = tank;
         s.Afull = AFullAU * thrustScale;
@@ -211,7 +222,7 @@ internal static class HoldTests
         FieldInfo anchored = lawType.GetField("Anchored", BindingFlags.Instance | BindingFlags.NonPublic);
         FieldInfo ax = lawType.GetField("AnchorX", BindingFlags.Instance | BindingFlags.NonPublic);
         FieldInfo ay = lawType.GetField("AnchorY", BindingFlags.Instance | BindingFlags.NonPublic);
-        var io = new double[11];
+        var io = new double[13];
         var r = new Result();
         double full = s.Afull * M;
         bool wasAnchored = false;
@@ -227,6 +238,15 @@ internal static class HoldTests
             io[2] = (s.Vx - tvx) * M; io[3] = (s.Vy - tvy) * M;
             io[4] = s.RcsX * M; io[5] = s.RcsY * M;
             io[6] = full; io[7] = s.CapShare;
+            if (told)
+            {
+                double ex0, ey0, evx, evy;
+                s.Body(s.T, out ex0, out ey0, out evx, out evy);
+                pulled[0] = G * EarthMass * M * M * M; pulled[1] = (s.Sx - ex0) * M; pulled[2] = (s.Sy - ey0) * M;
+                pulled[3] = (tvx - evx) * M; pulled[4] = (tvy - evy) * M;
+                pull.Invoke(null, pulled);
+                io[11] = (double)pulled[5]; io[12] = (double)pulled[6];
+            }
             step(s.Dt, io);
             for (int i = 0; i < 11; i++) if (double.IsNaN(io[i]) || double.IsInfinity(io[i])) r.Nan = true;
             bool coast = io[10] != 0.0;
@@ -373,6 +393,32 @@ internal static class HoldTests
     }
 
     // 6.3 The hold at its limits: long frames, too little thrust, no gas, full throttle.
+    /// <summary>Beside something that hangs in place in full gravity (a Venus cloud city): 9.6 m/s2 of it, more than the measured push may ever reach.</summary>
+    internal static void RunHover(Assembly mod, Action<bool, string> check)
+    {
+        Type law = mod.GetType("AdAspera.HoldLaw", true);
+        double g = G * EarthMass * M * M * M / (6371000.0 * 6371000.0);
+        Console.WriteLine("Hovering beside a cloud city: " + g.ToString("F2") + " m/s2 of gravity, thrust for 20 m/s2 a side, half an hour.");
+        double scale = 20.0 / AFull;
+        foreach (bool carried in new[] { false, true })
+            foreach (double ts in new[] { 1.0, 16.0 })
+                foreach (double fps in new[] { 30.0, 144.0 })
+                    foreach (double v in new[] { 0.0, 5.0, 50.0 })
+                    {
+                        Result b = Mod(law, 6371.0, ts, fps, 500, v, 1800, 0, 1f, 1e9, scale, carried, false, true);
+                        string what = "x" + ts + ", " + fps + " fps, " + v + " m/s" + (carried ? ", carried" : "");
+                        Console.WriteLine("  " + what + ": holding from " + b.AnchorTime.ToString("F0") + " s, " + b.FinalDist.ToString("F1") + " m off at the end (from 500), fastest " + b.MaxVAll.ToString("F1") + " m/s.");
+                        check(b.Anchored && !b.Nan && !b.Diverged && b.FinalDist < 500.0 + 60.0 + 12.0 * v && b.MaxVAll < v + 6.0, "hold station does not hold beside a cloud city (" + what + ")");
+                    }
+        Result blind = Mod(law, 6371.0, 1, 30, 500, 0, 600, 0, 1f, 1e9, scale, false, false, true, false);
+        Console.WriteLine("  Without being told of the pull (0.12.6 to 0.21.0): " + blind.FinalDist.ToString("F0") + " m off after ten minutes, fastest " + blind.MaxVAll.ToString("F0") + " m/s.");
+        check(blind.FinalDist > 1000.0, "the hover test does not show the fault it is there for");
+        // Too little thrust to stay up: it sinks, without going wild.
+        Result weak = Mod(law, 6371.0, 1, 30, 500, 0, 60, 0, 1f, 1e9, 5.0 / AFull, false, false, true);
+        Console.WriteLine("  Thrust for 5 m/s2: " + weak.FinalDist.ToString("F0") + " m off after a minute, thrust at most " + weak.MaxF.ToString("F2") + " of full.");
+        check(!weak.Nan && weak.MaxF <= 1.0001, "hold station without the thrust to hover went wild");
+    }
+
     internal static void RunLimits(Assembly mod, Action<bool, string> check)
     {
         Type law = mod.GetType("AdAspera.HoldLaw", true);
