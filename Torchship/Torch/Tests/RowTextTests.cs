@@ -77,12 +77,20 @@ internal static partial class TorchTests
         };
     }
 
+    /// <summary>The rows the game itself makes for a condition of ours, copied from its own liquids: the amount to three places, and its unit.</summary>
+    private static readonly Dictionary<string, string> Liquids = new Dictionary<string, string>
+    {
+        { "Peroxide (Liquid)", (PeroxideModel.TankFull - 0.001).ToString("0.###") + "kg" },
+        { "Liquid Deuterium", 9999.999.ToString("0.###") + "kg" },           // a full tank holds 6,500
+    };
+
     private static void RowChecks()
     {
         Console.WriteLine("Info panel rows: every text beside its label, by the widths in the game's font");
         // The text the author saw run over, and the one row that is all label and little value.
         True("the scoop's old airspeed line is found too long, by about 30", !RowBox.Fits("Airspeed", "612 m/s, air at the coolers 493 K") && Math.Abs(RowBox.Width("612 m/s, air at the coolers 493 K") - RowBox.Room("Airspeed") - 29.6) < 1.0);
         Dictionary<string, string[]> rows = RowTexts();
+        foreach (KeyValuePair<string, string> l in Liquids) rows.Add(l.Key, new[] { l.Value });
         List<string> over = new List<string>();
         double least = double.MaxValue; string tightest = null;
         foreach (KeyValuePair<string, string[]> row in rows)
@@ -99,6 +107,7 @@ internal static partial class TorchTests
         foreach (string file in Directory.GetFiles("Torchship/Torch/Game", "*.cs"))
         {
             string code = File.ReadAllText(file);
+            foreach (Match m in Regex.Matches(code, "\\bShown\\(b, liquid, \\w+, \"([^\"]*)\"")) made.Add(m.Groups[1].Value);
             foreach (Match m in Regex.Matches(code, "\\bRow\\(\"((?:[^\"\\\\]|\\\\.)*)\""))
             {
                 made.Add(m.Groups[1].Value);
