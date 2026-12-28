@@ -22,7 +22,7 @@ using Ostranauts.Ships.Comms;
 using UnityEngine;
 using UnityEngine.UI;
 
-internal static class YardsRun
+internal static partial class YardsRun
 {
     private const BindingFlags Any = BindingFlags.Static | BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
     private const string Hull = "ItmTsKioskLangdonPhillips", Refit = "ItmTsKioskTitanYards", HullList = "ItmTsYardLangdonPhillips", RefitList = "ItmTsYardTitanYards";
@@ -274,7 +274,8 @@ internal static class YardsRun
         return l.aCOs.Concat(l.aLoots).ToDictionary(x => x.Substring(0, x.IndexOf('=')), x => int.Parse(x.Substring(x.LastIndexOf('x') + 1)));
     }
 
-    private const string Id = "SVIR|Huygens", File = "Station_TsHuygens", Bay = "ItmTsDeliveryBay", Fuel = "ItmKiosk01", Lift = "ItmKioskTransit03b";
+    private static string Id = "SVIR|Huygens", File = "Station_TsHuygens";      // the yard under test: MarsRun.cs changes to the other
+    private const string Bay = "ItmTsDeliveryBay", Fuel = "ItmKiosk01", Lift = "ItmKioskTransit03b";
 
     /// <summary>The drydock as its ship file has it: everything's marks on the tiles, its zones, and its bay, kiosks and lift themselves.</summary>
     private static Ship Dock()
@@ -1420,6 +1421,11 @@ internal static class YardsRun
         string why = (string)torch.GetType("Torchship.Equipment", true).GetMethod("Make", Any).Invoke(null, new object[] { true });
         Check("the mod makes its parts", why == null, why);
         torch.GetType("Torchship.Plugin", true).GetField("Log", Any).SetValue(null, log);
+        // The words of the game's own grammar, for texts with names and registrations in them.
+        DataHandler.dictVerbs = new Dictionary<string, string[]>(); DataHandler.dictJsonTokens = new Dictionary<string, JsonCustomTokens>(); DataHandler.listCustomTokens = new List<string>();
+        EquipmentTests.Read(roots, "tokens", DataHandler.dictJsonTokens);
+        typeof(DataHandler).GetMethod("UnpackTokens", Any).Invoke(null, null);
+        foreach (string n in new[] { "SHIPUnDock", "SHIPUndockAllow", "SHIPUndockDenyUnpaidFee", "SHIPMultiDockSelectAllow" }) typeof(DataHandler).GetMethod("PrepareInflectedString", Any, null, new[] { typeof(object), typeof(string) }, null).Invoke(null, new object[] { DataHandler.dictInteractions[n], DataHandler.dictInteractions[n].strDesc });
         // In the order Equipment.Define has them, and twice, as a reload of the data would.
         torch.GetType("Torchship.Airlocks", true).GetMethod("Ready", Any).Invoke(null, null);
         foreach (string t in new[] { "Availability", "Yards", "Drydock", "Yards", "Drydock" }) torch.GetType("Torchship." + t, true).GetMethod("Define", Any).Invoke(null, null);
@@ -1482,7 +1488,7 @@ internal static class YardsRun
         Sets();
         // The mod's own hooks on the game, as Plugin.Awake puts them on.
         Harmony mod = new Harmony("mod");
-        foreach (Type t in new[] { "Torchship.Drydock", "Torchship.DrydockDeck", "Torchship.OpenBerth" }.SelectMany(n => torch.GetType(n, true).GetNestedTypes(Any)).Where(t => t.GetCustomAttributes(typeof(HarmonyPatch), false).Length > 0).Concat(new[] { torch.GetType("Torchship.AirlockUnbroken", true) })) mod.CreateClassProcessor(t).Patch();
+        foreach (Type t in new[] { "Torchship.Drydock", "Torchship.DrydockDeck", "Torchship.OpenBerth", "Torchship.Transponders" }.SelectMany(n => torch.GetType(n, true).GetNestedTypes(Any)).Where(t => t.GetCustomAttributes(typeof(HarmonyPatch), false).Length > 0).Concat(new[] { torch.GetType("Torchship.AirlockUnbroken", true) })) mod.CreateClassProcessor(t).Patch();
         if (StarSystem.OnNewShipCommsMessage == null) StarSystem.OnNewShipCommsMessage = new Ostranauts.Events.OnNewShipCommsMessageEvent();
         FieldInfo social = AccessTools.Field(typeof(DataHandler), "dictSocialStats"); if (social.GetValue(null) == null) social.SetValue(null, Activator.CreateInstance(social.FieldType));
         DataHandler.dictTransit = new Dictionary<string, JsonTransit>(); EquipmentTests.Read(roots, "transit", DataHandler.dictTransit);
@@ -1494,16 +1500,20 @@ internal static class YardsRun
         dock = Dock(); cassini = Place("SVIR", true, true); yard = Place("SVIR_Shipyard", true, false); home = Place("SVIR|RES_1", true, false); mine = Place("MINE", false, true);
         stars = Sky(cassini, yard, dock, home, mine);
         crew = player; crew.AddCondAmount("IsPlayerCrew", 1.0);
-        Restocks();
-        Delivers();
-        TradesIn(roots);
-        Piles();
-        Stop(roots);
-        Kept();
-        Outside();
-        Moored();
-        Unbreakable();
-        InAndOut();
+        if (args.Length < 3)        // any third argument: the yard on the ground alone, which is much quicker
+        {
+            Restocks();
+            Delivers();
+            TradesIn(roots);
+            Piles();
+            Stop(roots);
+            Kept();
+            Outside();
+            Moored();
+            Unbreakable();
+            InAndOut();
+        }
+        Ground();
         Check("the game itself logged nothing wrong", GameLog.Bad.Count == 0, List(GameLog.Bad));
         Console.WriteLine(passed + " passed, " + failed + " failed");
         return failed == 0 ? 0 : 1;

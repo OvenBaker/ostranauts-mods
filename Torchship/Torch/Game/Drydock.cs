@@ -53,6 +53,7 @@ namespace Torchship
             }
             DrydockDeck.Define();
             OpenBerth.Define();
+            Transponders.Define();
         }
 
         /// <summary>

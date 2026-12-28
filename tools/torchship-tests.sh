@@ -72,7 +72,7 @@ start build-rail compile rail-run -main:RailRun -nowarn:0618 "${refs[@]}" -r:"$B
 start build-ring compile ring-run -main:RingRun -nowarn:0618,0436 "${refs[@]}" -r:out/Torchship.dll -r:out/AdAspera.dll -r:"$B/BepInEx.dll" -r:"$B/0Harmony.dll" Torchship/Tests/RingRun.cs Torchship/Tests/WatchTests.cs "${PARTS[@]}" "${MODELS[@]}"
 start build-wide compile wide-run -main:WideRun -nowarn:0618 "${refs[@]}" -r:"$B/BepInEx.dll" -r:"$B/0Harmony.dll" Torchship/Tests/WideRun.cs Torchship/Tests/WatchTests.cs "${PARTS[@]}" "${MODELS[@]}"
 start build-availability compile availability-run -main:AvailabilityRun -nowarn:0618 "${refs[@]}" -r:"$B/BepInEx.dll" -r:"$B/0Harmony.dll" Torchship/Tests/AvailabilityRun.cs Torchship/Tests/WatchTests.cs "${PARTS[@]}" "${MODELS[@]}"
-start build-yards compile yards-run -main:YardsRun -nowarn:0618 "${refs[@]}" -r:"$B/BepInEx.dll" -r:"$B/0Harmony.dll" Torchship/Tests/YardsRun.cs Torchship/Tests/WatchTests.cs "${PARTS[@]}" "${MODELS[@]}"
+start build-yards compile yards-run -main:YardsRun -nowarn:0618 "${refs[@]}" -r:out/AdAspera.dll -r:"$B/BepInEx.dll" -r:"$B/0Harmony.dll" Torchship/Tests/YardsRun.cs Torchship/Tests/MarsRun.cs Torchship/Tests/WatchTests.cs "${PARTS[@]}" "${MODELS[@]}"
 start build-air-data compile air-data-tests -main:AirDataTests -nowarn:0618 "${refs[@]}" $(for f in Torchship/res/ItmNavModAirData*; do echo "-res:$f,$(basename "$f")"; done) -r:out/AdAspera.dll -r:"$B/BepInEx.dll" -r:"$B/0Harmony.dll" Torchship/Tests/AirDataTests.cs Torchship/Torchship.cs Torchship/Torch/*.cs Torchship/Torch/Game/*.cs
 start build-intercept compile intercept-run -main:InterceptRun -nowarn:0618,0649 "${refs[@]}" -r:out/AdAspera.dll -r:"$B/BepInEx.dll" -r:"$B/0Harmony.dll" Torchship/Tests/InterceptRun.cs Torchship/Torchship.cs Torchship/Torch/*.cs Torchship/Torch/Game/*.cs
 start build-airlock compile airlock-tests "${ENGINE[@]}" Torchship/Tests/AirlockTests.cs
@@ -95,12 +95,14 @@ finding() { mono "$T/availability-run.exe" "$T/Torchship.dll" "$DATA" 2>"$T/avai
 standing() { mono "$T/yards-run.exe" "$T/Torchship.dll" "$DATA" 2>"$T/yards.err" || { tail -20 "$T/yards.err"; return 1; }; }
 reading() { mono "$T/air-data-tests.exe" "$DATA" 2>"$T/air-data.err" || { grep -A12 "Unhandled" "$T/air-data.err" || tail -20 "$T/air-data.err"; return 1; }; }
 meeting() { mono "$T/intercept-run.exe" "$DATA" 2>"$T/intercept.err" || { grep -A12 "Unhandled" "$T/intercept.err" || tail -20 "$T/intercept.err"; return 1; }; }
-# Huygens Drydock's plan by the game's rules, and that the ship file in the DLL is the one made from it.
+# A drydock's plan by the game's rules, and that the ship file in the DLL is the one made from it.
 drawing() {
-  python3 -B tools/station-plan.py check Torchship/ships/huygens-drydock.plan --game "$GAME" &&
-  python3 -B tools/station-plan.py build Torchship/ships/huygens-drydock.plan --game "$GAME" -o "$T/Station_TsHuygens.json" --deck "$T/TsHuygensDeck.txt" &&
-  { cmp "$T/Station_TsHuygens.json" Torchship/res/Station_TsHuygens.json && cmp "$T/TsHuygensDeck.txt" Torchship/res/TsHuygensDeck.txt || { echo "the ship file or the deck's is not the plan's: build it again with tools/station-plan.py"; return 1; }; }
+  python3 -B tools/station-plan.py check "Torchship/ships/$1.plan" --game "$GAME" &&
+  python3 -B tools/station-plan.py build "Torchship/ships/$1.plan" --game "$GAME" -o "$T/$2.json" --deck "$T/$3.txt" &&
+  { cmp "$T/$2.json" "Torchship/res/$2.json" && cmp "$T/$3.txt" "Torchship/res/$3.txt" || { echo "the ship file or the deck's is not the plan's: build it again with tools/station-plan.py"; return 1; }; }
 }
+# One after the other: the tool keeps its stand-ins in one place.
+plans() { drawing huygens-drydock Station_TsHuygens TsHuygensDeck && drawing mars-drydock Station_TsMars TsMarsDeck; }
 # The swap of stock coolers when a ship is spawned, over every stock ship that has one.
 swapping() {
   python3 tools/migration_check.py lay-out --game "$SA" --parts "$T/ships/parts" --to "$T/ships/migration-ships.json" &&
@@ -120,7 +122,7 @@ if [ -z "${EXPECT:-}" ]; then
   start yards standing
   start air-data reading
   start intercept meeting
-  start drydock-plan drawing
+  start drydock-plans plans
   # The rest read the parts, and the last of them the variations too, that ship-tests writes.
   until [ -e "$T/ships/parts.ready" ] || [ -e "$T/logs/ship.exit" ]; do sleep 0.2; done
   if [ -e "$T/ships/parts.ready" ]; then

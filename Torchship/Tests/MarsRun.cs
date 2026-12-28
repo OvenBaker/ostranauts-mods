@@ -1,0 +1,391 @@
+// The yard on the ground at Port Yangshan on Mars (DockModel.Mars), in the same stand-in game as YardsRun.cs: what differs there, which is
+// weight, air, the ground under the deck and the port it is a level of. All else is the code Huygens Drydock's sections check.
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
+using HarmonyLib;
+using Ostranauts.Core;
+using Ostranauts.Core.Models;
+using Ostranauts.ShipGUIs.MFD;
+using Ostranauts.Ships.Comms;
+using UnityEngine;
+
+internal static partial class YardsRun
+{
+    private static Ship mtrs, sub;
+
+    /// <summary>A part made, named, turned and put aboard, with a body the game can ask where it is.</summary>
+    private static CondOwner Fitted(string kind, string name, float x, float y, float turned, Ship to)
+    {
+        CondOwner co = Bodied(Thing(kind));
+        DataHandler.mapCOs.Remove(co.strID); WatchTests.Set(co, "_strID", name); DataHandler.mapCOs[name] = co;
+        co.tf.position = new Vector3(x, y, 0f);
+        co.Item.fLastRotation = turned; co.tf.rotation = Quaternion.Euler(0f, 0f, turned);
+        to.AddCO(co, true);
+        return co;
+    }
+
+    /// <summary>The level as its file has it, with its docking port, and the player's ship of ten by six near it, neither docked: as section K has them at Huygens.</summary>
+    private static Ship Moorable(out CondOwner stands, out CondOwner primary)
+    {
+        dock = Dock();
+        JsonShip js = DataHandler.dictShips[File];
+        JsonItem port = js.aItems.First(i => i.strName.StartsWith("ItmDockSys", StringComparison.Ordinal));
+        WatchTests.Set(dock, "aDockingPorts", new List<string>());
+        stands = Fitted(port.strName, "berth-1", port.fX, port.fY, port.fRotation, dock);
+        dock.json = new JsonShip { strName = Id, strRegID = Id, aItems = new JsonItem[0] };
+        Ship hers = Berth(Deck<Ship>("MINE", 14, 24, 200f, 100f), false, false);
+        hers.json = new JsonShip { strName = "MINE", strRegID = "MINE", aItems = new JsonItem[0] };
+        WatchTests.Set(hers, "aDockingPorts", new List<string>());
+        primary = Fitted("ItmDockSys02Closed", "hers-1", 206f, 90.5f, 0f, hers);
+        for (int i = 0; i < 60; i++) { CondOwner w = Bodied(Thing("ItmWallTSDO01")); w.tf.position = new Vector3(202f + i % 10, 89f - i / 10, 0f); hers.AddCO(w, true); }
+        foreach (Ship s in new[] { dock, hers }) AccessTools.Property(typeof(Ship), "objSS").SetValue(s, Orbit(s == dock), null);
+        foreach (Ship x in new[] { dock, hers }) foreach (Tile t in x.aTiles) WatchTests.Set(t.coProps, "_objShip", x);
+        return hers;
+    }
+
+    private static void Books() { AccessTools.Method(typeof(Ledger), "Init").Invoke(null, AccessTools.Method(typeof(Ledger), "Init").GetParameters().Select(x => (object)null).ToArray()); }
+
+    private static void Ground()
+    {
+        Console.WriteLine("N. The yard on the ground at Port Yangshan (the game's own weight, air, docking, replies and lift)");
+        Type model = torch.GetType("Torchship.DockModel", true), yard_ = torch.GetType("Torchship.Drydock", true), berth = torch.GetType("Torchship.OpenBerth", true), deckOf = torch.GetType("Torchship.DrydockDeck", true);
+        object mars = model.GetField("Mars", Any).GetValue(null);
+        Check("not in play, it leaves nothing in the game's lists: no level, no deck, no lift stop", !DataHandler.dictShips.ContainsKey("Station_TsMars") && !DataHandler.dictCOs.ContainsKey("ItmTsDeckMars") && !DataHandler.dictItemDefs.ContainsKey("ItmTsDeckMars") && !DataHandler.dictTransit.ContainsKey("MTRS|"));
+        WatchTests.Set(mars, "InPlay", true);
+        yard_.GetMethod("Define", Any).Invoke(null, null);
+        Id = "MTRS|Drydock"; File = "Station_TsMars";
+        real = true;
+        JsonShip js = DataHandler.dictShips[File];
+        List<string> unknown = js.aItems.Where(i => i.strName != "Compartment" && Base(i.strName) == null).Select(i => i.strName).Distinct().ToList();
+        Check("its ship file is read by the game's own reader, and every part in it is one the game or the mod has but the two counters, which are not made yet", js.aItems.Length > 1000 && js.aZones.Length == 3 && unknown.OrderBy(x => x).SequenceEqual(new[] { "ItmTsKioskHull", "ItmTsKioskRefit" }), List(unknown));
+        Func<string, int> of = k => js.aItems.Count(i => i.strName == k);
+        Check("eight bunks, four toilets, four sinks, a fridge, hot food, coffee and a locker for each bunk", of("ItmBed01") == 8 && of("ItmToilet01") == 4 && of("ItmSink01Station") == 4 && of("ItmFridge01") == 1 && of("ItmKioskOKLGFoodCart01") == 1 && of("ItmVendingMachineCoffee") == 1 && of("ItmStorageBin2x101") == 8);
+
+        // The sky of a new game, and the port where the game puts it: on Mars, at its radius.
+        Dictionary<string, JsonStarSystemSave> skies = new Dictionary<string, JsonStarSystemSave>();
+        EquipmentTests.Read(new[] { roots0 }, "star_systems", skies);
+        CondOwner stands, primary;
+        Ship hers = Moorable(out stands, out primary);
+        mtrs = Place("MTRS", true, true); sub = Place("MTRS_SUB", true, false);
+        foreach (Ship s in new[] { mtrs, sub }) AccessTools.Property(typeof(Ship), "objSS").SetValue(s, Orbit(true), null);
+        mtrs.Classification = Ship.TypeClassification.GroundStation; sub.Classification = Ship.TypeClassification.Skyscraper;
+        stars = Sky(mtrs, sub, dock, hers);
+        WatchTests.Set(stars, "dictShipOwners", new Dictionary<string, string> { { "MTRS", "Xinhua" }, { "MINE", "player" } });
+        foreach (string f in new[] { "aBOs", "dictBOHierarchy" }) WatchTests.Set(stars, f, Activator.CreateInstance(typeof(StarSystem).GetField(f, Any).FieldType));
+        WatchTests.Set(stars, "fGravAccelConstant", 2E-44f);
+        MethodInfo body = typeof(StarSystem).GetMethod("SpawnBO", Any);
+        foreach (JsonSpawnBodyOrbit b in skies["NewGame"].aSpawnBodies) body.Invoke(stars, new object[] { b });
+        StarSystem.fEpoch = 65627498854.0;
+        foreach (BodyOrbit b in stars.aBOs.Values) b.UpdateTime(StarSystem.fEpoch);
+        BodyOrbit planet = stars.aBOs["Mars"];
+        double au = 149597870.7;
+        foreach (Ship s in new[] { mtrs, sub, dock, hers }) { s.objSS.vPosx = planet.dXReal + planet.fRadiusKM / au; s.objSS.vPosy = planet.dYReal; }
+        foreach (Ship s in new[] { dock, hers }) { FieldInfo path = AccessTools.Field(typeof(ShipSitu), "aPathRecent"); path.SetValue(s.objSS, Activator.CreateInstance(path.FieldType)); }
+        // As Drydock.Open makes it.
+        dock.Classification = Ship.TypeClassification.GroundStation; dock.objSS.bGrounded = true;
+
+        // The lift, the port's page and its bill.
+        WatchTests.Set(player, "_objShip", hers); mine = hers;
+        AccessTools.Field(typeof(CrewSim), "aLoadedShips").SetValue(null, new List<Ship> { hers, dock });
+        Func<string, string, List<string>> stops = (id, kind) =>
+        {
+            CondOwner kiosk = Thing(kind); WatchTests.Set(kiosk, "_objShip", stars.GetShipByRegID(id));
+            return DataHandler.GetTransitConnections(id).GetConnectionsForKiosk(kiosk).Where(c => !c.bHide).Select(c => c.strLabelNameOptional + " > " + c.strTargetRegID).ToList();
+        };
+        string train = DataHandler.dictShips["Station_MTRS"].aItems.Select(i => i.strName).Distinct().First(n => n.StartsWith("ItmKioskTransit", StringComparison.Ordinal) && !DataHandler.GetCondTrigger("TIsTransitLift").Triggered(Thing(n)));
+        string up = DataHandler.dictShips["Station_MTRS"].aItems.Select(i => i.strName).Distinct().First(n => n.StartsWith("ItmKioskTransit", StringComparison.Ordinal) && DataHandler.GetCondTrigger("TIsTransitLift").Triggered(Thing(n)));
+        Console.WriteLine("    the lift there goes to: " + string.Join("; ", stops(Id, Lift).ToArray()));
+        Check("the port's lift and the district's each have one stop for it, and the port's train none", stops("MTRS", up).Count(x => x == "Mars Drydock > " + Id) == 1 && stops("MTRS_SUB", Lift).Count(x => x == "Mars Drydock > " + Id) == 1 && !stops("MTRS", train).Any(x => x.Contains(Id)), List(stops("MTRS", up)) + " | " + List(stops("MTRS_SUB", Lift)) + " | " + List(stops("MTRS", train)));
+        Check("its own goes to the port and to Heifei District, and nowhere else", stops(Id, Lift).Count == 2 && stops(Id, Lift).Any(x => x.EndsWith("> MTRS", StringComparison.Ordinal)) && stops(Id, Lift).Any(x => x.EndsWith("> MTRS_SUB", StringComparison.Ordinal)), List(stops(Id, Lift)));
+        Check("crew left on any of the three find their own way to the others", JsonTransit.IsTransitConnected("MTRS", Id) && JsonTransit.IsTransitConnected(Id, "MTRS_SUB") && !JsonTransit.IsTransitConnected("SVIR", Id));
+        Check("Huygens Drydock's lift is as it was", DataHandler.GetTransitConnections("SVIR").GetConnectionsForKiosk(((Func<CondOwner>)(() => { CondOwner k = Thing(Lift); WatchTests.Set(k, "_objShip", cassini); return k; }))()).All(c => c.strTargetRegID != Id));
+        object page = FormatterServices_(typeof(MFDComms));
+        Interaction reply = DataHandler.GetInteraction("STATIONMultiDockingStartAllow");
+        reply.aInverse = reply.aInverse.Where(x => x.Contains("|")).ToArray();
+        List<string> offers = ((List<Interaction>)AccessTools.Method(typeof(MFDComms), "BuildInvIas").Invoke(page, new object[] { reply, mtrs.ShipCO })).Select(i => i.strTitle).ToList();
+        Console.WriteLine("    Port Yangshan's reply offers: " + string.Join("; ", offers.ToArray()));
+        Check("asked for a dock, Port Yangshan offers itself and the yard's two ways to lie", offers.Count == 3 && offers.Contains("Mars Drydock corridor, $3,500") && offers.Contains("Mars Drydock open berth, suits, $3,500"), List(offers));
+        WatchTests.Set(stars, "_messagesEnRoute", new Dictionary<string, ShipMessage>());
+        Interaction yes = DataHandler.GetInteraction("SHIPMultiDockSelectAllow"); yes.objUs = dock.ShipCO; yes.objThem = hers.ShipCO;
+        string words = dock.Comms.SendMessage(yes, "").MessageText;
+        Console.WriteLine("    and the yard answers: " + words);
+        Check("the answer gives its class, its charge and whose fees come on top", words.EndsWith("We take ships up to Ceresmax. The berth charge is $3,500, on top of Port Yangshan's docking fees.", StringComparison.Ordinal));
+        Check("the nearest station is the port, never the yard, and computer ships are not given it to fly to", stars.GetNearestStation(dock.objSS.vPosx, dock.objSS.vPosy).strRegID == "MTRS" && !stars.GetStations().Contains(dock) && stars.GetStations().Contains(mtrs));
+
+        // Docking, either way, with weight and ground.
+        Ostranauts.Trading.MarketManager markets = WatchTests.Alive<Ostranauts.Trading.MarketManager>();
+        AccessTools.Field(typeof(MonoSingleton<Ostranauts.Trading.MarketManager>), "_instance").SetValue(null, markets); WatchTests.Set(markets, "_market", new Dictionary<string, Ostranauts.Trading.ShipMarket>());
+        GUIStationRefuel.dictPrices = new Dictionary<string, float> { { "rowFuelConnect", 28.8f }, { "rowLifeExchange", 112.33f }, { "rowPowerHookup", 28.8f }, { "rowDock", 28.8f }, { "rowDockFacilities", 11.83f } };
+        Harmony h = new Harmony("test.ground");
+        foreach (string n in new[] { "DamageOverTime", "Sparks", "UpdateCrewSkills", "CalculateLiftDrag", "CheckRoomPressure", "PostUpdate", "GravApplyCrew", "CreateRooms", "UpdatePower", "CheckLocks", "UpdateSensors", "CheckTargets", "CheckTowingBraces" })
+            h.Patch(AccessTools.Method(typeof(Ship), n), new HarmonyMethod(typeof(Stubs).GetMethod("Skip", Any)) { priority = Priority.Last });
+        h.Patch(AccessTools.Method(typeof(TileUtils), "EVAFallAwayCheck"), new HarmonyMethod(typeof(Stubs).GetMethod("Skip", Any)));
+        h.Patch(AccessTools.Method(typeof(ShipSitu), "TimeAdvance"), new HarmonyMethod(typeof(Stubs).GetMethod("Skip", Any)));
+        h.Patch(AccessTools.Method(typeof(AudioManager), "PlayCreakAudio"), new HarmonyMethod(typeof(Stubs).GetMethod("Skip", Any)));
+        CrewSim.bPoolShipUpdates = true;
+        MethodInfo tick = typeof(StarSystem).GetMethod("UpdateShip", Any);
+        Func<Ship, double> weight = s => { s.objSS.BOGreatestGrav = planet; s.objSS.BOClosest = planet; tick.Invoke(stars, new object[] { 0.1, s }); return s.Gravity; };
+        MethodInfo holds = berth.GetMethod("Holds", Any);
+        string owes = "MTRS" + DataHandler.GetString("GUI_REFUEL_PORT_SUFFIX");
+        mtrs.objSS.bIsRegion = true;
+        Func<List<LedgerLI>> bill = () => Ledger.GetUnpaidLIs(owes, "player", null, false, "MINE");
+        Func<bool> footing = () =>
+        {
+            // Bare tiles: the ring round her hull, and the deck.
+            Tile beside = hers.aTiles[2], pad = dock.aTiles[60 * dock.nCols + 10];
+            return new[] { beside, pad }.All(t => t.coProps.mapConds.Count == 0 && !t.IsEvaTileWithGravitation() && !Tile.IsFloatTile(t));
+        };
+        foreach (string way in new[] { "berth-1", "berth-1~open" })
+        {
+            bool open = way.Contains("open");
+            string where = open ? "in the open berth" : "at the corridor";
+            deckOf.GetField("laid", Any).SetValue(null, null);
+            Grounds.Clear();
+            deckOf.GetMethod("Lay", Any).Invoke(null, new object[] { dock });
+            Books();
+            hers.objSS.bGrounded = false;
+            hers.Comms.Clearance = new Clearance { TargetRegId = Id, DockID = way };
+            Ship at = CrewSim.DockShip(hers, Id, null, null, hers.Comms.Clearance);
+            Check(where + ": she lies there, billed $3,500 over the port's own fees, to Port Yangshan", at == dock && (bool)holds.Invoke(null, new object[] { hers }) == open && bill().Count(l => l.strDesc == "Mars Drydock: berth charge" && l.fAmount == 3500f) == 1 && bill().Count > 1, bill().Count + " lines");
+            double g = weight(hers), there = weight(dock);
+            Console.WriteLine("    " + where + ": " + g.ToString("0.000") + " g aboard her, " + there.ToString("0.000") + " g on the level");
+            Check("  the game gives her Mars's weight, and the level", Math.Abs(g - 0.38) < 0.01 && Math.Abs(there - 0.38) < 0.01);
+            Check("  she is on the ground: crew and goods on the bare tiles round her and on the pad stand, and do not fall away", hers.objSS.bGrounded && dock.objSS.bGrounded && footing());
+            hers.objSS.bGrounded = false;
+            Check("  which without that mark they would, by the game's own rule", hers.aTiles[2].IsEvaTileWithGravitation());
+            foreach (bool herFirst in new[] { true, false })
+            {
+                foreach (Ship x in new[] { hers, dock }) { WatchTests.Set(x, "aDocked", new Dictionary<string, Ship>()); x.ResetDockedCache(); x.objSS._dockGroup = null; x.objSS.bGrounded = false; }
+                (herFirst ? hers : dock).InitDocking(Ship.Loaded.Full);
+                Check("  loaded from a save, " + (herFirst ? "the player aboard her" : "the player on the level") + ", the same", (bool)holds.Invoke(null, new object[] { hers }) == open && hers.objSS.bGrounded && dock.objSS.bGrounded && Math.Abs(weight(hers) - 0.38) < 0.01 && footing());
+            }
+            CrewSim.UndockShip(hers, dock, false);
+            Check("  undocked she is off the ground and the level is still on it", !hers.IsDocked() && !hers.objSS.bGrounded && dock.objSS.bGrounded);
+        }
+
+        // The deck over the game's own ground.
+        List<Vector3> regolith = Grounds.Where(x => x.Key == "RegolithMars01").Select(x => x.Value.TF.position).ToList();
+        Transform pad_ = Grounds.Single(x => x.Key == "ItmTsDeckMars").Value.TF;
+        Check("the pad lies on 25 pieces of the game's own ground, edge to edge, the middle one under its middle", regolith.Count == 25 && regolith.All(v => regolith.Count(o => Math.Abs(Math.Abs(o.x - v.x) + Math.Abs(o.y - v.y) - 120f) < 0.01) >= 2) && regolith.Any(v => Math.Abs(v.x - pad_.position.x) < 1f && Math.Abs(v.y - pad_.position.y) < 1f));
+        Check("the ground is under the pad and the pad under every floor", DataHandler.dictItemDefs[DataHandler.dictCOs["RegolithMars01"].strItemDef].fZScale < DataHandler.dictItemDefs["ItmTsDeckMars"].fZScale && DataHandler.dictItemDefs["ItmTsDeckMars"].fZScale < DataHandler.dictItemDefs["ItmTsBridge"].fZScale, DataHandler.dictItemDefs[DataHandler.dictCOs["RegolithMars01"].strItemDef].fZScale + " " + DataHandler.dictItemDefs["ItmTsDeckMars"].fZScale);
+        PathResult ok = new PathResult(true);
+        Tile far = dock.aTiles[100 * dock.nCols + 10], off = dock.aTiles[24 * dock.nCols + 3];
+        Check("crew walk on the pad, and on the bare ground beside it too", far.IsWalkable(player, ok) && off.IsWalkable(player, ok) && !Tile.IsFloatTile(off));
+        CondOwner crate = Thing("ItmCrate01"); Vector3 lies; WatchTests.Set(crate.Item, "_co", crate);
+        int n0 = dock.nCols;
+        Check("goods can be put down there", TileUtils.TryFitItem(crate.Item, dock, new JsonZone { aTiles = new[] { 72 * n0 + 16, 72 * n0 + 17, 71 * n0 + 16, 71 * n0 + 17 }, strRegID = Id }, out lies));
+
+        // The pad's one picture, from the game's own files as the mod reads them.
+        Torchship.DeckModel sheet = new Torchship.DeckModel(new System.IO.StreamReader(torch.GetManifestResourceStream("TsMarsDeck.txt")).ReadToEnd());
+        List<string> lack = new List<string>();
+        Func<string, KeyValuePair<int, byte[]>> art = n => { if (!System.IO.File.Exists(roots0 + "/../images/" + n + ".png")) lack.Add(n); return new KeyValuePair<int, byte[]>(16, Enumerable.Repeat((byte)255, 1024).ToArray()); };
+        int bare = sheet.Rows.Sum(r => r.Count(c => c == Torchship.DeckModel.Bare)) * 256;
+        foreach (bool norm in new[] { false, true })
+        {
+            byte[] whole = sheet.Compose(art, norm);
+            Check("the pad's " + (norm ? "relief" : "picture") + " is made of pictures the game has, and open only where the ground shows", lack.Count == 0 && Enumerable.Range(0, whole.Length / 4).Count(i => whole[4 * i + 3] == 0) == bare, string.Join(", ", lack.Distinct().ToArray()));
+        }
+
+        // Building out, from the corridor.
+        hers.Comms.Clearance = new Clearance { TargetRegId = Id, DockID = "berth-1~open" };
+        CrewSim.DockShip(hers, Id, null, null, hers.Comms.Clearance);
+        float mid = primary.tf.position.x, bow = primary.tf.position.y;
+        Func<string, Ship, float, float, bool> may = (kind, from, x, y) => { CondOwner part = Bodied(Thing(kind)); part.tf.position = new Vector3(x, y, 0f); WatchTests.Set(part.Item, "_co", part); return part.Item.CheckFit(new Vector3(x, y, 0f), from); };
+        Vector2 side = new Vector2((float)Math.Floor(mid) + 6, (float)Math.Floor(bow) - 4);
+        Check("hull can be ordered out over the pad beside her, by crew aboard and by crew on the pad", new[] { hers, dock }.All(from => may("ItmWallTSDO01", from, side.x, side.y) && may("ItmFloorTSDO01", from, side.x + 3, side.y)));
+        hers.RemoveCO(primary);
+        Check("and, with her airlock out, ahead of where it stood", new[] { hers, dock }.All(from => may("ItmWallTSDO01", from, (float)Math.Floor(mid) + 4, (float)Math.Floor(bow) + 8)));
+        hers.AddCO(primary, true);
+
+        // Buying at any of the port's three levels.
+        foreach (Ship s in new[] { mtrs, sub, dock })
+            Check("a counter at " + s.strRegID + " offers the player's ship there as a place to send goods to", Ship.GetOwnedDockedShips(player, s, true).Distinct().SequenceEqual(new[] { "MINE" }), List(Ship.GetOwnedDockedShips(player, s, true)));
+
+        // Crew off duty: the game looks for something to do over every ship joined to theirs, moored ones too.
+        foreach (string[] use in new[] { new[] { "ItmBed01", "bunk" }, new[] { "ItmToilet01", "toilet" }, new[] { "ItmFridge01", "fridge" }, new[] { "ItmTV01", "screen" }, new[] { "ItmArcadeGame01", "arcade game" }, new[] { "ItmChair01", "stool" } })
+        {
+            JsonItem i = js.aItems.First(x => x.strName == use[0]);
+            CondOwner there = Fitted(use[0], "level " + use[0], i.fX + 0f, i.fY, i.fRotation, dock);
+            JsonCondOwner kind = Base(use[0]);
+            List<string> acts = (kind.aInteractions ?? new string[0]).Where(n => DataHandler.dictInteractions.ContainsKey(n)).ToList();
+            List<CondOwner> seen = new List<CondOwner>();
+            System.Collections.IEnumerator steps = hers.GetCosDeferred(DataHandler.GetCondTrigger("TIsInstalled"), false, true, false, seen);
+            while (steps.MoveNext()) { }
+            Check("from the open berth the game's own search finds the level's " + use[1] + " (" + string.Join(", ", acts.Take(3).ToArray()) + ")", seen.Contains(there));
+            dock.RemoveCO(there);
+        }
+
+        // The air outside, with Ad Aspera's RealHeights off and on.
+        CondRule airless = CondRuleOf("DcGasPressure");
+        double line = airless.aThresholds[0].fMax, distance = (planet.fRadiusKM + 0.2) / au;
+        Assembly ad = typeof(AdAspera.OrbitFrame).Assembly;
+        JsonAtmosphere stock = planet.GetAtmosphereAtDistance(distance);
+        JsonAtmosphere smooth = (JsonAtmosphere)ad.GetType("AdAspera.SmoothAir", true).GetMethod("At", Any).Invoke(null, new object[] { planet, distance, stock });
+        JsonAtmosphere measured = (JsonAtmosphere)ad.GetType("AdAspera.RealAirPatch", true).GetMethod("Real", Any).Invoke(null, new object[] { planet, distance, stock });
+        foreach (KeyValuePair<string, JsonAtmosphere> k in new Dictionary<string, JsonAtmosphere> { { "in the game as it is", stock }, { "with Ad Aspera, RealHeights off", smooth }, { "with RealHeights on", measured } })
+        {
+            Console.WriteLine("    the air outside " + k.Key + ": " + k.Value.GetTotalKPA().ToString("0.000") + " kPa, " + (k.Value.fTemp - 273.15).ToString("0") + " C, " + k.Value.fO2.ToString("0.0000") + " kPa of it oxygen");
+            Check(k.Key + " it is there, and so thin that the game counts it as none: under " + line + " kPa", k.Value.GetTotalKPA() > 0.3 && k.Value.GetTotalKPA() < line);
+        }
+        CrewSim.UndockShip(hers, dock, false);
+        h.UnpatchSelf();
+        Transponders(hers, stands, primary);
+        real = false;
+    }
+    private static object FormatterServices_(Type t) { return System.Runtime.Serialization.FormatterServices.GetUninitializedObject(t); }
+    private static CondRule CondRuleOf(string name) { Dictionary<string, CondRule> all = new Dictionary<string, CondRule>(); EquipmentTests.Read(new[] { roots0 }, "condrules", all); return all[name]; }
+
+    // ---------------------------------------------------------------- the transponder service
+
+    /// <summary>At each yard in turn: the game's own radio, account books, search aboard a ship, goods and conditions.</summary>
+    private static void Transponders(Ship hers, CondOwner stands, CondOwner primary)
+    {
+        Radio(hers, "MTRS", "corridor", "berth-1");
+        Id = "SVIR|Huygens"; File = "Station_TsHuygens";
+        hers = Moorable(out stands, out primary); mine = hers;
+        stars.dictShips = new[] { cassini, yard, dock, hers }.ToDictionary(x => x.strRegID);
+        dock.objSS.bIsBO = true; WatchTests.Set(player, "_objShip", hers);
+        AccessTools.Field(typeof(CrewSim), "aLoadedShips").SetValue(null, new List<Ship> { hers, dock });
+        Radio(hers, "SVIR", "open berth", "berth-1~open");
+    }
+
+    private static class Quiet { internal static bool Effects(Interaction __instance) { return !__instance.strName.StartsWith("SHIP", StringComparison.Ordinal) && !__instance.strName.StartsWith("MS", StringComparison.Ordinal); } }
+
+    private static void Radio(Ship hers, string port, string where, string way)
+    {
+        Console.WriteLine("O. The transponder, at " + Id + "'s " + where + " (the game's own radio, account books and search for things)");
+        Harmony h = new Harmony("test.radio");
+        h.Patch(typeof(Interaction).GetMethod("ApplyEffects"), new HarmonyMethod(typeof(Quiet).GetMethod("Effects", Any)) { priority = Priority.Last });
+        WatchTests.Set(player, "aMyShips", new HashSet<string> { "MINE" });
+        player.mapConds.Remove("IsDockingFreePass");
+        if (!player.HasCond("TutorialDockingFeesStart")) player.AddCondAmount("TutorialDockingFeesStart", 1.0);
+        Func<string, string, bool, CondOwner> device = (kind, id, on) =>
+        {
+            CondOwner co = Bodied(Thing(kind));
+            co.mapGUIPropMaps["Data"] = new Dictionary<string, string> { { "strRegID", id } };
+            co.ZeroCondAmount("IsReadyTransponderReset");
+            co.tf.position = new Vector3(hers.vShipPos.x + 6, hers.vShipPos.y - 12, 0f);
+            if (on) hers.AddCO(co, true);
+            return co;
+        };
+        WatchTests.Set(hers.ShipCO, "_objShip", hers); WatchTests.Set(dock.ShipCO, "_objShip", dock);
+        CondOwner own = device("ItmTransponder01OnR", "MINE", true);
+        Books();
+        string account = port + DataHandler.GetString("GUI_REFUEL_PORT_SUFFIX");
+        Func<List<LedgerLI>> bill = () => Ledger.GetUnpaidLIs(account, "player", null, false, "MINE");
+        Action pay = () => { StarSystem.fEpoch += 600.0; foreach (LedgerLI l in Ledger.GetUnpaidLIs(null, "player", null, true)) l.fTimePaid = 1.0; };
+        FieldInfo post = AccessTools.Field(typeof(StarSystem), "_messagesEnRoute");
+        MethodInfo hear = AccessTools.Method(typeof(Comms), "ReceiveMessage");
+        Func<List<string>> lines = () => dock.Comms.GetAvailableInteractions(player).Select(i => i.strName).ToList();
+        // Picks a line on the page, lets the drydock hear it, and gives its answer.
+        ShipMessage heard = null;
+        Func<string, string> ask = name =>
+        {
+            Interaction ia = dock.Comms.GetAvailableInteractions(player).FirstOrDefault(i => i.strName == name);
+            if (ia == null) return "not offered";
+            ShipMessage m = hers.Comms.SendMessage(ia, "");
+            post.SetValue(stars, new Dictionary<string, ShipMessage>());
+            hers.Comms.Clearance = null;
+            hear.Invoke(dock.Comms, new object[] { m });
+            heard = dock.Comms.GetMessages("MINE").Where(x => x.SenderRegId == Id).LastOrDefault();
+            if (heard == null) return "no answer";
+            return heard.Interaction.strName;
+        };
+        Func<string, string> spoken = name => ask(name) == null ? null : heard.MessageText;
+        Func<bool> cleared = () => { string a = ask("SHIPUnDock"); return Comms.ContainsClearance(heard.Interaction.LootCTsThem); };
+        const string Release = "SHIPTsTransponderRelease", New = "SHIPTsTransponderNew";
+        Check("before she docks nothing of it is offered", !lines().Any(l => l.Contains("Transponder")), List(lines()));
+        hers.Comms.Clearance = new Clearance { TargetRegId = Id, DockID = way };
+        CrewSim.DockShip(hers, Id, null, null, hers.Comms.Clearance);
+        pay();
+        Func<Interaction> removal = () => { Interaction ia = DataHandler.GetInteraction("MSTransponder01OnRUninstall"); ia.objUs = own; ia.objThem = own; ia.ApplyEffects(); return ia; };
+        if (!DataHandler.dictInteractions.ContainsKey("MSTransponder01OnRUninstall"))
+        {
+            // As Installables.Create makes it from the game's own job.
+            JsonInstallable job = DataHandler.dictInstallables["Transponder01OnRUninstall"];
+            DataHandler.dictInteractions["MSTransponder01OnRUninstall"] = new JsonInteraction { strName = "MSTransponder01OnRUninstall", strDesc = "[us] is done.", strThemType = "Other", objLootModeSwitch = job.strLootOut };
+        }
+        Check("a ship that asks for nothing is as the game has her: the job still breaks it four times in five", removal().objLootModeSwitch.strName == "ItmTransponder01LooseChance");
+        Check("  and with another ship's fitted, or none, she is cleared as ever", ((Func<bool>)(() => { hers.RemoveCO(own); bool none = cleared(); CondOwner x = device("ItmTransponder01OnR", "OTHER", true); bool with = cleared(); hers.RemoveCO(x); hers.AddCO(own, true); return none && with; }))());
+        Check("berthed, she is offered the release, and no replacement while hers is in place", lines().Contains(Release) && !lines().Contains(New), List(lines()));
+        WatchTests.Set(player, "aMyShips", new HashSet<string>());
+        Check("somebody else's ship is offered nothing", !lines().Any(l => l.Contains("Transponder")));
+        WatchTests.Set(player, "aMyShips", new HashSet<string> { "MINE" });
+
+        string words = spoken(Release);
+        Console.WriteLine("    asked, it answers: " + words);
+        Check("asked, harbour control releases it, notes her ID and tells the fine", heard.Interaction.strName == "SHIPTsTransponderReleased" && words.Contains("MINE") && words.Contains("$15,000") && hers.ShipCO.HasCond("IsTsTransponderReleased") && bill().Count == 0, heard.Interaction.strName);
+        Check("the release is not offered twice", !lines().Contains(Release) && !lines().Contains(New));
+        Check("it now comes out whole", removal().objLootModeSwitch.GetLootNames().SequenceEqual(new[] { "ItmTransponder01Loose" }));
+        Check("with it still in place she may leave", cleared());
+
+        hers.RemoveCO(own);
+        CondOwner loose = device("ItmTransponder01Loose", "MINE", false); loose.tf.position = new Vector3(dock.vShipPos.x + 40, dock.vShipPos.y - 60, 0f); dock.AddCO(loose, false);
+        words = spoken("SHIPUnDock");
+        Console.WriteLine("    with it out: " + words);
+        Check("with it out she is refused, and told what to do", heard.Interaction.strName == "SHIPTsUndockDenyNoTransponder" && !Comms.ContainsClearance(heard.Interaction.LootCTsThem) && bill().Count == 0);
+        words = spoken(New);
+        Console.WriteLine("    asked for another: " + words);
+        Check("while hers is lying about in the yard no second one is sold", heard.Interaction.strName == "SHIPTsTransponderAnswers" && bill().Count == 0);
+
+        CondOwner shop = Thing("ItmCrate01"); shop.mapConds["IsTraderNPC"] = DataHandler.GetCond("IsTraderNPC"); shop.mapConds["IsTraderNPC"].fCount = 1.0;
+        loose.objCOParent = shop;
+        Check("one sold to a counter is gone, and a new one can be had", ask(New) == "SHIPTsTransponderSold" && bill().Count == 1 && bill()[0].fAmount == 29000f);
+        loose.objCOParent = null; pay();
+        CondOwner extra = Aboard[dock].LastOrDefault(c => c.strCODef == "ItmTransponder01Loose" && c != loose); if (extra != null) dock.RemoveCO(extra);
+
+        // Another ship's.
+        CondOwner other = device("ItmTransponder01OnR", "OTHER", true);
+        words = spoken("SHIPUnDock");
+        Console.WriteLine("    with another ship's fitted: " + words);
+        Check("with another ship's fitted she is refused and fined $15,000, owed to the port", heard.Interaction.strName == "SHIPTsUndockDenyTransponder" && bill().Count == 1 && bill()[0].fAmount == 15000f);
+        ask("SHIPUnDock"); ask("SHIPUnDock");
+        Check("asked again, she is refused again and not fined again", heard.Interaction.strName == "SHIPTsUndockDenyTransponder" && bill().Count == 1);
+        pay();
+        Check("paid, but the wrong one still in place, she stays, at no new fine", ask("SHIPUnDock") == "SHIPTsUndockDenyTransponder" && bill().Count == 0);
+        hers.RemoveCO(other); hers.AddCO(own, true); dock.RemoveCO(loose);
+        Check("paid and with her own back she is cleared", cleared());
+        hers.RemoveCO(own); hers.AddCO(other, true);
+        Check("a second switch after that is a second offence", ask("SHIPUnDock") == "SHIPTsUndockDenyTransponder" && bill().Count == 1);
+        hers.RemoveCO(other); hers.AddCO(own, true);
+        Check("with her own back and the fine unpaid the bill holds her", ask("SHIPUnDock") == "SHIPUndockDenyUnpaidFee", heard.Interaction.strName);
+        player.AddCondAmount("IsDockingFreePass", 1.0);
+        Check("  a pilot who docks free too", ask("SHIPUnDock") == "SHIPUndockDenyUnpaidFee", heard.Interaction.strName);
+        player.ZeroCondAmount("IsDockingFreePass");
+        pay();
+        Check("  until it is paid", cleared());
+
+        // A clearance, and then the transponder out.
+        object clamps = FormatterServices_(typeof(GUIDockSys));
+        MethodInfo clamp = torch.GetType("Torchship.Transponders", true).GetNestedType("StillInOrder", Any).GetMethod("Prefix", Any);
+        self = hers.ShipCO; hers.Comms.Clearance = new Clearance { TargetRegId = Id };
+        clamp.Invoke(null, new[] { clamps });
+        bool kept = hers.Comms.Clearance != null;
+        hers.RemoveCO(own);
+        clamp.Invoke(null, new[] { clamps });
+        Check("a clearance holds while hers is in place, and is no good once it is out", kept && hers.Comms.Clearance == null);
+
+        // Lost, or broken.
+        CondOwner broken = device("ItmTransponder01Dmg", "MINE", true);
+        Check("broken in place counts as none", ask("SHIPUnDock") == "SHIPTsUndockDenyNoTransponder");
+        Check("the replacement costs the game's own list price", own.GetCondAmount("StatBasePrice") == 29000.0);
+        int before = Aboard[dock].Count;
+        words = spoken(New);
+        Console.WriteLine("    asked for one when hers is broken: " + words);
+        CondOwner sold = Aboard[dock].LastOrDefault(c => c.strCODef == "ItmTransponder01Loose");
+        Check("lost or broken, a new one with her ID lies in Deliveries, $29,000 on the bill", heard.Interaction.strName == "SHIPTsTransponderSold" && sold != null && Aboard[dock].Count == before + 1 && sold.GetGPMInfo("Data", "strRegID") == "MINE" && !sold.HasCond("IsReadyTransponderReset") && bill().Count == 1 && bill()[0].fAmount == 29000f
+            && dock.mapZones["Deliveries"].aTiles.Contains(dock.GetTileIndexAtWorldCoords(sold.tf.position.x, sold.tf.position.y)), heard.Interaction.strName);
+        Check("and no more after it", ask(New) == "SHIPTsTransponderAnswers" && bill().Count == 1);
+        hers.RemoveCO(broken); hers.AddCO(own, true); pay();
+        Check("fitted and paid, she is cleared", cleared());
+
+        // Saved: the marks are on the ship's own record, which the game saves whole.
+        Check("the release is kept on the ship's own record, by a condition the game knows", hers.ShipCO.HasCond("IsTsTransponderReleased") && DataHandler.dictConds.ContainsKey("IsTsTransponderReleased") && DataHandler.dictConds.ContainsKey("IsTsTransponderFined"));
+        CrewSim.UndockShip(hers, dock, false);
+        Check("away, the lock is on again: the job breaks it as it did, and no yard asks", !hers.ShipCO.HasCond("IsTsTransponderReleased") && !hers.ShipCO.HasCond("IsTsTransponderFined") && removal().objLootModeSwitch.strName == "ItmTransponder01LooseChance");
+        if (sold != null) dock.RemoveCO(sold);
+        h.UnpatchSelf();
+    }
+}

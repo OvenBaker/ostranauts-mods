@@ -306,3 +306,35 @@ The level stays in the save as a record the game keeps for any ship. Our counter
 20. Do the racking, the zones' edges, the keep-clear strips and the signs read? Titan Shipyards itself is as it always was.
 21. Pick up a pile of five walls, drag it, put it down, and fit one from it: four are left.
 22. Look at any other supply kiosk over a few days: hoses and splitters are on sale.
+
+## 14. The transponder service, at every drydock
+
+**The author:** "I'd also consider allowing movement of your transponder. Harbour control can disable the security lock on it. There is a stiff fine for switching your transponder, and harbour control will deny departure requests if you have done so." The fine: "15000".
+
+In stock, taking a transponder out breaks it four times in five, and only the port authority can mend one **[data]**. So nobody refitting a ship can move it.
+
+- **Asking.** On the radio page where one asks to undock, a ship berthed at a drydock has one more line: "Request transponder release". Harbour control takes the lock off and notes her ID. It costs nothing **[tested]**.
+- **Then** hers comes out whole every time, by crew or player, and fits anywhere aboard **[tested]** for the coming out, **[code]** for the fitting. It keeps her ID. Another ship's, fitted there, still breaks by stock's chances **[code]**.
+- **Leaving.** She needs a whole one fitted, with her own ID. Without one she is refused and told so. Being switched off is the pilot's affair, as in stock **[code]**.
+- **Another ship's fitted** when she asks to leave: refused, and $15,000 on her bill with the port, once for each switch. She is cleared when it is paid and her own is back. A pilot with a free pass on docking fees still pays it **[tested]**.
+- **A clearance got before taking it out** is void at the clamps **[tested]**.
+- **Lost or broken.** "Buy new transponder" is offered whenever none of hers is fitted and whole. It is $29,000, the game's list price, on the bill, and it lies in Deliveries, already set to her ID. It is not sold while hers is lying about aboard, in the yard or in somebody's pocket. One sold to a counter counts as gone **[tested]**. So only an unpaid bill can hold a ship, as in stock.
+- **A ship that never asks** is treated as the game treats her, whatever she has fitted **[tested]**. Once she leaves, the lock is on again **[tested]**.
+
+The rule and the words are in `Torch/TransponderModel.cs`, the game side in `Torch/Game/Transponders.cs`. The marks are two conditions on the ship's own record, which the game saves **[code]**.
+
+To try in play: ask for the release, let a crew member take it out and fit it elsewhere, and leave. Do the two new lines fit the radio page, and does the button to take it out show no other warning?
+
+## 15. The yard on the ground at Port Yangshan (not in play)
+
+A small civilian yard on Mars, a level of Port Yangshan (`MTRS|Drydock`), with a crew floor: eight bunks, two washrooms, a mess. The plan is `ships/mars-drydock.plan`. `DockModel.Mars.InPlay` is false: until the plan is approved and its counters are made, nothing of it is in the game **[tested]**. "Mars Drydock" is a working name, one constant in `DockModel`.
+
+**The author:** "Smaller hull capacity, but comes with amenities like a pressurised station area with bunks, sinks, toilets for crews to use during the refit period." "It has a larger military yard, but this is a civilian one." "Choice is whether or not you dock with airlock mated or across vacuum. Main point of these bays is to build out your ship, let's not take away from that primary goal."
+
+- **Weight** is 0.373 g aboard and on the level, at the corridor and in the open berth **[tested]**. The game stops people and loose goods on tiles without floor from falling away only on a ship it calls grounded, and it does not call a docked one that. `Drydock.Grounded` does, for all ships joined to a yard on the ground **[tested]**.
+- **Hauling.** What a person carries or drags counts by weight, themselves and their suit included: about 268, 349 and 509 kg on Mars are the game's three steps, the last a crawl at a twentieth of the pace, not a stop **[code]**. A liquid helium tank is 1,500 kg, a reactor core piece 417, a pile of five Testudo walls 125 **[data]**.
+- **Air** is 0.61 kPa, or 0.75 with Ad Aspera's `RealHeights` **[tested]**. The game calls anything under 3.04 kPa airless, so suits, locks and doors work as in space, and oxygen extractors idle **[code]**.
+- **The ground** is the game's own regolith, 25 pieces edge to edge under the pad and round it. Crew walk on both, goods can be put down, hull can be ordered beside the ship and, her airlock out, ahead of her **[tested]**.
+- **Goods** bought at Port Yangshan, Heifei District or the yard can be sent to a ship berthed here **[tested]**.
+- **What fits:** 127 of stock's 132 ships at the corridor, the same five short as at Huygens; all 132 in the open berth **[tested]**. The pad is 71 tiles wide and 104 deep. Class limits are told, never enforced.
+- **Crew off duty** look for bunks, toilets, screens and seats on every ship joined to theirs, and find these from both berths **[tested]** for the finding. They go only if they have shore leave, which new hires do not, and from the open berth only in a suit **[code]**. For ordinary hunger the game looks aboard one's own ship alone, so the mess fridge is not used by itself **[code]**.
