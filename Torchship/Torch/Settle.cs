@@ -11,7 +11,7 @@ namespace Torchship
         internal const double Close = 0.05;         // seconds
         private const double Jump = 0.005;          // of the flight: two lengths this near that still miss by much more, one on either side
         private const double Step = 0.01, Wider = 1.9;        // of the flight, when looking for a length that is long enough, and how much wider each next step is
-        private const int Most = 10, Steps = 5, Few = 2;         // each try is a course laid whole, a tenth of a second or more where it goes round a planet
+        private const int Most = 11, Steps = 5, Few = 2;         // each try is a course laid whole, a tenth of a second or more where it goes round a planet
 
         /// <summary>
         /// takes: how long the course laid for a flight of so many seconds really lasts; NaN if there is none. It is called with the length

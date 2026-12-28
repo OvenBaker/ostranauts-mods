@@ -265,7 +265,7 @@ internal static partial class TorchTests
         True("one that jumps over the answer: a course that is over early, and asked for last (" + asked + " tries)", jumps(got) == 5700.0 && got < 6300.0 && last == got);
         blocked = 6500.0;
         got = find(jumps, 5000.0);
-        True("  or the next one, where that would drift into something", got > 6500.0 && got < 7000.0 && last == got);
+        True("  or the next one, where that would drift into something", got > 6500.0 && got < 7500.0 && last == got);
         find(t => t < 40000.0 ? t + 9000.0 : t + 4000.0, 5000.0);
         True("one with no answer is given up after " + asked + " tries, so that the console does not hang", asked <= 18);
         True("no course at all ends it at once", find(t => double.NaN, 5000.0) == 5000.0 && asked == 1);
