@@ -71,6 +71,7 @@ internal static class PanelProgram
 
     private static void Main(string[] args)
     {
+        if (args.Length > 2) { RingProgram.Run(args[0], args[2], args[1]); return; }
         sheet = File.ReadAllText(args[0]); dir = args[1];
         Start("start-cold", Ship(new StartScene { Line = Line(7, 3) }));
         Start("start-part", Ship(new StartScene { Line = Line(7, 3), On = true, Purge = true, Cryo = true, Coils = true, Regulator = true, Charge = true, Bore = 0.05, Chamber = 0.04, Battery1 = 0.74, Battery2 = 0.68, Load = 0.9, Charged = 0.5 }));

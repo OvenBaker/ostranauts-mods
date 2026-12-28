@@ -130,14 +130,6 @@ namespace Torchship
             if (rec != null) rec.SafetyOff = !on;
         }
 
-        /// <summary>The manual in the ring's pocket, or null.</summary>
-        internal static CondOwner Manual(CondOwner reactor)
-        {
-            if (reactor == null || reactor.objContainer == null) return null;
-            foreach (CondOwner co in reactor.objContainer.GetCOs(true)) if (co != null && co.strCODef == RingParts.Manual) return co;
-            return null;
-        }
-
         // ---------------------------------------------------------------- the reactor's turn
 
         private static bool Prefix(FusionIC __instance) { return !TorchFit.OnRing(__instance.COSelf); }        // the game's own routine is not for this one

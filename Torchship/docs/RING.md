@@ -8,6 +8,9 @@
 |---|---|
 | `Torch/RingModel.cs` | The sums: cooling, salt, field, jitter, lever, collapse, start-up. No game in it. Name for name the approved design page's `ring.js`, and tested against figures made by it (`Torch/Tests/RingFigures.cs`, from `ring-figures.mjs`) |
 | `Torch/RingName.cs` | Names, weights, prices, repair bills, the drawing tile by tile |
+| `Torch/RingFace.cs`, `RingArcs.cs`, `RingScope.cs`, `RingBook.cs` | What the two panels show and how their controls answer, the round glass with its plasma, and the manual's leaves. No game in them |
+| `Torch/Game/RingPanels.cs`, `RingManual.cs` | The two panels in the game, and the manual: a book, and the paper at the panels while it is in the pocket |
+| `tools/ring-panels/` | Makes the panels' pictures and the manual's pages from the approved drawing |
 | `Torch/Game/RingParts.cs` | The parts made from the game's data, the pocket for the manual, and the rule for where the pumps, banks and metering block go |
 | `Torch/Game/Ring.cs` | The reactor's turn: what it is told, power, heat, damage, lamps, alarm, saving |
 | `Torch/Game/RingSkip.cs` | Skips of hours |
@@ -17,6 +20,8 @@
 
 - **One working form.** The stock core is three things, off, on battery and lit, and becomes another as it starts. The ring stays `ItmTsRingOff` and keeps what it is doing in its own panel settings as one line of text (`aaRing`). A save keeps that, and so does a change of form. `IsOff` is on it only when it has no field and is not lit, so only then can it be taken out.
 - **Its turn.** The game gives a reactor core a turn about four times a second (`FusionIC.Run`). For a ring the game's routine is left out and `Ring` works in its place, in steps of a second at most, whatever time has gone by. The Sulaiman and the Gong are not touched.
+- **The panels** open where the game would open its own (`GUIReactor.Init`), the second to the right of the first. They work on the ring's live state through `RingPanels.StateOf`, `SetLever` and `SetSafety`, which `Torchship.cs` points at `Ring`.
+- **The pocket.** When four sections become a ring the game carries over what is in one of them and destroys the rest, so all four pockets are emptied into the ring's first (`RingParts.Pockets`). What there is no room for goes on the deck.
 - **On the drive.** `TorchDrive`, `TorchLever`, the plotter, the limiter and the reserves take the ring as a plant whose rate is its lever in thousandths. On a course the lever is worked back from the acceleration the plan flies.
 - **Power.** What it uses is taken from what is on the conduits at its power input by the game's own `Powered.GatherPower`, not through `UsePower`: Ad Aspera counts what is drawn there as heat in the room, and all of this ends in the salt, which warms the room already. Lit, it keeps a little power on itself with `IsReadyRecharge`, and the game shares that out among the batteries as it does a stock generator's.
 - **Heat.** Ad Aspera's own way in for heat from equipment (`Peroxide.Sky.Give`). No air: the walls and deck.
@@ -36,4 +41,4 @@ The coil cabinet with the high-field coils, and the governor chip. The place for
 
 ## Tests
 
-`tools/torch-tests.sh`: the sums against the page, the drive's sums, courses. `tools/torchship-tests.sh`, part "ring" (`Tests/RingRun.cs`): placing with the game's own fit check turned four ways; start-up, thrust, saving, collapse, alarm, skips and deuterium in the game's own reactor routine. Part "equipment" (`Tests/RingTests.cs`): the parts as made. Part "availability": the shop.
+`tools/torch-tests.sh`: the sums against the page, the drive's sums, courses. `tools/torchship-tests.sh`, part "ring" (`Tests/RingRun.cs`): placing with the game's own fit check turned four ways; start-up, thrust, saving, collapse, alarm, skips, deuterium and the pocket, in the game's own reactor routine; the game's change of form is stood in for there. Part "equipment" (`Tests/RingTests.cs`): the parts as made. Part "availability": the shop.

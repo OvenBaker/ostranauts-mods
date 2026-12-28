@@ -366,7 +366,6 @@ namespace Torchship
                 Plugin.Log.LogInfo("Atmosphere scoop: " + ScoopParts.Made + " forms made from the stock Kang's.");
                 Plugin.Log.LogInfo("Oxygen extractor and gas extractor: " + ExtractorParts.Made + " forms made from the stock contaminant scrubber's; sold by " + ExtractorParts.Sold + " traders.");
                 Plugin.Log.LogInfo("The " + RailName.Full + ": " + RailParts.Made + " forms of its parts made from the stock fusion core's and laser array's.");
-                RingParts.Packed();
                 Plugin.Log.LogInfo("The " + RingName.Full + ": " + RingParts.Made + " forms of its parts made from the stock fusion core's and laser array's.");
                 ShipVariations.Define();
                 Availability.Define();

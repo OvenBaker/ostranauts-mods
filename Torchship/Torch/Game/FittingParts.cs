@@ -260,6 +260,9 @@ namespace Torchship
             // The ring reactor's four parts, from the stock fusion core and laser array.
             string notRing = RingParts.Prepare(b);
             if (notRing != null) return notRing;
+            // Its manual, from the stock fusion manual.
+            string notRingManual = RingManual.Prepare(b);
+            if (notRingManual != null) return notRingManual;
             // Its fuel tank, from the stock heavy water tank.
             string notDeuterium = Deuterium.Prepare(b);
             if (notDeuterium != null) return notDeuterium;

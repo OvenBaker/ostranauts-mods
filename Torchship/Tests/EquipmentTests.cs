@@ -462,7 +462,7 @@ internal static partial class EquipmentTests
         // Every picture any of our definitions names (tanks, fittings, the valve, the L-pump), with the footprint of the
         // definition that names it.
         var asked = new Dictionary<string, int[]>();
-        foreach (string n in allOurs.Where(n => n != "ItmTsCanisterNH3Loose" && !n.StartsWith(DeuteriumTank, StringComparison.Ordinal)))      // those are the stock canister and the stock heavy water tank, in their own pictures; and the nav console has the stock one's until it has its own (ConsoleTests.cs)
+        foreach (string n in allOurs.Where(n => n != "ItmTsCanisterNH3Loose" && n != "ItmTsRingManual" && !n.StartsWith(DeuteriumTank, StringComparison.Ordinal)))      // those are the stock canister, book and heavy water tank, in their own pictures; and the nav console has the stock one's until it has its own (ConsoleTests.cs)
         {
             JsonItemDef it = items[cos[n].strItemDef];
             int w = it.nCols, h = it.aSocketAdds.Length / Math.Max(1, it.nCols);

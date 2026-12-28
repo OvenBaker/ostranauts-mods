@@ -148,6 +148,8 @@ namespace Torchship
             TorchPanel.Install(harmony);
             TorchControls.Install(harmony);
             try { RailPanels.Install(harmony); } catch (Exception e) { Log.LogError("The rail reactor has no panels of its own: " + e.Message); }
+            RingPanels.StateOf = Ring.StateOf; RingPanels.SetLever = Ring.SetLever; RingPanels.SetSafety = Ring.SetSafety;
+            try { RingPanels.Install(harmony); } catch (Exception e) { Log.LogError("The ring reactor has no panels of its own: " + e.Message); }
             TorchSwitch.Install(harmony);
             Pilot.Install(harmony);
             foreach (Type type in AccessTools.GetTypesFromAssembly(typeof(Plugin).Assembly))

@@ -79,6 +79,22 @@ internal static class RingRun
         internal static bool Push(double __0) { thrust = __0; return false; }
         internal static bool Weighs(ref double __result) { __result = mass; return false; }
         internal static bool Skip() { return false; }
+        // Pockets: what is in each, and the game's change of form as far as what is in the lot goes: the first one's things are carried over, and the rest go with their sections.
+        internal static bool Inside(Container __instance, ref List<CondOwner> __result) { __result = new List<CondOwner>(Pocket[__instance]); return false; }
+        internal static bool Visits(Container __instance, CondOwnerVisitor __0) { foreach (CondOwner co in Pocket[__instance]) __0.Visit(co); return false; }
+        internal static bool Leaves(CondOwner __instance) { foreach (List<CondOwner> l in Pocket.Values) l.Remove(__instance); __instance.objCOParent = null; return false; }
+        internal static bool Goes(CondOwner __instance, CondOwner __0, ref CondOwner __result)
+        {
+            List<CondOwner> l = Pocket[__instance.objContainer];
+            if (l.Count >= 2) __result = __0; else { l.Add(__0); __0.objCOParent = __instance; __instance.HasSubCOs = true; }
+            return false;
+        }
+        internal static bool Drops(CondOwner __0) { OnDeck.Add(__0); return false; }
+        internal static bool Switches(CondOwner __instance, CondOwner __0)
+        {
+            foreach (CondOwner section in __instance.aLot) foreach (CondOwner co in Pocket[section.objContainer]) if (section == __instance.aLot[0]) Pocket[__0.objContainer].Add(co); else co.bDestroyed = true;
+            return false;
+        }
         internal static bool Nothing(ref Interaction __result) { __result = null; return false; }
         internal static bool First(ref CondOwner __result) { __result = Aboard.FirstOrDefault(Cores.ContainsKey); return false; }
         internal static bool Adds(CondOwner __instance, string __0, double __1)
@@ -112,6 +128,43 @@ internal static class RingRun
         internal static bool TileAt(float __0, float __1, ref Tile __result) { __result = TileOf(Key(__0, __1)); return false; }
         internal static bool Marked(CondTrigger __instance, CondOwner __0, ref bool __result) { __result = Meets(__0, __instance); return false; }
     }
+    private static readonly Dictionary<Container, List<CondOwner>> Pocket = new Dictionary<Container, List<CondOwner>>();
+    private static readonly List<CondOwner> OnDeck = new List<CondOwner>();
+
+    private static CondOwner WithPocket(string kind)
+    {
+        CondOwner co = Place(kind, 300, 300);
+        co.objContainer = WatchTests.Alive<Container>(); Pocket[co.objContainer] = new List<CondOwner>(); WatchTests.Set(co, "temp_vHash", new CondOwnerVisitorAddToHashSet());
+        return co;
+    }
+
+    /// <summary>Four packed sections made into a ring, with books in the pockets of any of them.</summary>
+    private static void Pockets()
+    {
+        Console.WriteLine("The pocket");
+        MethodInfo change = typeof(CondOwner).GetMethod("ModeSwitch", Any), seen = torch.GetType("Torchship.RingManualView", true).GetMethod("InPocket", Any);
+        foreach (int holder in new[] { 0, 3 })
+        {
+            Build(); OnDeck.Clear();
+            CondOwner built = WatchTests.Alive<CondOwner>(), book = Place("ItmTsRingManual", 300, 300);
+            built.strCODef = "Placeholder"; built.aLot = new Ostranauts.Core.Models.TrackingCollection<CondOwner>(any => { });
+            for (int i = 0; i < 4; i++) built.aLot.Add(WithPocket(Stem + "Loose"));
+            Pocket[built.aLot[holder].objContainer].Add(book); book.objCOParent = built.aLot[holder];
+            CondOwner made = WithPocket(Stem + "Off");
+            change.Invoke(built, new object[] { made, Vector3.zero });
+            Check("the manual in the " + (holder == 0 ? "first" : "last") + " of four sections is in the ring's pocket when it is built, once, unharmed, and the panels see it",
+                (bool)seen.Invoke(null, new object[] { made }) && Pocket[made.objContainer].Single() == book && !book.bDestroyed && OnDeck.Count == 0, Pocket[made.objContainer].Count + " in, " + OnDeck.Count + " on the deck");
+        }
+        CondOwner four = WatchTests.Alive<CondOwner>(), ringed = WithPocket(Stem + "Off");
+        OnDeck.Clear(); four.strCODef = "Placeholder"; four.aLot = new Ostranauts.Core.Models.TrackingCollection<CondOwner>(any => { });
+        List<CondOwner> books = new List<CondOwner>();
+        for (int i = 0; i < 4; i++) { CondOwner s = WithPocket(Stem + "Loose"), b = Place("ItmTsRingManual", 300, 300); four.aLot.Add(s); Pocket[s.objContainer].Add(b); b.objCOParent = s; books.Add(b); }
+        change.Invoke(four, new object[] { ringed, Vector3.zero });
+        Check("with a book in each, two are in the pocket and two on the deck: none lost and none twice", Pocket[ringed.objContainer].Count == 2 && OnDeck.Count == 2 && Pocket[ringed.objContainer].Concat(OnDeck).OrderBy(b => books.IndexOf(b)).SequenceEqual(books) && books.All(b => !b.bDestroyed),
+            Pocket[ringed.objContainer].Count + " in, " + OnDeck.Count + " on the deck");
+        Check("without it the panels see none", !(bool)seen.Invoke(null, new object[] { WithPocket(Stem + "Off") }));
+    }
+
     private const string Cooler = "ItmCooler01On";
     private static double cooling;
     private static int parts;
@@ -738,9 +791,15 @@ internal static class RingRun
         drive.GetMethod("Install", Any).Invoke(null, new object[] { mods });
         Check("and the drive", (bool)drive.GetField("_on", Any).GetValue(null));
 
+        bad = null;
+        try { torch.GetType("Torchship.RingPanels", true).GetMethod("Install", Any).Invoke(null, new object[] { mods }); } catch (Exception e) { bad = e.ToString(); }
+        Check("and its panels and its manual to the game's", bad == null, bad);
+        stub(AccessTools.Method(typeof(Container), "GetCOs"), "Inside"); stub(AccessTools.Method(typeof(Container), "VisitCOs"), "Visits"); stub(AccessTools.Method(typeof(CondOwner), "RemoveFromCurrentHome"), "Leaves");
+        stub(AccessTools.Method(typeof(CondOwner), "AddCO"), "Goes"); stub(AccessTools.Method(typeof(CondOwner), "DropCO"), "Drops"); stub(AccessTools.Method(typeof(CondOwner), "ModeSwitch"), "Switches");
+
         clock = (Condowner.Utils.Clock)System.Runtime.Serialization.FormatterServices.GetUninitializedObject(typeof(Condowner.Utils.Clock));
         WatchTests.Set(clock, "_isDisposed", true);        // it then gives the time it was last set to
-        try { Fitting(); Starting(); Flying(); Courses(); Alike(); Losing(); Warning(); Deuterium(); }
+        try { Fitting(); Starting(); Flying(); Courses(); Alike(); Losing(); Warning(); Deuterium(); Pockets(); }
         catch (Exception e) { Exception x = e; while (x is TargetInvocationException && x.InnerException != null) x = x.InnerException; Check("the scenes ran", false, x.ToString()); }
         Console.WriteLine(failed == 0 ? "All " + passed + " ring reactor checks passed." : failed + " of " + (passed + failed) + " ring reactor checks FAILED.");
         return failed == 0 ? 0 : 1;

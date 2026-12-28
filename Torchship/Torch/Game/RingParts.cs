@@ -136,7 +136,7 @@ namespace Torchship
 
             // A new ring: four sections, the manual in the pocket of the first. The game itself puts a nested list's later things into its earlier ones.
             b.Loot[NewSet] = new Loot { strName = NewSet, strType = "item", aCOs = new string[0], aLoots = new[] { WithBook + "=1.0x1", Loose + "=1.0x" + (RingFigures.Sections - 1) } };
-            b.Loot[WithBook] = new Loot { strName = WithBook, strType = "item", aCOs = new[] { Loose + "=1.0x1" }, aLoots = new string[0], bNested = true };
+            b.Loot[WithBook] = new Loot { strName = WithBook, strType = "item", aCOs = new[] { Loose + "=1.0x1", Manual + "=1.0x1" }, aLoots = new string[0], bNested = true };       // the manual: RingManual.cs, in the same batch
 
             // It draws only what Ring.cs takes, and gives what Ring.cs has it make to whatever is on its conduits, as a stock core does. The
             // figure is its generator's, in kWh a second.
@@ -150,13 +150,6 @@ namespace Torchship
             Lamps(b, RingFigures.Whole);
             b.Families.Add(fam);
             return null;
-        }
-
-        /// <summary>The manual goes in the first section of a new ring, if there is a manual. Called when all is in the game's data.</summary>
-        internal static void Packed()
-        {
-            Loot book;
-            if (Made > 0 && DataHandler.dictCOs.ContainsKey(Manual) && DataHandler.dictLoot.TryGetValue(WithBook, out book)) book.aCOs = new[] { Loose + "=1.0x1", Manual + "=1.0x1" };
         }
 
         private static string At(string name, int[] tile) { return RailParts.Point(name, RingLayout.W, RingLayout.H, tile[0], tile[1]); }

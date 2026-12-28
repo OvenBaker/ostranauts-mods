@@ -99,10 +99,9 @@ internal static partial class EquipmentTests
         Check("no stock job takes one of these parts, so four packed sections are not a stock core", stockCore.Count > 0 && taken.Count == 0, Join(taken.Take(6)));
 
         // The manual: no form starts with one, so changing form never makes another. A new ring's first section comes with one in its pocket.
-        bool written = cos.ContainsKey("ItmTsRingManual");
         Check("no form of the ring starts with a manual of its own", all.All(n => cos[n].strLoot == null));
-        Check("a new ring is four sections" + (written ? ", the manual in the first" : " (the manual is not in this build)"), Join(loot["ItmTsRingSet"].aLoots) == "[ItmTsRingBooked=1.0x1, ItmTsRingLoose=1.0x3]" && loot["ItmTsRingBooked"].bNested
-            && Join(loot["ItmTsRingBooked"].aCOs) == (written ? "[ItmTsRingLoose=1.0x1, ItmTsRingManual=1.0x1]" : "[ItmTsRingLoose=1.0x1]"));
+        Check("a new ring is four sections, the manual in the first", Join(loot["ItmTsRingSet"].aLoots) == "[ItmTsRingBooked=1.0x1, ItmTsRingLoose=1.0x3]" && loot["ItmTsRingBooked"].bNested
+            && Join(loot["ItmTsRingBooked"].aCOs) == "[ItmTsRingLoose=1.0x1, ItmTsRingManual=1.0x1]" && cos.ContainsKey("ItmTsRingManual"));
         // Its second fuel's tank: the stock heavy water tank under another name.
         foreach (string f in new[] { "", "Loose" })
         {
