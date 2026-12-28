@@ -28,6 +28,9 @@ namespace Torchship
         private static Ship _ship;                  // the one whose console is plotting now
         private static TargetPath _path;            // where its target will be, if that is flying free
         private static bool _settling;
+        private static NavData _settled;            // the leg settled on last, and what it was asked for with
+        private static double _length, _took, _limit, _offX, _offY;
+        private static float _limiter;
         private static readonly ConditionalWeakTable<ShipSitu, TargetPath> Goals = new ConditionalWeakTable<ShipSitu, TargetPath>();
         private static AccessTools.FieldRef<NavModBase, CondOwner> _console;
         private static MethodInfo _sub;
@@ -61,9 +64,19 @@ namespace Torchship
             CondOwner co = _console(__instance);
             _ship = co == null ? null : co.ship;
             _path = null;
+            _settled = null;
         }
 
-        private static void PlotFinal() { _ship = null; _path = null; _settling = false; }
+        private static void PlotFinal() { _ship = null; _path = null; _settled = null; _settling = false; }
+
+        /// <summary>The planner asks again and again. A leg already settled, asked for again for its own length and no other change, is that leg.</summary>
+        internal static NavData Again(NavDataPoint destination, float limiter, double seconds, double speedLimit)
+        {
+            if (_path == null || _settling || _settled == null) return null;
+            ShipSitu s = destination.ObjSS;
+            return limiter == _limiter && speedLimit == _limit && s.vBOOffsetx == _offX && s.vBOOffsety == _offY
+                && Math.Min(Math.Abs(seconds - _length), Math.Abs(seconds - _took)) < Settle.Close ? _settled : null;
+        }
 
         /// <summary>The planner's destination has been made: if it stands for a ship flying free, it is that ship's from here on.</summary>
         private static void PointPost(ShipSitu target, double fEpoch, NavDataPoint __result)
@@ -115,18 +128,19 @@ namespace Torchship
         /// <summary>
         /// A leg is worked out for a flight of the length given, to where the destination is then and in a straight line with it from
         /// there. The game closes the gap between that length and the flight's own by feeding one back as the other. For a ship falling
-        /// round a planet that can swing back and forth and never settle, so the length that gives itself back is looked for here.
+        /// round a planet that can swing back and forth and never settle, so the length that gives itself back is looked for here (Settle).
         /// </summary>
-        private static void SubPost(FlyToPath __instance, NavDataPoint navOrigin, NavDataPoint navDestination, float fLimiter, double fDurationEst, bool bUsesTorch, bool bInAtmo, bool bIsNPCShip, double __state, ref NavData __result)
+        private static void SubPost(FlyToPath __instance, NavDataPoint navOrigin, NavDataPoint navDestination, float fLimiter, double fDurationEst, bool bUsesTorch, bool bInAtmo, bool bIsNPCShip, double ___fTorchSpeedLimit, double __state, ref NavData __result)
         {
             TargetPath path;
-            if (_path == null || _settling || __result == null || navDestination == null || !Goals.TryGetValue(navDestination.ObjSS, out path)) return;
+            if (_path == null || _settling || __result == null || ReferenceEquals(__result, _settled) || navDestination == null || !Goals.TryGetValue(navDestination.ObjSS, out path)) return;
             NavData route = __result;
+            double length = fDurationEst;
             bool first = true;
             _settling = true;
             try
             {
-                Settle.Find(fDurationEst, seconds =>
+                length = Settle.Find(fDurationEst, seconds =>
                 {
                     if (!first)
                     {
@@ -134,12 +148,48 @@ namespace Torchship
                         route = (NavData)_sub.Invoke(__instance, new object[] { navOrigin, navDestination, fLimiter, seconds, bUsesTorch, bInAtmo, bIsNPCShip });
                     }
                     first = false;
-                    return route == null ? double.NaN : route.Destination.ArrivalTime - navOrigin.ArrivalTime;
-                });
+                    return Lasts(route);
+                }, seconds => Clear(__instance, route, seconds - Lasts(route)), ___fTorchSpeedLimit > Unlimited);
             }
-            catch (Exception e) { Report.Once("A course to a moving ship could not be settled", e); }
+            catch (Exception e) { Report.Once("A course to a moving ship could not be settled", e); return; }
             finally { _settling = false; }
-            if (route != null) __result = route;
+            if (route == null) return;
+            __result = route;
+            double took = Lasts(route);
+            if (length - took > Settle.Close) Wait(route, length - took);
+            if (!bUsesTorch) return;        // the game's own thruster legs learn from the one before
+            _settled = route; _length = length; _took = took; _limiter = fLimiter; _limit = ___fTorchSpeedLimit;
+            _offX = navDestination.ObjSS.vBOOffsetx; _offY = navDestination.ObjSS.vBOOffsety;
+        }
+
+        private const double Unlimited = 0.0002;    // AU/s: the planner's first legs have a limit above this. They only show how fast the ship gets, for the coasting limit, and are thrown away.
+
+        /// <summary>Whether a course, with a wait at its end, would pass the pilot's check of the whole plot.</summary>
+        private static bool Clear(FlyToPath plan, NavData route, double wait)
+        {
+            Ship ship = TorchDrive.ShipOf(plan);
+            if (ship == null || !Pilot.AvoidOn || !Pilot.Qualified(ship)) return true;
+            List<RailPoint> rails = Pilot.RailsOf(route.GetNavDataPoints());
+            RailPoint a = rails[0], b = rails[rails.Count - 1];
+            b = new RailPoint(b.T + wait, b.X + b.Vx * wait, b.Y + b.Vy * wait, b.Vx, b.Vy);
+            rails.Add(b);
+            Pilot.Plot plot = Pilot.Current();
+            plot.SetLimits(a.X, a.Y, a.T, b.X, b.Y, b.T);
+            Approach hit = KeepOut.First(rails, plot.Bodies, Pilot.CraftOf(ship));
+            return !hit.Found && !hit.Incomplete;
+        }
+
+        private static double Lasts(NavData route) { return route == null ? double.NaN : route.Destination.ArrivalTime - route.Origin.ArrivalTime; }
+
+        /// <summary>Over early, and moving as the target will: the course drifts on with it until it is there.</summary>
+        private static void Wait(NavData route, double seconds)
+        {
+            NavDataPoint end = route.Destination.Clone();
+            end.ArrivalTime += seconds;
+            end.ObjSS.vPosx += end.ObjSS.vVelX * seconds;
+            end.ObjSS.vPosy += end.ObjSS.vVelY * seconds;
+            end.ObjSS.vAccIn = end.ObjSS.vAccRCS = Vector2.zero;
+            route.AddNavDataPoint(end);
         }
 
         private static void PlotPost(NavData __result)

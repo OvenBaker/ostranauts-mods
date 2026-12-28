@@ -52,7 +52,7 @@ internal static class InterceptRun
     private static T Alive<T>() { object o = Blank<T>(); typeof(UnityEngine.Object).GetField("m_CachedPtr", Any).SetValue(o, native); return (T)o; }
 
     private static double mass, limitG, coast, rcs = 6.7e-12, gas;
-    private static bool fitted = true;
+    private static bool fitted = true, ring;        // ring: the ship has the Valadares ring reactor, not the two lasers and two feeders
     private static UnityEngine.UI.Slider limitSlide;
 
     private static class Stubs
@@ -152,10 +152,11 @@ internal static class InterceptRun
         mass = tons * 1000.0; limitG = g; coast = share; gas = 2000.0;
         us.bFusionReactorRunning = true;
         TorchDrive.Forget();
-        PlantFit fit = PlantFit.Stock(2, 2, 6);
-        TorchHardware hw = TorchHardware.From(2, 99, 2, 99, 6, true, TorchDrive.Cfg).OnPlant(fit, TorchRate.Full, TorchDrive.PlantCfg);
+        PlantFit fit = ring ? PlantFit.Ring() : PlantFit.Stock(2, 2, 6);
+        int parts = ring ? 0 : 2;
+        TorchHardware hw = TorchHardware.From(parts, 99, parts, 99, ring ? 0 : 6, true, TorchDrive.Cfg).OnPlant(fit, TorchRate.Full, TorchDrive.PlantCfg);
         TorchDrive.Rec rec = new TorchDrive.Rec { Ours = true, CheckedAt = float.PositiveInfinity, FuelAt = float.PositiveInfinity, He = he, D2O = d2o, Plant = fit, Hw = hw, CapPlot = 1.0, CapHand = 1.0 };
-        rec.Rated = TorchModel.RatedThrust(hw, TorchDrive.Cfg); rec.HeRate = TorchLedger.He3Rate(hw, TorchDrive.Cfg); rec.MassRate = TorchModel.MassRate(hw, TorchDrive.Cfg);
+        rec.Rated = TorchModel.RatedThrust(hw, TorchDrive.Cfg); rec.HeRate = TorchLedger.He3Rate(hw, TorchDrive.CfgOf(rec)); rec.MassRate = TorchModel.MassRate(hw, TorchDrive.Cfg);
         ((System.Collections.IDictionary)typeof(TorchDrive).GetField("Recs", Any).GetValue(null))[us] = rec;
         CondOwner desk = Alive<CondOwner>();
         desk.ship = us;
@@ -169,12 +170,13 @@ internal static class InterceptRun
     private static NavPOI Point(Ship s) { NavPOI p = Blank<NavPOI>(); Set(p, "_ship", s); return p; }
 
     private static double planMs;
+    private static NavData Plotted;
     private static NavData Plot()
     {
         System.Diagnostics.Stopwatch w = System.Diagnostics.Stopwatch.StartNew();
         NavData route = (NavData)Plan.Invoke(console, null);
         planMs = w.Elapsed.TotalMilliseconds;
-        return route;
+        return Plotted = route;
     }
 
     private struct End { public double Km, Ms, Hours, OffKm; public bool None; public override string ToString() { return None ? "no course" : Km.ToString("#,0") + " km off, at " + Ms.ToString("#,0.0") + " m/s, after " + Hours.ToString("0.0") + " h"; } }
@@ -275,6 +277,31 @@ internal static class InterceptRun
             d.AddNavDataPoint(new NavDataPoint(StarSystem.fEpoch + u * seconds, p));
         }
         a.NavData = d;
+    }
+
+    /// <summary>The ring's lever goes on past its economical mark, where thrust rises more slowly than the fuel it takes.</summary>
+    private static void Ringed()
+    {
+        Console.WriteLine("A ship with the Valadares ring reactor (167 t dry, 180 t wet)");
+        ring = true;
+        foreach (double g in new[] { 1.0, 3.0 })
+        {
+            string how = g == 1.0 ? "below the economical mark, at 1 g" : "past the economical mark, at the 2 g of its torch safety";
+            Case("the author's first target, " + how, () => Scene(Epoch, () => By("Venus", -4405, 94349, -3, 40), () => By("Venus", -2144293, 198688, -1.453, 0.184), 180, 7990, 4990, g, 0.7), 5.0);
+            Case("low round Mars, 5 million km away, " + how, () => Scene(Epoch, () => By("Mars", -4.0e6, 3.0e6, 3, -2), () => Round("Mars", 4200, 2.0), 180, 7990, 4990, g, 0.8), 5.0);
+            // The fuel, worked out again from the waypoints alone: what pushes this weight this hard, at that setting's own exhaust speed.
+            List<NavDataPoint> p = Plotted.GetNavDataPoints();
+            double kg = 180000.0, he = 0.0, most = 0.0, billed = (p[0].TorchFuelLevel - p[p.Count - 1].TorchFuelLevel) * TorchDrive.ForShip(us).HeRate;
+            for (int i = 1; i < p.Count; i++)
+            {
+                double dt = p[i].ArrivalTime - p[i - 1].ArrivalTime, dvx = (p[i].VelX - p[i - 1].VelX) * AU, dvy = (p[i].VelY - p[i - 1].VelY) * AU, force = Math.Sqrt(dvx * dvx + dvy * dvy) / dt * kg / 1e6;
+                if (force < 0.1) continue;
+                double lever = RingModel.LeverFor(force), used = RingModel.Setting(lever, false).He3 / 3600.0 * dt;
+                most = Math.Max(most, lever); he += used; kg -= used * RingModel.FuelPerHe3;
+            }
+            Check("  its lever at most at " + most.ToString("0.00") + ", its helium-3 as billed", (g == 1.0 ? most < 1.0 : most > 1.5) && Math.Abs(he - billed) < 0.01 * billed, he.ToString("0") + " kg, billed " + billed.ToString("0"));
+        }
+        ring = false;
     }
 
     private static void Jets()
@@ -407,7 +434,7 @@ internal static class InterceptRun
         stubs.Patch(AccessTools.Method(typeof(TargetPath), "Free"), new HarmonyMethod(typeof(Stubs).GetMethod("Unfitted", Any)));
 
         string only = args.Length > 1 ? args[1] : "";
-        foreach (KeyValuePair<string, Action> t in new Dictionary<string, Action> { { "recorded", Recorded }, { "others", Others }, { "course", OnCourse }, { "jets", Jets }, { "shown", Shown }, { "oddly", Oddly } })
+        foreach (KeyValuePair<string, Action> t in new Dictionary<string, Action> { { "recorded", Recorded }, { "others", Others }, { "course", OnCourse }, { "ring", Ringed }, { "jets", Jets }, { "shown", Shown }, { "oddly", Oddly } })
             if (only == "" || only == t.Key) t.Value();
         Console.WriteLine(bad == 0 ? "All " + ran + " interception checks passed." : bad + " of " + ran + " interception checks FAILED.");
         return bad == 0 ? 0 : 1;

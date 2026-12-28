@@ -222,8 +222,8 @@ internal static partial class TorchTests
     private static void Settling()
     {
         Console.WriteLine("A length of flight that gives itself back");
-        int asked = 0; double last = 0.0;
-        Func<Func<double, double>, double, double> find = (f, guess) => { asked = 0; return Settle.Find(guess, t => { asked++; last = t; return f(t); }); };
+        int asked = 0; double last = 0.0, blocked = 0.0;
+        Func<Func<double, double>, double, double> find = (f, guess) => { asked = 0; return Settle.Find(guess, t => { asked++; last = t; return f(t); }, t => t > blocked, false); };
         Near("one that settles by itself", find(t => 5000.0 + 0.01 * t, 3000.0), 5000.0 / 0.99, 1e-4);
         // Fed back as the game does it, this one swings ever wider: its answer changes faster than the length does.
         Func<double, double> swings = t => 9000.0 + 700.0 * Math.Sin(t / 300.0);
@@ -231,7 +231,10 @@ internal static partial class TorchTests
         True("one that would swing for ever (" + asked + " tries)", Math.Abs(swings(got) - got) < Settle.Close && last == got);
         Func<double, double> jumps = t => t < 6000.0 ? 6400.0 : 5700.0;
         got = find(jumps, 5000.0);
-        True("one that jumps over the answer: the nearest is kept, and asked for last (" + asked + " tries)", Math.Abs(jumps(got) - got) < 401.0 && last == got);
+        True("one that jumps over the answer: a course that is over early, and asked for last (" + asked + " tries)", jumps(got) == 5700.0 && got < 6300.0 && last == got);
+        blocked = 6500.0;
+        got = find(jumps, 5000.0);
+        True("  or the next one, where that would drift into something", got > 6500.0 && got < 7000.0 && last == got);
         True("no course at all ends it at once", find(t => double.NaN, 5000.0) == 5000.0 && asked == 1);
     }
 

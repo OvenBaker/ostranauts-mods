@@ -40,6 +40,8 @@ namespace Torchship
             if (!bUsesTorch || navOrigin == null || navDestination == null) return true;
             try
             {
+                NavData settled = Intercept.Again(navDestination, fLimiter, fDurationEst, ___fTorchSpeedLimit);
+                if (settled != null) { __result = settled; return false; }
                 Ship ship = TorchDrive.ShipOf(__instance);
                 TorchDrive.Rec rec = ship == null ? null : TorchDrive.ForShip(ship);
                 if (rec == null || !(rec.Rated > 0.0) || !(rec.HeRate > 0.0)) return true;
