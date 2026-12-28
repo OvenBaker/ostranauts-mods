@@ -59,7 +59,7 @@ namespace Torchship
             State s = Of(co);
             s.Mols = 0.0;
             if (any == null) { any = DataHandler.GetCondTrigger("TIsAirtightNoHuman"); feed = DataHandler.GetCondTrigger(ExtractorParts.Feed); }
-            Lamp lamp = !told ? Idle(s, "waiting for its sensor") : co.HasCond(ExtractorParts.GasMark) ? Sort(co, s, seconds) : Oxygen(co, s, seconds);
+            Lamp lamp = !told ? Idle(s, RowText.NoSensor) : co.HasCond(ExtractorParts.GasMark) ? Sort(co, s, seconds) : Oxygen(co, s, seconds);
             if (lamp != s.Lamp) { s.Lamp = lamp; Show(co, lamp); }
             return lamp == Lamp.Green;
         }
@@ -69,21 +69,21 @@ namespace Torchship
         private static Lamp Oxygen(CondOwner co, State s, double seconds)
         {
             CondOwner from = Fittings.At(co.ship, co.GetPos(ExtractorParts.In), any, FittingModel.Side.Draw);
-            if (from == null || from.GasContainer == null) return Idle(s, "nothing at its intake");
+            if (from == null || from.GasContainer == null) return Idle(s, RowText.NothingAtIntake);
             bool open = from.GasContainer.IsVoid;
             double kpa = from.GetCondAmount("StatGasPpO2"), mols = kpa < ExtractorModel.LeastKpa ? 0.0 : ExtractorModel.Take(from.GetCondAmount("StatGasMolO2"), kpa, seconds, open);
-            if (!(mols > 0.0)) return Idle(s, "no oxygen at its intake");
+            if (!(mols > 0.0)) return Idle(s, RowText.NoOxygen);
             Dictionary<string, double> oxygen = new Dictionary<string, double>(StringComparer.Ordinal) { { "O2", mols } };
-            return Deliver(co, s, from, new[] { oxygen }, new[] { ExtractorParts.OutA }, seconds, open, () => "taking oxygen from the " + (from.HasCond("IsRoom") ? "room" : "vessel at its nozzle"));
+            return Deliver(co, s, from, new[] { oxygen }, new[] { ExtractorParts.OutA }, seconds, open, () => RowText.Taking(from.HasCond("IsRoom"), s.Mols * FittingModel.Molar("O2") * 1000.0));
         }
 
         private static Lamp Sort(CondOwner co, State s, double seconds)
         {
             CondOwner from = Fittings.At(co.ship, co.GetPos(ExtractorParts.In), feed, FittingModel.Side.Draw);
-            if (from == null || from.GasContainer == null) return Idle(s, "no vessel on its inlet");
+            if (from == null || from.GasContainer == null) return Idle(s, RowText.NoInlet);
             Dictionary<string, double>[] streams = ExtractorModel.Sort(Fittings.Model(from), Pick(co, ExtractorModel.A), Pick(co, ExtractorModel.B), seconds);
-            if (!(ExtractorModel.Sum(streams[0]) + ExtractorModel.Sum(streams[1]) + ExtractorModel.Sum(streams[2]) > 0.0)) return Idle(s, "the inlet vessel is empty");
-            return Deliver(co, s, from, streams, new[] { ExtractorParts.OutA, ExtractorParts.OutB, ExtractorParts.OutWaste }, seconds, false, () => "sorting");
+            if (!(ExtractorModel.Sum(streams[0]) + ExtractorModel.Sum(streams[1]) + ExtractorModel.Sum(streams[2]) > 0.0)) return Idle(s, RowText.InletEmpty);
+            return Deliver(co, s, from, streams, new[] { ExtractorParts.OutA, ExtractorParts.OutB, ExtractorParts.OutWaste }, seconds, false, () => RowText.Sorting(s.Mols));
         }
 
         /// <summary>Puts each stream out at its point, or none of them if one is stopped.</summary>
@@ -103,8 +103,8 @@ namespace Torchship
             }
             double temp = Math.Max(1.0, from.GetCondAmount("StatGasTemp"));
             ExtractorModel.Step step = ExtractorModel.Deliver(streams, outlets, temp);
-            string outlet = step.Stopped < 0 ? null : points.Length == 1 ? "its outlet" : ExtractorModel.Outlets[step.Stopped];
-            if (step.Out == null && !step.Valve) return Idle(s, outlet + " leads nowhere");
+            string outlet = step.Stopped < 0 ? null : points.Length == 1 ? RowText.Outlet : ExtractorModel.Outlets[step.Stopped];
+            if (step.Out == null && !step.Valve) return Idle(s, RowText.Nowhere(outlet));
             double moved = 0.0;
             if (step.Out != null)
                 for (int i = 0; i < points.Length; i++)
@@ -115,7 +115,7 @@ namespace Torchship
                     else moved += Fittings.Move(from, into, step.Out[i]);
                 }
             s.Mols = seconds > 0.0 ? moved / seconds : 0.0;
-            if (step.Valve) { s.Doing = "STOPPED: " + outlet + " is at the valve's setting"; return Lamp.Amber; }
+            if (step.Valve) { s.Doing = RowText.Full(outlet); return Lamp.Amber; }
             s.Doing = doing();
             return Lamp.Green;
         }
@@ -139,21 +139,21 @@ namespace Torchship
             if (co == null || !co.HasCond(ExtractorParts.AnyPart)) return null;
             bool gas = co.HasCond(ExtractorParts.GasMark), working = co.HasCond("IsInstalled") && !co.HasCond("IsDamaged");
             List<Radiators.Row> rows = new List<Radiators.Row>();
-            if (gas) rows.Add(Peroxide.Row("Products", "What goes to the two rings on its right side, the upper and the lower. Everything else goes to the waste ring at the bottom. Its menu changes each.",
-                () => "A " + ExtractorModel.Picks[Pick(co, ExtractorModel.A)].Called + ", B " + ExtractorModel.Picks[Pick(co, ExtractorModel.B)].Called));
+            if (gas)
+            {
+                rows.Add(Peroxide.Row("Product A", "What goes to the upper ring on its right side. Its menu changes it.", () => ExtractorModel.Picks[Pick(co, ExtractorModel.A)].Called));
+                rows.Add(Peroxide.Row("Product B", "What goes to the lower ring on its right side. Its menu changes it. Everything that is neither product goes to the waste ring at the bottom.", () => ExtractorModel.Picks[Pick(co, ExtractorModel.B)].Called));
+            }
             if (working) rows.Add(Peroxide.Row("Doing", (gas ? "It takes 8 mol/s from the vessel on its inlet, whatever is in it." : "It takes 1 g/s of oxygen from ordinary cabin air, more from richer gas, 4 g/s at most.")
-                + " It cannot tell when a vessel is full. A pressure valve fitted to it stops it at the valve's setting.", () => Doing(co, gas)));
+                + " It cannot tell when a vessel is full. A pressure valve fitted to it stops it at the valve's setting: at limit means that outlet has reached it.", () => Doing(co)));
             return rows.Count > 0 ? rows : null;
         }
 
-        private static string Doing(CondOwner co, bool gas)
+        private static string Doing(CondOwner co)
         {
-            if (co.HasCond("IsOverrideOff")) return "switched off";
-            if (co.HasCond("IsOff")) return "no power";
-            State s = Of(co);
-            if (s.Doing == null) return "-";
-            if (s.Lamp != Lamp.Green) return s.Doing;
-            return s.Doing + ", " + (gas ? s.Mols.ToString("0.0") + " mol/s" : (s.Mols * FittingModel.Molar("O2") * 1000.0).ToString("0.00") + " g/s");
+            if (co.HasCond("IsOverrideOff")) return RowText.SwitchedOff;
+            if (co.HasCond("IsOff")) return RowText.NoPower;
+            return Of(co).Doing ?? RowText.Nothing;
         }
 
         // ---------------------------------------------------------------- the game's side

@@ -265,7 +265,7 @@ internal static partial class PeroxideRun
         thrust = Push(1.0);
         double mixed = Math.Sqrt(1.0 + 2.24 / 2);
         Check("four Cobs on one intake, with gas: the peroxide of two, gas for the rest, and all four at " + mixed.ToString("0.000"), Near(thrust, 7 * mixed, 1e-4) && Near(500.0 - In(p), 3.5 * Rate, 1e-5) && Near(200.0 - In(g), 3.5 * Rate, 1e-5), thrust.ToString());
-        Check("  the panel and the console: \"" + Row(Thrusters[0], "Heat") + "\", \"" + Words() + "\"", Row(Thrusters[0], "Heat") == "1.45 times plain gas: too little hot gas" && Words() == "jet gas x1.45");
+        Check("  the panel and the console: \"" + Heat(Thrusters[0]) + "\", \"" + Words() + "\"", Heat(Thrusters[0]) == "1.45 times plain gas: too little hot gas" && Words() == "jet gas x1.45");
         thrust = Push(1.0, 0.0, 0.5);
         Check("  at half thrust: the same mixture, half of each", Near(thrust, 3.5 * mixed, 1e-4) && Near(500.0 - In(p), 5.25 * Rate, 1e-5) && Near(200.0 - In(g), 5.25 * Rate, 1e-5), thrust.ToString());
         thrust = Push(1.0, 1.0, 1.0) / Math.Sqrt(2);
@@ -281,9 +281,9 @@ internal static partial class PeroxideRun
         g = Intake(50.0, true); p = Intake(500.0, false);
         Frame();
         thrust = Push(1.0);
-        Check("only stock jets: they fly on gas alone, the peroxide is no propellant, and its intake says \"" + Row(p, "Feeding") + "\"", Near(thrust, 3.25, 1e-4) && In(p) == 500.0 && Near(ship.GetRCSRemain(), In(g), 1e-9) && ship.GetRCSMax() < 1094.0 && Row(p, "Feeding") == "nothing: no jet aboard takes hot gas", thrust + " " + ship.GetRCSRemain());
+        Check("only stock jets: they fly on gas alone, the peroxide is no propellant, and its intake says \"" + Row(p, "Feeding") + "\"", Near(thrust, 3.25, 1e-4) && In(p) == 500.0 && Near(ship.GetRCSRemain(), In(g), 1e-9) && ship.GetRCSMax() < 1094.0 && Row(p, "Feeding") == "nothing: no jet for hot gas", thrust + " " + ship.GetRCSRemain());
         Count(miura, false); Frame();
-        Check("  without the Chimera the ship is not one of ours at all", Near(Push(1.0), 2.0, 1e-5) && Row(p, "Feeding") == "nothing: no jet aboard takes hot gas" && In(p) == 500.0 && Near(ship.GetRCSRemain(), In(g), 1e-9));
+        Check("  without the Chimera the ship is not one of ours at all", Near(Push(1.0), 2.0, 1e-5) && Row(p, "Feeding") == "nothing: no jet for hot gas" && In(p) == 500.0 && Near(ship.GetRCSRemain(), In(g), 1e-9));
 
         // ---- one kind without an intake, or with it off
         Afloat(20000.0);
@@ -407,8 +407,8 @@ internal static partial class PeroxideRun
             if (q > 0) continue;
             Console.WriteLine("      the intake shows: " + string.Join("; ", Shown(intake).ToArray()));
             Console.WriteLine("      the jet shows: " + string.Join("; ", Shown(jet).ToArray()));
-            Check("the intake says what it feeds and what is left, the jet what that gives it", Row(intake, "Feeding") == "1 jet, before ordinary gas" && Row(intake, "Peroxide") == tank.GetCondAmount(Fuel).ToString("#,0") + " kg" && Row(jet, "Heat") == "1.80 times plain gas");
-            Action<string> both = why => Check("  or why not: \"" + why + "\"", Row(intake, "Feeding") == why && (why == "no power" || why == "switched off" || Row(jet, "Heat") == "cold: nothing aboard makes hot gas"), Row(intake, "Feeding") + " / " + Row(jet, "Heat"));
+            Check("the intake says what it feeds and what is left, the jet what that gives it", Row(intake, "Feeding") == "1 jet, before ordinary gas" && Row(intake, "Peroxide") == tank.GetCondAmount(Fuel).ToString("#,0") + " kg" && Heat(jet) == "1.80 times plain gas");
+            Action<string> both = why => Check("  or why not: \"" + why + "\"", Row(intake, "Feeding") == why && (why == "no power" || why == "switched off" || Heat(jet) == "cold: nothing makes hot gas"), Row(intake, "Feeding") + " / " + Heat(jet));
             double had = tank.GetCondAmount(Fuel);
             tank.mapConds[Fuel].fCount = 0.0; both("tank empty"); tank.mapConds[Fuel].fCount = had;
             tank.mapConds["IsDamaged"] = Cond("IsDamaged", 1.0); both("tank broken"); tank.mapConds.Remove("IsDamaged");
@@ -427,7 +427,7 @@ internal static partial class PeroxideRun
             hand("On"); Check("  switched on again by hand, the game's mark is gone", !intake.HasCond("IsOverrideOff"));
             intake.mapConds["IsSignalOff"] = Cond("IsSignalOff", 1.0); both("switched off");
             intake.mapConds.Remove("IsOff"); intake.mapConds.Remove("IsSignalOff");
-            Count(jet, false); Check("  or \"" + Row(intake, "Feeding") + "\"", Row(intake, "Feeding") == "nothing: no jet aboard takes hot gas", Row(intake, "Feeding"));
+            Count(jet, false); Check("  or \"" + Row(intake, "Feeding") + "\"", Row(intake, "Feeding") == "nothing: no jet for hot gas", Row(intake, "Feeding"));
         }
     }
 

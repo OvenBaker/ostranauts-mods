@@ -75,9 +75,9 @@ For jets that heat their own gas, half of every figure. None of the three ships 
 ## 5. What the player reads
 
 - **Scoop, "Acid" row:** `none outside`, or the bare share, `0.79%`. It shows with the mouth shut and without power. Its help: `Sulphuric acid in the air outside, by weight of what the scoop would bottle.`
-- **Scoop, help on the "Catch" row** ends: `Smoke is knocked out and goes overboard; everything else is kept, sulphuric acid too.`
+- **Scoop, help on the "Catch" row** says: `Smoke is knocked out and goes overboard; everything else is kept, sulphuric acid too.`
 - **Thruster intake, "Acid" row**, only when its gas holds some: `0.79%`. Its help: `Sulphuric acid in the gas this intake draws, by weight.`
-- **A vessel's own gas list:** the game's H2SO4 line, with the share in front: `0.79% |  4.46 kg |  140.8 kPa`.
+- **A vessel, "Acid" row**, only when it holds some: `0.79%`. Its help: `Sulphuric acid in the gas in this vessel, by weight.` Until 0.24.1 the share stood in front of the game's own H2SO4 line, which had no room for it above about 1%.
 - **Message log**, for a ship the player owns, or flies:
   - when acid brings a jet to a third of its life, whatever wore it before: `Warning: Abnormal wear rate on the RCS thrusters.` For a gas heater `Warning: Abnormal wear rate on the gas heaters.`, for both at once `Warning: Abnormal wear rate on the RCS thrusters and the gas heaters.` At most one an hour of game time for a ship; loading a save starts the hour afresh. A part already past a third when acid first gets to it brings none, nor does one that a single step takes past a third and breaks.
   - nothing when a part breaks. The player learns of it as of any other broken part, and when a jet breaks on a plotted course from the game's own alarm.
@@ -95,7 +95,7 @@ A test goes through every text in the mod's code and every name and description 
 Use a copy of your save.
 
 1. Fly below 68 km at Venus with a scoop aboard, mouth shut. Its tooltip has an "Acid" row with a share and no more. Climb: it says `none outside`.
-2. Fill a tank low down. Select the tank: H2SO4 is in its list with the share in front. See that the line still fits the panel.
+2. Fill a tank low down. Select the tank: H2SO4 is in its gas list, and it has an "Acid" row with the share.
 3. Put the tank on a thruster intake. The intake's tooltip has an "Acid" row with the bare share; one on clean gas has none.
 4. Burn at full push. No message. Select the jets: their damage goes up, unevenly. After about 26 seconds, one line: abnormal wear rate on the RCS thrusters. It gives no reason. See whether a player could work it out from the readings.
 5. Go on. After about 80 seconds the first jet breaks. No message of ours. It turns into its damaged self and stays in place, the ship pushes less, and you can still fly. The rest go one by one.

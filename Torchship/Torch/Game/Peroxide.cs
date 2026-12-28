@@ -69,10 +69,10 @@ namespace Torchship
             Vector2 vent = generator.GetPos(PeroxideParts.Vent);
             Room room = ship.GetRoomAtWorldCoords1(vent, false);
             Tile tile = ship.GetTileAtWorldCoords1(vent.x, vent.y, true);
-            if (room != null && !room.Void || tile != null && tile.IsShipTileOrSub && (tile.IsWall || tile.IsPortal || tile.IsFixture || !tile.bPassable)) return "exhaust blocked";
-            if (tank == null) return "no tank";
-            if (tank.HasCond("IsDamaged")) return "tank broken";
-            return tank.GetCondAmount(PeroxideParts.Fuel) > 0.0 ? null : "tank empty";
+            if (room != null && !room.Void || tile != null && tile.IsShipTileOrSub && (tile.IsWall || tile.IsPortal || tile.IsFixture || !tile.bPassable)) return RowText.ExhaustBlocked;
+            if (tank == null) return RowText.NoTank;
+            if (tank.HasCond("IsDamaged")) return RowText.TankBroken;
+            return tank.GetCondAmount(PeroxideParts.Fuel) > 0.0 ? null : RowText.TankEmpty;
         }
 
         /// <summary>Which condenser works for which generator on this ship.</summary>
@@ -115,13 +115,13 @@ namespace Torchship
             space = 0.0;
             Vector2 at = condenser.GetPos("use");
             CondOwner v = Fittings.Filled(condenser.ship, at);
-            why = v == null ? "overboard: no vessel in front" : null;
+            why = v == null ? RowText.NoVessel : null;
             if (v == null) return null;
             FittingModel.Vessel m = Fittings.Model(v);
             double total = m.Total;
-            if (total > 1.0 && m.Of("O2") / total < PeroxideModel.OxygenPure) { why = "overboard: the vessel holds another gas"; return null; }
+            if (total > 1.0 && m.Of("O2") / total < PeroxideModel.OxygenPure) { why = RowText.OtherGas; return null; }
             space = Math.Max(0.0, m.Rating * m.Volume / (FittingModel.R * m.Temp) - total) * FittingModel.Molar("O2");
-            why = space > 0.0 ? null : "overboard: the vessel is full";
+            why = space > 0.0 ? null : RowText.VesselFull;
             return v;
         }
 
@@ -138,8 +138,8 @@ namespace Torchship
             double space = 0.0, room = 0.0;
             List<KeyValuePair<CondOwner, double>> tanks = null;
             Room into = null;
-            s.Limit = "no condenser joined to it";
-            s.Oxygen = "-";
+            s.Limit = RowText.NoCondenser;
+            s.Oxygen = "";
             if (condenser != null)
             {
                 s.Share = PeroxideModel.Share(Shed(condenser, out s.Limit, out into));
@@ -165,7 +165,7 @@ namespace Torchship
             room = null;
             Radiators.Place place = Coolant.Condensing(condenser, out area, out limit);
             if (place == null) return 0.0;
-            if (!Sky.Known) { limit = "Ad Aspera's sums not found"; return 0.0; }
+            if (!Sky.Known) { limit = RowText.NoSums; return 0.0; }
             Ship ship = condenser.ship;
             Vector2 at = (place.Tiles[0] + place.Tiles[place.Tiles.Length - 1]) * 0.5f;
             Room here = ship.GetRoomAtWorldCoords1(at, false);
@@ -174,7 +174,7 @@ namespace Torchship
             {
                 room = here;
                 watts = PeroxideModel.ShedsIndoors(here.CO.GetCondAmount("StatGasPressure"), here.CO.GetCondAmount("StatGasTemp"));
-                limit = "radiator is inside a room";
+                limit = RowText.Indoors;
             }
             else
             {
@@ -182,9 +182,9 @@ namespace Torchship
                 double view = Radiators.View(ship, place), sun = Sky.Sunlight(ship, place, at) * area, sink, film, air;
                 Sky.Air(ship, out sink, out film, out air);
                 watts = PeroxideModel.Sheds(area, view, sun, sink, film * area, air);
-                limit = sun > 0.0 ? "sun on the radiator" : air > 0.0 ? "warm air round the radiator" : view < 0.995 ? "radiator's view blocked" : "all its radiator can cool";
+                limit = sun > 0.0 ? RowText.InSun : air > 0.0 ? RowText.InWarmAir : view < 0.995 ? RowText.Blocked : RowText.AtLimit;
             }
-            if (watts >= PeroxideModel.MostHeat) limit = "the most there is";
+            if (watts >= PeroxideModel.MostHeat) limit = RowText.TheMost;
             return watts;
         }
 
@@ -282,22 +282,25 @@ namespace Torchship
 
         internal static Radiators.Row Row(string label, string help, Func<string> value) { return new Radiators.Row { Label = label, Help = help, Value = value }; }
 
-        private static string Kg(double perSecond) { return (perSecond * 3600.0).ToString("0.0") + " kg/h"; }
-
         /// <summary>What a condenser puts on its radiator now, in watts.</summary>
         internal static double Heat(CondOwner condenser) { State s = At(GeneratorOf(condenser)); return s == null ? 0.0 : s.Share * PeroxideModel.Burn * PeroxideModel.RecoveryHeat; }
 
         /// <summary>A running generator's account, or null for one that is stopped, or cannot run.</summary>
         private static State At(CondOwner generator) { State s = Runs(generator) ? Of(generator) : null; return s != null && s.Why == null ? s : null; }
 
-        private static string Recovered(State s) { return s == null ? "-" : (s.Share * 100.0).ToString("0") + "%: " + s.Limit; }
-        private static string OxygenGoes(State s) { return s == null || !(s.Share > 0.0) ? "-" : Kg(s.Share * PeroxideModel.Burn * PeroxideModel.Oxygen) + (s.Oxygen == null ? " into the vessel" : " " + s.Oxygen); }
+        private static string Recovered(State s) { return s == null ? RowText.Nothing : RowText.Recovered(s.Share, s.Limit); }
+        private static string OxygenGoes(State s) { return Goes(s, PeroxideModel.Oxygen, RowText.Vessel, s?.Oxygen); }
+        private static string WaterGoes(State s) { return Goes(s, PeroxideModel.Water, RowText.ShipsTanks, s?.Water); }
+        private static string Goes(State s, double part, string into, string lost)
+        {
+            if (s == null || !(s.Share > 0.0)) return RowText.Nothing;
+            double kg = s.Share * PeroxideModel.Burn * part * 3600.0;
+            return lost == null ? RowText.Kept(kg, into) : RowText.Lost(kg, lost);
+        }
 
-        private static string WaterGoes(State s) { return s == null || !(s.Share > 0.0) ? "-" : Kg(s.Share * PeroxideModel.Burn * PeroxideModel.Water) + " " + (s.Water ?? "into the ship's tanks"); }
-
-        private const string RecoveredHelp = "The share of the exhaust the condenser takes, and what keeps it from being more. It takes what its radiator can cool, a fifth at most, and never needs setting.";
-        private const string OxygenHelp = "Oxygen the condenser gets back. It fills the vessel in front of it, up to the vessel's rating, if that is empty or holds oxygen.";
-        private const string WaterHelp = "Water the condenser gets back. With the Ship's Water mod it goes into the ship's drinking water tanks, wherever they stand. Without that mod, or with no room in them, it goes overboard.";
+        private const string RecoveredHelp = "The share of the exhaust the condenser takes, and what keeps it from being more. It takes what its radiator can cool, a fifth at most, and never needs setting. Sunlight on the radiator, warm air round it, or hull and other radiators in its view leave it less to give. Radiator's own limit: nothing is in its way, and a larger one would do more. Sums not found: this Ad Aspera is not one it can work with.";
+        private const string OxygenHelp = "Oxygen the condenser gets back. It fills the vessel in front of it, up to the vessel's rating, if that is empty or holds oxygen. Lost, it goes overboard: no vessel stands there, or it is full, or holds another gas.";
+        private const string WaterHelp = "Water the condenser gets back. With the Ship's Water mod it goes into the ship's drinking water tanks, wherever they stand. Without that mod, or with no room in them, it is lost overboard.";
 
         internal static IEnumerable<Radiators.Row> Rows(CondOwner co)
         {
@@ -307,7 +310,7 @@ namespace Torchship
             if (co.HasCond(PeroxideParts.CondenserMark))
                 return new[]
                 {
-                    Row("Generator", "The generator whose steam pipe it is bolted to. The pipe leaves a generator's left side, seen with the wall at the top: the condenser stands directly there, on the same wall and turned the same way.", () => { CondOwner g = GeneratorOf(co); return g == null ? "not joined: it has to stand at a generator's left side" : Runs(g) ? "running" : "stopped"; }),
+                    Row("Generator", "The generator whose steam pipe it is bolted to. The pipe leaves a generator's left side, seen with the wall at the top: the condenser stands directly there, on the same wall and turned the same way.", () => { CondOwner g = GeneratorOf(co); return g == null ? RowText.NotJoined : Runs(g) ? RowText.Running : RowText.Stopped; }),
                     Row("Recovered", RecoveredHelp, () => Recovered(At(GeneratorOf(co)))),
                     Row("Oxygen", OxygenHelp, () => OxygenGoes(At(GeneratorOf(co)))),
                     Row("Water", WaterHelp, () => WaterGoes(At(GeneratorOf(co)))),
@@ -318,17 +321,17 @@ namespace Torchship
             CondOwner tank;
             return new[]
             {
-                Row("Generator", "Whether it runs, and if it cannot, why. Its lever is in its menu.", () => { string why = Fault(co, out tank); return why ?? (Runs(co) ? "running" : "ready"); }),
-                Row("Output", "What it makes, and how much of that the network takes. With its batteries full the rest is lost, and it burns the same.", () => { State s = At(co); return s == null ? "0 W" : PeroxideModel.FullWatts.ToString("#,0") + " W, " + Math.Min(PeroxideModel.FullWatts, s.Taken).ToString("#,0") + " W taken"; }),
-                Row("Conduit", "Its power goes into a conduit in the wall tile behind its cable box, at its right end, seen with the wall at the top. Without one it runs, and all of its power is lost.", () => Wired(co) ? "connected" : "no conduit behind the cable box"),
-                Row("Peroxide", "What is left in the tank against it, and how long that lasts.", () => { CondOwner t = Tank(co); return t == null ? "no tank" : Left(t); }),
+                Row("Generator", "Whether it runs, and if it cannot, why. Its lever is in its menu.", () => { string why = Fault(co, out tank); return why ?? (Runs(co) ? RowText.Running : RowText.Ready); }),
+                Row("Output", "What it makes, and how much of that the network takes. With its batteries full the rest is lost, and it burns the same.", () => { State s = At(co); return s == null ? RowText.Watts(0.0) : RowText.Output(PeroxideModel.FullWatts, Math.Min(PeroxideModel.FullWatts, s.Taken)); }),
+                Row("Conduit", "Its power goes into a conduit in the wall tile behind its cable box, at its right end, seen with the wall at the top. Without one it runs, and all of its power is lost.", () => Wired(co) ? RowText.Connected : RowText.NoConduit),
+                Row("Peroxide", "What is left in the tank against it, and how long that lasts.", () => { CondOwner t = Tank(co); return t == null ? RowText.NoTank : Left(t); }),
                 Row("Recovered", RecoveredHelp, () => Recovered(At(co))),
                 Row("Oxygen", OxygenHelp, () => OxygenGoes(At(co))),
                 Row("Water", WaterHelp, () => WaterGoes(At(co))),
             };
         }
 
-        private static string Left(CondOwner tank) { double kg = tank.GetCondAmount(PeroxideParts.Fuel); return kg.ToString("#,0") + " kg, " + PeroxideModel.Hours(kg).ToString("0.0") + " h"; }
+        private static string Left(CondOwner tank) { double kg = tank.GetCondAmount(PeroxideParts.Fuel); return RowText.Left(kg, PeroxideModel.Hours(kg)); }
 
         // ---------------------------------------------------------------- the refuel kiosk
 

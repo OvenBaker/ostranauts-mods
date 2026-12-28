@@ -166,10 +166,10 @@ namespace Torchship
         private static string Fault(CondOwner intake)
         {
             CondOwner tank = Peroxide.Tank(intake);
-            if (intake.HasCond("IsOff")) return intake.HasCond(CoolantParts.OffMark) || intake.HasCond("IsSignalOff") ? "switched off" : "no power";
-            if (tank == null) return "no tank on its inlet";
-            if (tank.HasCond("IsDamaged")) return "tank broken";
-            return tank.GetCondAmount(PeroxideParts.Fuel) > 0.0 ? null : "tank empty";
+            if (intake.HasCond("IsOff")) return intake.HasCond(CoolantParts.OffMark) || intake.HasCond("IsSignalOff") ? RowText.SwitchedOff : RowText.NoPower;
+            if (tank == null) return RowText.NoTankOnInlet;
+            if (tank.HasCond("IsDamaged")) return RowText.TankBroken;
+            return tank.GetCondAmount(PeroxideParts.Fuel) > 0.0 ? null : RowText.TankEmpty;
         }
 
         internal static IEnumerable<AdAspera.Radiators.Row> IntakeRows(CondOwner co)
@@ -179,9 +179,9 @@ namespace Torchship
                 Peroxide.Row("Feeding", "The jets it can feed hot gas, or why it feeds none. They burn it before ordinary gas: to burn ordinary gas only, switch this intake off. Stock jets, the Chimera with them, burn ordinary gas only: with no other jet aboard its peroxide is not used, and the ship does not count it as propellant. Its tank stands in its open back corner, where a stock intake has its canister.", () =>
                 {
                     int jets = Electrojets.Takers(thrusters(co.ship));
-                    return jets == 0 ? "nothing: no jet aboard takes hot gas" : Fault(co) ?? (jets == 1 ? "1 jet" : jets + " jets") + ", before ordinary gas";
+                    return jets == 0 ? RowText.NothingToFeed : Fault(co) ?? RowText.Feeds(jets);
                 }),
-                Peroxide.Row("Peroxide", "What is left in the tank it feeds from.", () => { CondOwner t = Peroxide.Tank(co); return t == null ? "no tank" : t.GetCondAmount(PeroxideParts.Fuel).ToString("#,0") + " kg"; }),
+                Peroxide.Row("Peroxide", "What is left in the tank it feeds from.", () => { CondOwner t = Peroxide.Tank(co); return t == null ? RowText.NoTank : RowText.Kg(t.GetCondAmount(PeroxideParts.Fuel)); }),
             };
         }
 

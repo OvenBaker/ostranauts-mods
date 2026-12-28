@@ -4,6 +4,14 @@ What changed for players in each version, newest first. For game version 1.1.0.7
 
 Nothing has been released yet.
 
+## 0.24.1
+
+Test build. Not released. Needs Ad Aspera 0.15.0.
+
+- **Info panel lines no longer run off the panel.** On the scoop, the coolers, the peroxide parts, the extractors, the jets and the gas heaters, long ones are shortened or split in two. What a short word stands for is in the line's hover help.
+- **New lines of their own:** the scoop's ram temperature, what limits a jet's heat, what your jets can use of the gas heaters, each product of the gas extractor, and the acid in a vessel.
+- **Temperatures on these lines** follow your own choice of kelvin or Celsius, radiators' ratings too.
+
 ## 0.24.0
 
 Test build. Not released. Needs Ad Aspera 0.15.0.
