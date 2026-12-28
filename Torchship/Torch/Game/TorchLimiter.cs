@@ -222,7 +222,7 @@ namespace Torchship
         private static string refusal;          // why the last course planned was not given, until it is shown
 
         /// <summary>
-        /// The whole course is planned. A rail plant has no gentler thrust to fall back on, so a course on which the ship would pass
+        /// The whole course is planned. A ring eases back to its lowest setting to keep under the limit, and is refused past that. A rail plant has no gentler thrust to fall back on, so a course on which the ship would pass
         /// the limit at any point as its tanks empty, or which the cooling will not carry with the safety on, is not given, and the
         /// console says why.
         /// </summary>
@@ -233,8 +233,8 @@ namespace Torchship
             {
                 TorchDrive.Rec rec = TorchDrive.ForShip(planShip);
                 double peak;
-                if (rec == null || !rec.Plant.OnRail || !TorchDrive.PlannedPeak(__result, double.NegativeInfinity, out peak)) return;
-                refusal = RailModel.Refusal(rec.Plant, peak * TorchDrive.Cfg.G0 / TorchPlant.G0, planG, !rec.SafetyOff, TorchDrive.PlantCfg);
+                if (rec == null || !rec.Plant.OnRail && !rec.Plant.OnRing || !TorchDrive.PlannedPeak(__result, double.NegativeInfinity, out peak)) return;
+                refusal = rec.Plant.OnRing ? RingModel.Refusal(peak * TorchDrive.Cfg.G0 / TorchPlant.G0, planG, !rec.SafetyOff) : RailModel.Refusal(rec.Plant, peak * TorchDrive.Cfg.G0 / TorchPlant.G0, planG, !rec.SafetyOff, TorchDrive.PlantCfg);
                 if (refusal != null) __result = null;
             }
             catch (Exception e) { __result = null; Report.Once("A rail plant's course could not be judged, so it was not given", e); }

@@ -198,6 +198,51 @@ namespace Torchship
             return plan != null && plan.Fits.TryGetValue(link.To.Id, out f) && f.Alive ? f : null;
         }
 
+        // ---------------------------------------------------------------- a room's coolers, for the ring reactor's panel
+
+        /// <summary>The wall coolers of a room: kW they could take out of it, kW they do and what they draw for it, evened out; their radiators, and those broken.</summary>
+        internal struct Cooling { internal double Could, Does, Draws; internal int Radiators, Broken; }
+
+        private sealed class Known { internal double Most, Does, Draws; }
+        private static readonly ConditionalWeakTable<CondOwner, Known> Coolers1 = new ConditionalWeakTable<CondOwner, Known>();
+        private static readonly KeptList every = new KeptList(new CondTrigger { strName = "TIsTsCoolerFitted", aReqs = new[] { "IsCooler", "IsInstalled" }, aForbids = new string[0], bAND = true });
+
+        internal static Cooling In(Ship ship, Room room, double seconds)
+        {
+            Cooling all = new Cooling();
+            if (ship == null || room == null || ship.LoadState < Ship.Loaded.Full) return all;
+            HashSet<string> radiators = new HashSet<string>(StringComparer.Ordinal), broken = new HashSet<string>(StringComparer.Ordinal);
+            double share = 1.0 - Math.Exp(-seconds / 30.0);
+            foreach (CondOwner co in every.On(ship))
+            {
+                if (co.mapPoints == null || !co.mapPoints.ContainsKey("Cool") || ship.GetRoomAtWorldCoords1(co.GetPos("Cool"), false) != room) continue;
+                Fit me = Find(co);
+                Known k = Coolers1.GetOrCreateValue(co);
+                Radiators.Work work = new Radiators.Work();
+                bool runs = co.HasCond("IsPowered") && !co.HasCond("IsOff") && !co.HasCond("IsSignalOff") && !co.HasCond("IsDamaged");
+                if (runs && Radiators.Read(co, out work) && work.Cooling > 0.0) k.Most = work.Cooling;
+                k.Does += ((runs ? work.Cooling : 0.0) - k.Does) * share; k.Draws += ((runs ? work.Electric : 0.0) - k.Draws) * share;
+                all.Does += k.Does / 1000.0; all.Draws += k.Draws / 1000.0;
+                bool sheds = true;
+                if (me != null)       // one of ours, whose radiator stands apart
+                {
+                    Fit to = To(co, me.Radiator);
+                    sheds = to != null && me.Radiator.Flows;
+                    if (to != null) radiators.Add(to.Co.strID);
+                    else
+                    {
+                        string id = Recall(co, MemoryRadiator);
+                        CondOwner was;
+                        if (id != null && DataHandler.mapCOs.TryGetValue(id, out was) && was != null && was.ship == ship && was.HasCond("IsDamaged")) broken.Add(id);
+                    }
+                }
+                // Resting, it can do what it last did; one that has not run yet, what it is rated at.
+                if (sheds && runs) all.Could += (k.Most > 0.0 ? k.Most : me != null ? me.Kind.Cooler.Plate : 0.0) / 1000.0;
+            }
+            all.Radiators = radiators.Count; all.Broken = broken.Count;
+            return all;
+        }
+
         // ---------------------------------------------------------------- what Ad Aspera asks
 
         private static Radiators.HotSide Detached(CondOwner co)

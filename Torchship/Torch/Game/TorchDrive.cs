@@ -28,11 +28,15 @@ namespace Torchship
         private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
         internal static readonly TorchConfig Cfg = new TorchConfig();     // its own copy: the thrust figure is the player's setting
 
+        private static readonly TorchConfig RingCfg = Cfg.OnRing();
+        /// <summary>The tunable numbers for this ship's reactor: a ring burns another second fuel, in another share.</summary>
+        internal static TorchConfig CfgOf(Rec rec) { return rec != null && rec.Plant.OnRing ? RingCfg : Cfg; }
+
         internal sealed class Rec
         {
             public bool Ours;
             public float CheckedAt = -999f, FuelAt = -999f;
-            public double He, D2O;                 // kg aboard, as last counted
+            public double He, D2O;                 // kg aboard, as last counted. D2O is the second fuel: heavy water, or a ring's liquid deuterium
             public double Rated, HeRate;           // N, kg/s for the reactor as fitted and worn
             public double MassRate;                // kg/s leaving the ship at rated output
             public TorchHardware Hw;
@@ -52,6 +56,7 @@ namespace Torchship
             public double RateEpoch = -1.0, RateHe, RateD;      // tanks at the last rate reading
             public double HeNow, DNow;                          // kg/s really leaving the tanks, measured over game time
             public int Split;                      // where helium tanks start in TankCos
+            public string Second = "StatLiqD2O";   // what the tanks before those are counted by
             // The plant of design R19: what is switched in, the rate the lever stands at, and what it is really running at this tick.
             public PlantFit Plant;
             public TorchFit.Reading Reading;
@@ -75,19 +80,21 @@ namespace Torchship
         /// </summary>
         internal static TorchRate RateFor(double amount, PlantFit plant)
         {
+            if (plant.OnRing) return TorchPlant.RingRate(RingModel.FromSlide(amount));        // anywhere from its lowest setting to the end
             if (plant.OnRail) return amount >= 0.5 ? TorchRate.Full : TorchRate.Standby;      // two stops: STANDBY, and ON at the top
             if (!(amount >= 0.125)) return TorchRate.Standby;
             return amount < 0.375 ? TorchRate.Quarter : (amount < 0.75 ? TorchRate.Half : TorchRate.Full);
         }
 
         /// <summary>Where the lever rests for a rate: at that share of its travel, a quarter, a half, all of it. Those fall on the control's own engraved marks.</summary>
-        internal static double LeverAt(TorchRate rate) { return rate == TorchRate.Full ? 1.0 : (rate == TorchRate.Half ? 0.5 : (rate == TorchRate.Quarter ? 0.25 : 0.0)); }
+        internal static double LeverAt(TorchRate rate) { return (int)rate >= 100 ? RingModel.ToSlide(TorchPlant.RingLever(rate)) : rate == TorchRate.Full ? 1.0 : (rate == TorchRate.Half ? 0.5 : (rate == TorchRate.Quarter ? 0.25 : 0.0)); }
 
         internal const double CoreReady = 0.70;       // the game's core temperature from which the plant will burn; its pumps hold it at 0.725
 
         internal static string RateName(TorchRate rate, bool rail = false)
         {
             if (rail && rate == TorchRate.Full) return "ON";
+            if ((int)rate >= 100) return TorchPlant.RingLever(rate).ToString("0.0#", Inv);
             switch (rate) { case TorchRate.Quarter: return "QUARTER"; case TorchRate.Half: return "HALF"; case TorchRate.Full: return "FULL"; default: return "STANDBY"; }
         }
 
@@ -351,9 +358,10 @@ namespace Torchship
                 FusionIC fic = Core(ship);
                 if (fic == null || CrewSim.objInstance == null) return;
                 double he = 0.0, d = 0.0;
-                List<CondOwner> a = D2OTanks(fic.CTReactantA);
+                string second;
+                List<CondOwner> a = SecondTanks(ship, fic, out second);
                 List<CondOwner> b = CrewSim.objInstance.coDicts.GetTriggeredCOListByType(fic.CTReactantB, "ItmCanisterLHe02");
-                if (a != null) foreach (CondOwner co in a) if (co != null && co.ship == ship) d += co.GetCondAmount("StatLiqD2O");
+                if (a != null) foreach (CondOwner co in a) if (co != null && co.ship == ship) d += co.GetCondAmount(second);
                 if (b != null) foreach (CondOwner co in b) if (co != null && co.ship == ship) he += co.GetCondAmount("StatSolidHe3");
                 rec.He = he; rec.D2O = d;
             }
@@ -369,8 +377,9 @@ namespace Torchship
             double kg = 0.0;
             FusionIC fic = Core(ship);
             if (fic == null || CrewSim.objInstance == null) return kg;
-            List<CondOwner> a = D2OTanks(fic.CTReactantA), b = CrewSim.objInstance.coDicts.GetTriggeredCOListByType(fic.CTReactantB, "ItmCanisterLHe02");
-            if (a != null) foreach (CondOwner co in a) if (co != null && co.ship == ship) kg += co.GetCondAmount("StatVolume") * 1107.0;
+            string second;
+            List<CondOwner> a = SecondTanks(ship, fic, out second), b = CrewSim.objInstance.coDicts.GetTriggeredCOListByType(fic.CTReactantB, "ItmCanisterLHe02");
+            if (a != null) foreach (CondOwner co in a) if (co != null && co.ship == ship) kg += second == Deuterium.Stored ? Deuterium.TankKg : co.GetCondAmount("StatVolume") * 1107.0;
             if (b != null) foreach (CondOwner co in b) if (co != null && co.ship == ship) kg += co.GetCondAmount("StatVolume") * 129.11;
             return kg;
         }
@@ -385,7 +394,8 @@ namespace Torchship
                 if (fic == null || reactor == null) return;
                 int lasers = _lasers(fic), feeders = _feeders(fic);
                 rec.Plant.OnRail = TorchFit.OnRail(reactor);
-                if (!rec.Plant.OnRail && (lasers <= 0 || feeders <= 0)) return;      // not counted yet this tick, or shut down: keep the last reading
+                rec.Plant.OnRing = TorchFit.OnRing(reactor);
+                if (!rec.Plant.OnRail && !rec.Plant.OnRing && (lasers <= 0 || feeders <= 0)) return;      // not counted yet this tick, or shut down: keep the last reading
                 Cfg.RatedThrustPerFeeder = Math.Max(1.0, Plugin.TorchThrust.Value * 1000000.0);
                 rec.MaxOutput = Setting(reactor, MaxOutputKey, Cfg.MechanicalX, 0.1, Cfg.MechanicalX);
                 rec.HeatLimit = 1.0;         // a plotted burn is held to what the cooling sustains, and that is not the engineer's to change
@@ -404,7 +414,7 @@ namespace Torchship
                 rec.Health = health;
                 rec.SafetyOff = SafetyIsOff(reactor);
                 rec.Rated = TorchModel.RatedThrust(hw, Cfg) * health;
-                rec.HeRate = TorchLedger.He3Rate(hw, Cfg) * health;
+                rec.HeRate = TorchLedger.He3Rate(hw, CfgOf(rec)) * health;
                 rec.MassRate = TorchModel.MassRate(hw, Cfg) * health;
                 rec.Hw = hw;
                 double top = Math.Min(rec.SafetyOff ? Cfg.MechanicalX : Cfg.RatedX, rec.MaxOutput);
@@ -415,6 +425,14 @@ namespace Torchship
                 rec.CapPlot = TorchLedger.OutputForHeat(hw, top, Math.Min(rec.HeatLimit, 1.0), Cfg);
             }
             catch (Exception e) { Report.Once("Torch fitting read failed", e); }
+        }
+
+        /// <summary>The tanks of the reactor's second fuel, and the condition it is counted by: liquid deuterium for a ring, heavy water for any other.</summary>
+        internal static List<CondOwner> SecondTanks(Ship ship, FusionIC fic, out string counted)
+        {
+            if (!TorchFit.OnRing(ship.Reactor)) { counted = "StatLiqD2O"; return D2OTanks(fic.CTReactantA); }
+            counted = Deuterium.Stored;
+            return Deuterium.Tanks(ship);
         }
 
         /// <summary>The heavy-water tanks, in the game's own order: the long tank, then the short one 1.1.0.7 added (none before it).</summary>
@@ -433,10 +451,10 @@ namespace Torchship
             if (!(amount > 0.0)) return 0.0;
             FusionIC fic = Core(ship);
             if (fic == null || CrewSim.objInstance == null) return amount;
-            string cond = helium ? "StatSolidHe3" : "StatLiqD2O";
+            string cond = "StatSolidHe3";
             List<CondOwner> tanks = helium
                 ? CrewSim.objInstance.coDicts.GetTriggeredCOListByType(fic.CTReactantB, "ItmCanisterLHe02")
-                : D2OTanks(fic.CTReactantA);
+                : SecondTanks(ship, fic, out cond);
             if (tanks == null) return amount;
             foreach (CondOwner co in tanks)
             {
@@ -460,7 +478,7 @@ namespace Torchship
             if (fic != null) { _reactantD(fic) = rec.D2O; _reactantHe3(fic) = rec.He; }
             // Until the reactor's fittings have been read (the first moments after loading) there is no rate to
             // divide by. Leave the game's figure standing: a zero here makes the autopilot drop its course.
-            if (rec.HeRate > 0.0) ship.fShallowFusionRemain = TorchLedger.RatedSeconds(rec.He, rec.D2O, rec.HeRate, Cfg);
+            if (rec.HeRate > 0.0) ship.fShallowFusionRemain = TorchLedger.RatedSeconds(rec.He, rec.D2O, rec.HeRate, CfgOf(rec));
         }
 
         // ---------------------------------------------------------------- courses: ours, or one the game plotted before
@@ -548,6 +566,7 @@ namespace Torchship
             {
                 double thrust = ship.objSS.vAccIn.magnitude / AccelToGame * DriveMass(ship);
                 if (!(thrust > 0.0)) return TorchRate.Standby;
+                if (rec.Plant.OnRing) return TorchPlant.RingRate(Math.Max(RingModel.Least, RingModel.LeverFor(thrust / 1e6)));
                 TorchRate best = TorchRate.Standby; double gap = double.PositiveInfinity;
                 for (int m = 1; m <= 3; m++)
                 {
@@ -573,6 +592,7 @@ namespace Torchship
         /// </summary>
         private static void Wear(Ship ship, Rec rec, double he, double x)
         {
+            if (rec.Plant.OnRing) return;       // it has no liner to wear
             if (!Plugin.TorchLiner.Value || !(he > 0.0) || !(x > 0.0) || !(Cfg.LinerHe3 > 0.0)) return;
             CondOwner reactor = ship.Reactor;
             if (reactor == null) return;
@@ -750,7 +770,7 @@ namespace Torchship
         {
             Rec rec = For(__instance);
             if (rec == null) return;
-            try { __result = TorchCourse.DeltaVAboard(Aboard(__instance, rec), rec.Hw, PlantLimits(rec), TorchLimiter.LimitFor(__instance), Cfg) / MetresPerAU; }
+            try { __result = TorchCourse.DeltaVAboard(Aboard(__instance, rec), rec.Hw, PlantLimits(rec), TorchLimiter.LimitFor(__instance), CfgOf(rec)) / MetresPerAU; }
             catch (Exception) { }
         }
 
@@ -809,10 +829,25 @@ namespace Torchship
                 Rec rec = ship == null ? null : For(ship);
                 if (rec == null) return;
                 if (!rec.Fused) { if (held == null) rec.Eased = 0.0; return; }      // not fusing: nothing is being pushed, and the next burn starts from rest
-                if (double.IsNaN(rec.CoreBefore)) return;
+                if (rec.Plant.OnRing || double.IsNaN(rec.CoreBefore)) return;      // a ring's heat is in its coils, its salt and the room
                 PlantHeat(ship, rec, co, fDeltaTime);
             }
             catch (Exception e) { Report.Once("Torch core temperature failed", e); }
+        }
+
+        /// <summary>
+        /// The lit ring's turn, called by Ring.cs in place of the stock reactor's burn, which would look for heavy water: what surrounds that
+        /// burn for every other torch, with the thrust set between. False for a ship that is not on this drive.
+        /// </summary>
+        internal static bool RingTurn(FusionIC core, double dt, bool thrusting)
+        {
+            Ship ship = core.COSelf.ship;
+            Rec rec = For(ship);
+            if (rec == null) return false;
+            FusionPre(core);
+            ship.SetThrust(thrusting && rec.Running != TorchRate.Standby ? 1.0 : 0.0);        // SetThrustPre puts in the plant's own figure, or on a course the plan's
+            FusionPost(core, dt);
+            return true;
         }
 
         private static void FusionPre(FusionIC __instance)
@@ -847,7 +882,7 @@ namespace Torchship
                     // Not up to temperature: nothing to burn with yet. Judged on the core as it stood before the game's routine ran:
                     // by now that routine has knocked it about with its old FLOW and CYCLE arithmetic, by more the longer the tick,
                     // and a long tick used to read as a cold core and cut the thrust for that tick.
-                    if ((double.IsNaN(rec.CoreBefore) ? rec.CoreWas : rec.CoreBefore) < CoreReady) rec.Selected = TorchRate.Standby;
+                    if (!rec.Plant.OnRing && (double.IsNaN(rec.CoreBefore) ? rec.CoreWas : rec.CoreBefore) < CoreReady) rec.Selected = TorchRate.Standby;
                     TorchRate running;
                     PlantOutput now = PlantAt(ship, rec, rec.Selected, out running);
                     if (rec.Plant.OnRail && rec.Selected == TorchRate.Full && running == TorchRate.Standby && !OnCourse(ship))
@@ -862,9 +897,9 @@ namespace Torchship
                 rec.TankCos.Clear();
                 rec.TankWas.Clear();
                 if (CrewSim.objInstance == null) return;
-                List<CondOwner> a = D2OTanks(__instance.CTReactantA);
+                List<CondOwner> a = SecondTanks(ship, __instance, out rec.Second);
                 List<CondOwner> b = CrewSim.objInstance.coDicts.GetTriggeredCOListByType(__instance.CTReactantB, "ItmCanisterLHe02");
-                if (a != null) foreach (CondOwner tank in a) if (tank != null && tank.ship == ship) { rec.TankCos.Add(tank); rec.TankWas.Add(tank.GetCondAmount("StatLiqD2O")); }
+                if (a != null) foreach (CondOwner tank in a) if (tank != null && tank.ship == ship) { rec.TankCos.Add(tank); rec.TankWas.Add(tank.GetCondAmount(rec.Second)); }
                 int split = rec.TankCos.Count;
                 if (b != null) foreach (CondOwner tank in b) if (tank != null && tank.ship == ship) { rec.TankCos.Add(tank); rec.TankWas.Add(tank.GetCondAmount("StatSolidHe3")); }
                 rec.Split = split;
@@ -899,7 +934,7 @@ namespace Torchship
                 {
                     CondOwner tank = rec.TankCos[i];
                     if (tank == null) continue;
-                    string cond = i < split ? "StatLiqD2O" : "StatSolidHe3";
+                    string cond = i < split ? rec.Second : "StatSolidHe3";
                     double now = tank.GetCondAmount(cond);
                     afterGame += now;
                     if (now != rec.TankWas[i]) tank.AddCondAmount(cond, rec.TankWas[i] - now);
@@ -907,6 +942,7 @@ namespace Torchship
                 // The cycle has to keep turning whenever the reactor is lit, burning or not, plotted or not.
                 double seconds = Math.Max(fDeltaTime, 1E-05);
                 double he = Plugin.TorchIdle.Value / 86400.0 * seconds;
+                if (rec.Plant.OnRing) he = route != null && ship.objSS.vAccIn.sqrMagnitude > 0f ? 0.0 : RingModel.HoldHe3 / 3600.0 * seconds;      // to hold the burn; under thrust that is in the thrust's own share
                 if (FixedRates && route == null && rec.Thrust > 0.0)
                     he = rec.RunHe * seconds * (rec.RunThrust > 0.0 ? Math.Min(1.0, rec.Thrust / rec.RunThrust) : 1.0);      // pellets at the rate it ran, in place of the standby shots; while the thrust is easing, in proportion
                 else if (route == null && rec.Thrust > 0.0)
@@ -920,7 +956,7 @@ namespace Torchship
                 if (he > 0.0)
                 {
                     double shortHe = Draw(ship, true, he);
-                    double shortD = Draw(ship, false, he * Cfg.D2OPerHe3);
+                    double shortD = Draw(ship, false, he * CfgOf(rec).D2OPerHe3);
                     if ((shortHe > 0.0 || shortD > 0.0) && route == null && rec.Thrust > 0.0)
                     {
                         if (FixedRates) ship.SetReactorGPMValue("slidCycle", "0");       // a tank has run dry: the plant drops to STANDBY and stays there
@@ -1095,7 +1131,7 @@ namespace Torchship
                     Count(ship, rec);
                     double before = rec.He + rec.D2O;
                     Draw(ship, true, he);
-                    Draw(ship, false, he * Cfg.D2OPerHe3);
+                    Draw(ship, false, he * CfgOf(rec).D2OPerHe3);
                     Wear(ship, rec, he, LiveOutput(ship, rec));
                     if (rec.Plant.OnRail) Rail.Wear(co, he);
                     Publish(ship, rec, before);
@@ -1129,7 +1165,7 @@ namespace Torchship
                 Count(ship, rec);
                 TorchState s = Aboard(ship, rec);
                 double mass = DriveMass(ship);
-                double level = TorchLedger.RatedSeconds(rec.He, rec.D2O, rec.HeRate, Cfg);
+                double level = TorchLedger.RatedSeconds(rec.He, rec.D2O, rec.HeRate, CfgOf(rec));
                 p[0].TorchFuelLevel = level;
                 for (int i = 1; i < p.Count; i++)
                 {
@@ -1141,7 +1177,7 @@ namespace Torchship
                         double span = p[i].ArrivalTime - p[i - 1].ArrivalTime;
                         if (rec.Hw.UsePlant)
                         {
-                            if (span > 0.0) level -= TorchCourse.HeldStretch(ref s, rec.Hw, PlantLimits(rec), deltaV / span, deltaV, Cfg) / rec.HeRate;
+                            if (span > 0.0) level -= TorchCourse.HeldStretch(ref s, rec.Hw, PlantLimits(rec), deltaV / span, deltaV, CfgOf(rec)) / rec.HeRate;
                             p[i].TorchFuelLevel = level;
                             continue;
                         }

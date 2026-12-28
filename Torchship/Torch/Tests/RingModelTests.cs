@@ -222,6 +222,46 @@ internal static partial class TorchTests
         bool rests = RingModel.FromSlide(0.0) == 0.0 && RingModel.FromSlide(0.09) == 0.0 && RingModel.FromSlide(0.11) == 0.4 && RingModel.FromSlide(0.2) == 0.4 && RingModel.FromSlide(0.5) == 1.0 && RingModel.FromSlide(1.0) == 2.0;
         True("the console's control: hold, then from the lowest running setting to the end, the economical mark in the middle", rests && RingModel.ToSlide(1.0) == 0.5);
 
+        Console.WriteLine("Ring reactor: on the torch drive");
+        PlantFit ring = PlantFit.Ring();
+        PlantConfig pc = PlantConfig.Default;
+        PlantOutput mark = TorchPlant.Evaluate(ring, TorchPlant.RingRate(1.0), pc), end = TorchPlant.Evaluate(ring, TorchRate.Full, pc), hold = TorchPlant.Evaluate(ring, TorchRate.Standby, pc);
+        True("the economical mark: 2.67 MN at 18,000 km/s on 320 kg/h", mark.Valid && Math.Abs(mark.Thrust - 2.67e6) < 1.0 && Math.Abs(mark.ExhaustSpeed - 1.8e7) < 1.0 && Math.Abs(mark.He3 * 3600.0 - 320.0) < 1e-6);
+        True("  the end: 3.64 MN at 13,200 on 595", Math.Abs(end.Thrust - 3.6409e6) < 100.0 && Math.Abs(end.ExhaustSpeed - 1.32e7) < 1.0 && Math.Abs(end.He3 * 3600.0 - 595.0) < 0.1);
+        True("  hold: 3 kg/h and no thrust", hold.Valid && hold.Thrust == 0.0 && Math.Abs(hold.He3 * 3600.0 - 3.0) < 1e-9);
+        True("  deuterium two thirds of the helium-3, and nothing else leaves", Math.Abs(mark.HeavyWater / mark.He3 - 2.0 / 3.0) < 1e-9 && Math.Abs(mark.MassLost / mark.He3 - 5.0 / 3.0) < 1e-9);
+        True("the safety holds a 100 t ship at 2 g, a 50 t one not at all", Math.Abs(TorchPlant.Evaluate(ring, TorchPlant.Allowed(ring, TorchRate.Full, 1e5, 8.0, true, pc), pc).Thrust / 1e5 / TorchPlant.G0 - 2.0) < 0.005
+            && TorchPlant.Allowed(ring, TorchRate.Full, 5e4, 8.0, true, pc) == TorchRate.Standby);
+        TorchConfig burn = new TorchConfig().OnRing();
+        TorchHardware rh = TorchHardware.From(0, 99, 0, 99, 0.0, false, burn);
+        ring.RingFloor = true;
+        rh = rh.OnPlant(ring, TorchRate.Full, pc);
+        TorchLimits held = TorchLimits.Normal; held.OutputCap = 1.0; held.TorchSafety = true;
+        TorchState whole = new TorchState(); whole.DryMass = 180000.0; whole.He3 = 6000.0; whole.D2O = 4000.0; whole.Liner = 1.0;
+        double extra = 0.0;
+        TorchResult out1 = TorchCourse.BurnThrough(whole, rh, held, TorchCourse.BurnTo(1.0, 0.0, 1.5, 3.0e5), burn, ref extra);
+        True("a course at 1.5 g is flown whole, never over the limit", out1.Boundary == TorchBoundary.DeltaVReached && out1.GPeak <= 1.5 * (1.0 + 1e-6) && out1.GPeak > 1.45);
+        True("  on two parts of deuterium to three of helium-3", Math.Abs(out1.D2OUsed / out1.He3Used - 2.0 / 3.0) < 1e-6 && out1.OxygenVented < 1e-9);
+        double ve = 3.0e5 / Math.Log(190000.0 / out1.State.WetMass);
+        True("  at the exhaust speed of the settings it runs at, near the economical mark (" + (ve / 1000.0).ToString("0") + " km/s)", ve > 1.55e7 && ve <= 1.8e7 * (1.0 + 1e-6));
+        // A course is laid in slices of the burns it was worked out with: the two have to come to the same place.
+        StraightCourse run = TorchCourse.RestToRest(whole, rh, held, 1.5, 3.0e9, 1e9, burn);
+        whole.DryMass = 167000.0; whole.He3 = 7990.0; whole.D2O = 4990.0;      // turns round just as a step of the lever falls due
+        run = TorchCourse.RestToRest(whole, rh, held, 1.5, 3.0e9, 1e9, burn);
+        TorchState cut = whole;
+        foreach (double way in new[] { 1.0, -1.0 })
+            for (int i = 0; i < 40; i++)
+            {
+                TorchCommand slice = new TorchCommand(); slice.Mode = TorchMode.Burn; slice.DirX = way; slice.RequestG = 1.5; slice.Interval = (way > 0.0 ? run.AccelTime : run.BrakeTime) / 40.0;
+                cut = TorchCourse.BurnThrough(cut, rh, held, slice, burn, ref extra).State;
+            }
+        True("  and laid in slices it ends where it was worked out to, and at rest", run.Ok && Math.Abs(cut.X - 3.0e9 + run.CoastDist) < 1000.0 && Math.Abs(cut.Vx) < 0.01, (cut.X - 3.0e9) + " m, " + cut.Vx + " m/s, coast " + run.CoastDist + " peak " + run.Peak);
+        TorchState tiny = whole; tiny.DryMass = 40000.0;
+        extra = 0.0;
+        TorchResult over = TorchCourse.BurnThrough(tiny, rh, held, TorchCourse.BurnTo(1.0, 0.0, 1.5, 1.0e5), burn, ref extra);
+        string no = RingModel.Refusal(over.GPeak, 1.5, true);
+        True("a ship too light even for the lowest setting is refused, and told why", over.GPeak > 2.0 && no != null && no.Contains("The lightest ship that may fly is 72.7 t") && RingModel.Refusal(out1.GPeak, 1.5, true) == null);
+
         Console.WriteLine("Ring reactor: saves and the film");
         True("a save that is not one of its own changes nothing", !s.Load("") && !s.Load(null) && !s.Load("ring1|1|2") && !s.Load(s.Save().Replace("ring1", "ring2")));
         RingPage q2 = RingInPort(4);

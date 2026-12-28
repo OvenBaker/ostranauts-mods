@@ -4,6 +4,17 @@ What changed for players in each version, newest first. For game version 1.1.0.7
 
 Nothing has been released yet.
 
+## 0.24.1
+
+Test build. Not released. Needs Ad Aspera 0.15.0.
+
+- **A new reactor, the Valadares ring.** A ring of very cold coils in a steel cradle, nine tiles across, that holds a steady burn: 2.67 MN at 18,000 km/s on 320 kg of helium-3 an hour, or up to 3.64 MN for 595. Its thrust lever stops anywhere. With two pumps, two field banks, a metering block and four of the game's cryo pumps it weighs 1,962 kg, and 500 kg of salt on top.
+- **It takes a while to start.** The coils are cooled, then the field is raised on 250 kW of the ship's own power. AUTO has it steady in 45 to 70 minutes; by hand, with the shaping knobs, it can be done in much less. It has two panels of its own and a manual that comes with it.
+- **It heats its room.** What it takes out of the coils goes into the salt and from there into the air. Give the room wall coolers and radiators to match.
+- **Reactor overheat alarm.** If the room, the salt or the coils get too hot you are warned as you are of a collision, wherever you are on the ship, and time goes back to normal. What to do about it is up to you. No time can be skipped while it is on, and a skip that would run into it stops there. If the coils warm too far, or the power goes, the field is lost and the coils, the banks and the metering block are damaged.
+- **Liquid deuterium**, its second fuel, and a large tank for it. Refuel kiosks sell it wherever they sell heavy water. About 1% of it boils off overboard each day. The ring does not burn heavy water.
+- Sold only at the faction kiosk at Tharsis Landing on Mars.
+
 ## 0.24.0
 
 Test build. Not released. Needs Ad Aspera 0.15.0.

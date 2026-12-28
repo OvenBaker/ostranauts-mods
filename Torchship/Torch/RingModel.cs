@@ -213,6 +213,17 @@ namespace Torchship
         public static double Pull(RingState s, double thrust) { return thrust * 1000.0 / (s.Mass * G); }
         /// <summary>What the lever may have on this ship: the safety, or the limit with it off, eases it back to a setting that keeps under it.</summary>
         public static double Allowed(RingState s) { return Math.Min(s.Lever, LeverFor(Limit(s) * s.Mass * G / 1000.0, s.Coils)); }
+        /// <summary>
+        /// Why a course may not be flown, or null. On a course the ring eases back along its lever as the ship lightens, so it is refused only
+        /// when even the lowest setting would pull too much. peakGees: the most the course would pull so eased.
+        /// </summary>
+        public static string Refusal(double peakGees, double limitGees, bool safety)
+        {
+            double limit = safety ? Math.Min(limitGees, SafetyGees) : limitGees;
+            if (peakGees <= limit * (1.0 + 1e-6)) return null;
+            return "SHIP TOO LIGHT FOR THIS COURSE. At the lowest setting it would reach " + peakGees.ToString("0.0#", CultureInfo.InvariantCulture) + " g against a limit of " + limit.ToString("0.##", CultureInfo.InvariantCulture)
+                + " g. The lightest ship that may fly is " + (Math.Ceiling(Thrust * Least * 10000.0 / (limit * G) - 1e-6) / 10.0).ToString("0.0", CultureInfo.InvariantCulture) + " t.";
+        }
         public static bool TooLight(RingState s) { return s.Lever >= Least && Allowed(s) < s.Lever - 1e-6; }
         public static RingSetting Running(RingState s) { return s.Lit ? Setting(Allowed(s), s.Coils) : new RingSetting(); }
         public static double Gees(RingState s) { return Pull(s, Running(s).Thrust); }

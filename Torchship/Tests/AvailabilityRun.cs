@@ -273,6 +273,15 @@ internal static class AvailabilityRun
             Check(whole + " is sold only by the railgun's seller, never at the Sulaiman counter, " + (part == "Section" ? "on half its restocks" : "on about one restock in four") + "; broken nowhere, and nothing of it at K-Leg", listsOf(whole).SequenceEqual(counters) && listsOf(broken).Length == 0
                 && counters.All(c => Math.Abs(of(draw(c, 20000), whole) - each) < (part == "Section" ? 0.05 : 0.02)), string.Join(", ", listsOf(whole).Concat(listsOf(broken)).ToArray()));
         }
+        // The ring reactor: at its maker's own station, as the rail is at the railgun's, and at K-Leg nowhere. A ring comes as four sections.
+        string[] mars = { "ItmFactionKioskMTRSInv" };
+        foreach (object[] p in new[] { new object[] { "ItmTsRingSet", null }, new object[] { "ItmTsRingPumpLoose", "ItmTsRingPumpDmgLoose" }, new object[] { "ItmTsRingBankLoose", "ItmTsRingBankDmgLoose" }, new object[] { "ItmTsRingMeterLoose", "ItmTsRingMeterDmgLoose" }, new object[] { "ItmTsDeuteriumTankLoose", null } })
+        {
+            string whole = (string)p[0], sold = whole == "ItmTsRingSet" ? "ItmTsRingLoose" : whole;
+            double each = of(draw(mars[0], 20000), sold);
+            Console.WriteLine("    " + sold + ": " + each.ToString("0.00") + " a restock at Tharsis Landing");
+            Check(whole + " is sold only at Tharsis Landing's faction kiosk, and broken nowhere", listsOf(whole).Where(l => l != whole).SequenceEqual(mars) && each > 0.2 && (p[1] == null || listsOf((string)p[1]).Length == 0), string.Join(", ", listsOf(whole)));
+        }
         foreach (object[] pile in new[] { new object[] { counters[0], "ItmTsRailSectionLoose", 0.5, 4 }, new object[] { "ItmTraderSanDiegoPolarisInv", Ours + "Loose", 1.0, 2 }, new object[] { "ItmOKLGSupplyKioskInv", "ItmTsCouplerCrossDmgLoose", 0.2, 2 }, new object[] { "ItmOKLGSupplyKioskInv", "ItmTsPressureValveDmgLoose", 0.2, 2 }, new object[] { "ItmSupplyKioskInv", "ItmTsPeroxideJetLoose", 0.25, 2 } })
         {
             var piles = new int[8];
@@ -434,7 +443,7 @@ internal static class AvailabilityRun
             if (at == null) unsold.Add(n.Substring(3));
         }
         Console.WriteLine("    shops: " + string.Join("; ", shops.Where(s => chance.Values.Any(c => c.ContainsKey(s.List))).Select(s => s.List + " (" + string.Join(", ", s.Where.Take(4).ToArray()) + (s.Where.Count > 4 ? ", ..." : "") + ")").ToArray()));
-        Check("every part of ours that comes loose, whole or damaged, is in the stock of a shop a player reaches, but the damaged tandem console and the damaged Gong parts, which no shop sells", unsold.OrderBy(n => n, StringComparer.Ordinal).SequenceEqual(new[] { "TsRailBreechDmgLoose", "TsRailChamberDmgLoose", "TsRailCrossingDmgLoose", "TsRailSectionDmgLoose", "TsStationNavTandemDmgLoose" }), unsold.Count + ": " + string.Join(", ", unsold.ToArray()));
+        Check("every part of ours that comes loose, whole or damaged, is in the stock of a shop a player reaches, but the damaged tandem console and the damaged parts of the Gong and the ring, which no shop sells", unsold.OrderBy(n => n, StringComparer.Ordinal).SequenceEqual(new[] { "TsRailBreechDmgLoose", "TsRailChamberDmgLoose", "TsRailCrossingDmgLoose", "TsRailSectionDmgLoose", "TsRingBankDmgLoose", "TsRingDmgLoose", "TsRingMeterDmgLoose", "TsRingPumpDmgLoose", "TsStationNavTandemDmgLoose" }), unsold.Count + ": " + string.Join(", ", unsold.ToArray()));
 
         // The table itself: every part it names is one the mod makes, each in a list of its own where a list names it.
         Type model = torch.GetType("Torchship.AvailabilityModel", true);
@@ -447,6 +456,7 @@ internal static class AvailabilityRun
             {
                 string n = pick.Substring(0, pick.IndexOf('=')), c = pick.Substring(pick.IndexOf('=') + 1);
                 sum += double.Parse(c.Substring(0, c.IndexOf('x')), System.Globalization.CultureInfo.InvariantCulture);
+                if (n == "ItmTsRingSet" && DataHandler.dictLoot.ContainsKey(n)) continue;      // a new ring: four sections and its manual, a list of its own
                 if (n == "ItmNavModAirData") continue;      // a nav module, not one of the parts made here: AirDataTests
                 if (!DataHandler.dictCOs.ContainsKey(n) || !shop.StartsWith("StockCooler", StringComparison.Ordinal) && !DataHandler.dictLoot.ContainsKey(n)) bad.Add(n);
             }

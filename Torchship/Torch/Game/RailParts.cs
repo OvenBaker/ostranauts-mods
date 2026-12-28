@@ -31,7 +31,7 @@ namespace Torchship
         internal static string Def(PartFigures part, string form) { return Equipment.Prefix + part.Key + form; }
 
         /// <summary>A point in the middle of a tile, 16 to a tile from the middle of the part, +y up, as the game's mapPoints are.</summary>
-        private static string Point(string name, int w, int h, int col, int row)
+        internal static string Point(string name, int w, int h, int col, int row)
         {
             return name + "," + (16 * col - 8 * (w - 1)) + "," + (8 * (h - 1) - 16 * row);
         }
@@ -195,7 +195,7 @@ namespace Torchship
         }
 
         /// <summary>The stock array is taken apart in place only when it is switched off, a form ours has no need of: that job, for the fitted form.</summary>
-        private static string Dismantle(Family fam)
+        internal static string Dismantle(Family fam)
         {
             string from = "Itm" + fam.Theirs + "Off";
             foreach (JsonInstallable ji in DataHandler.dictInstallables.Values)
@@ -216,7 +216,7 @@ namespace Torchship
         // ---------------------------------------------------------------- shared
 
         /// <summary>The broken picture has a normal map of its own.</summary>
-        private static void Cracked(FittingParts.Batch b, JsonItemDef item, string pic)
+        internal static void Cracked(FittingParts.Batch b, JsonItemDef item, string pic)
         {
             item.strImgNorm = pic + "Dmgn";
             b.Pictures.Add(item.strImgNorm + ".png");
@@ -243,13 +243,13 @@ namespace Torchship
         }
         internal static string Lamp(PartFigures fig, bool fault) { return Equipment.Glow + fig.Key + (fault ? "Fault" : "On"); }
 
-        private static string[] Without(string[] lines, params string[] conds) { return Array.FindAll(lines, l => Array.IndexOf(conds, TankModel.Head(l)) < 0); }
+        internal static string[] Without(string[] lines, params string[] conds) { return Array.FindAll(lines, l => Array.IndexOf(conds, TankModel.Head(l)) < 0); }
 
         /// <summary>
         /// What repairs take, what damage knocks out of it and what taking it apart gives. As the stock parts have it: a repair
         /// takes the lot, dismantling gives the lot back with scrap, and damage drops some of it.
         /// </summary>
-        private static string Bill(Family fam, RailFigures.Bill bill, int trash)
+        internal static string Bill(Family fam, RailFigures.Bill bill, int trash)
         {
             KeyValuePair<string, string>[] names =
             {

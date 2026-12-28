@@ -13,10 +13,17 @@ namespace Torchship
     {
         /// <summary>
         /// Every rate this ship's torch fires at, lowest first. A laser plant has the three of Rates(); a rail plant has one, ON, at the
-        /// top of the lever's travel. A ship without a reactor of ours to read is given the three.
+        /// top of the lever's travel; a ring's lever stops anywhere, and has three marks. A ship without a reactor of ours to read is given the three.
         /// </summary>
         public static IList<KeyValuePair<string, double>> Rates(Ship ship)
         {
+            if (TorchFit.OnRing(ship != null ? ship.Reactor : null))
+            {
+                // Its lever stops anywhere from the lowest of these to the end; these are the marks on it.
+                List<KeyValuePair<string, double>> marks = new List<KeyValuePair<string, double>>();
+                foreach (double lever in new[] { RingModel.Least, RingModel.Economical, RingModel.Most }) marks.Add(new KeyValuePair<string, double>(TorchDrive.RateName(TorchPlant.RingRate(lever)), RingModel.ToSlide(lever)));
+                return marks;
+            }
             if (!TorchFit.OnRail(ship != null ? ship.Reactor : null)) return Rates();
             return new List<KeyValuePair<string, double>> { new KeyValuePair<string, double>(TorchDrive.RateName(TorchRate.Full, true), TorchDrive.LeverAt(TorchRate.Full)) };
         }
@@ -24,7 +31,8 @@ namespace Torchship
         /// <summary>What this ship's torch safety holds it to, in g, whether or not it is switched on now.</summary>
         public static double SafetyGees(Ship ship)
         {
-            return TorchFit.OnRail(ship != null ? ship.Reactor : null) ? RailModel.SafetyGees : TorchPlant.SafetyGees;
+            CondOwner reactor = ship != null ? ship.Reactor : null;
+            return TorchFit.OnRail(reactor) ? RailModel.SafetyGees : (TorchFit.OnRing(reactor) ? RingModel.SafetyGees : TorchPlant.SafetyGees);
         }
 
         /// <summary>Every rate that fires on a laser plant, lowest first: its name on the console and where the lever rests for it (0 to 1). For a particular ship ask Rates(ship).</summary>

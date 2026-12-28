@@ -35,7 +35,7 @@ namespace Torchship
 
         internal sealed class Plan
         {
-            internal readonly List<Tank> O2 = new List<Tank>(), N2 = new List<Tank>(), Rcs = new List<Tank>(), NH3 = new List<Tank>(), H2O2 = new List<Tank>();
+            internal readonly List<Tank> O2 = new List<Tank>(), N2 = new List<Tank>(), Rcs = new List<Tank>(), NH3 = new List<Tank>(), H2O2 = new List<Tank>(), D2 = new List<Tank>();
         }
 
         /// <summary>On when the tanks were made; if the game's data would not take them (1.1.0.4), the stock fill runs.</summary>
@@ -89,6 +89,7 @@ namespace Torchship
                 }
             if (OurRow.Ammonia.On) Ammonia(ship, plan.NH3, seen);
             if (OurRow.Peroxide.On) Peroxide.Fillable(ship, plan.H2O2);
+            if (OurRow.Deuterium.On) Deuterium.Fillable(ship, plan.D2);
             return plan;
         }
 
@@ -192,6 +193,9 @@ namespace Torchship
                 Show(StationFill.Row(__instance, "rowFuelRCS"), plan.Rcs);
                 OurRow.Ammonia.Show(__instance, plan.NH3);
                 OurRow.Peroxide.Show(__instance, plan.H2O2);
+                OurRow.Deuterium.Show(__instance, plan.D2);
+                GUIStationRow d2 = OurRow.Deuterium.Of(__instance);
+                if (d2 != null) d2.gameObject.SetActive(plan.D2.Count > 0);        // only a ship with a tank for it is offered any
             }
             catch (Exception e) { Report.Once("Station fill rows failed", e); }
         }
@@ -223,8 +227,8 @@ namespace Torchship
             {
                 if (!StationFill.On || ___ship == null) return;
                 GUIStationRow o2 = StationFill.Row(__instance, "rowLifeO2"), n2 = StationFill.Row(__instance, "rowLifeN2"), rcs = StationFill.Row(__instance, "rowFuelRCS");
-                GUIStationRow nh3 = OurRow.Ammonia.Of(__instance), h2o2 = OurRow.Peroxide.Of(__instance);
-                bool any = Buys(o2) | Buys(n2) | Buys(rcs) | Buys(nh3) | Buys(h2o2);        // each is looked at, not only up to the first
+                GUIStationRow nh3 = OurRow.Ammonia.Of(__instance), h2o2 = OurRow.Peroxide.Of(__instance), d2 = OurRow.Deuterium.Of(__instance);
+                bool any = Buys(o2) | Buys(n2) | Buys(rcs) | Buys(nh3) | Buys(h2o2) | Buys(d2);        // each is looked at, not only up to the first
                 if (!any) return;
                 // If the bill cannot be paid the game refuses the whole order; then nothing is filled here either.
                 CondOwner self = __instance.COSelf;
@@ -244,6 +248,7 @@ namespace Torchship
                 if (rcsBought && buyer.HasCond("TutorialRefuelStart")) buyer.AddCondAmount("TutorialRefuelComplete", 1.0);
                 Sell(nh3, plan.NH3, StationFill.Gas("NH3", CoolantModel.AmmoniaMolar), OurRow.Ammonia.Label, port, buyer.strID, ___ship.strRegID);
                 Sell(h2o2, plan.H2O2, Peroxide.Fill, OurRow.Peroxide.Label, port, buyer.strID, ___ship.strRegID);
+                Sell(d2, plan.D2, Deuterium.Fill, OurRow.Deuterium.Label, port, buyer.strID, ___ship.strRegID);
             }
             catch (Exception e) { Report.Once("Station fill failed; the game's own fill ran instead", e); }
         }
@@ -280,7 +285,7 @@ namespace Torchship
     }
 
     /// <summary>
-    /// A kiosk row of ours, under nitrogen: ammonia, then peroxide. The game has no such rows, so each is one more of its own
+    /// A kiosk row of ours, under nitrogen: ammonia, then peroxide, then liquid deuterium. The game has no such rows, so each is one more of its own
     /// kind, counted in its life support subtotal, its total and what it checks the buyer's money against; StationFillSubmit
     /// bills and fills them.
     /// </summary>
@@ -288,7 +293,8 @@ namespace Torchship
     {
         internal static readonly OurRow Ammonia = new OurRow("Ammonia (kg)", "rowTsAmmonia", () => CoolantParts.Made > 0);
         internal static readonly OurRow Peroxide = new OurRow("Peroxide (kg)", "rowTsPeroxide", () => PeroxideParts.Made > 0);
-        private static readonly OurRow[] All = { Ammonia, Peroxide };
+        internal static readonly OurRow Deuterium = new OurRow("Deuterium (kg)", "rowTsDeuterium", () => Torchship.Deuterium.Made > 0);
+        private static readonly OurRow[] All = { Ammonia, Peroxide, Deuterium };
         private static readonly string[] Subtotals = { "rowFuelTotal", "rowLifeTotal", "rowPowerTotal", "rowDockTotal", "rowFinesTotal" };
 
         internal readonly string Label, Name;
@@ -417,6 +423,7 @@ namespace Torchship
                 Set(prices, "rowLifeRCS", "N2", RegionPrice.Factor(n2, region));
                 OurRow.Ammonia.Price = (float)(GasContainer.GetGasPrice("NH3") * RegionPrice.Factor(nh3, region));
                 OurRow.Peroxide.Price = (float)(Plugin.PricePeroxide.Value * RegionPrice.Factor(h2o2, region));
+                OurRow.Deuterium.Price = (float)(Plugin.PriceDeuterium.Value * RegionPrice.Factor(d2o, region));      // heavy water's factors
                 Set(prices, "rowFuelHe3", "He3", RegionPrice.Factor(he3, region));
                 Set(prices, "rowFuelH2", "H2", RegionPrice.Factor(d2o, region));
             }

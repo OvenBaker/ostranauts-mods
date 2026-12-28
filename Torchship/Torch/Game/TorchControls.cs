@@ -88,6 +88,8 @@ namespace Torchship
         private static readonly float[] Stops = { 0f, 0.25f, 0.5f, 1f };
         private static readonly string[] RailNames = { "STBY", "ON" };
         private static readonly float[] RailStops = { 0f, 1f };
+        private static readonly string[] RingNames = { "HOLD", "0.4", "1", "2" };
+        private static readonly float[] RingStops = { 0f, 0.2f, 0.5f, 1f };
 
         private static void Click(Transform lever)
         {
@@ -200,7 +202,7 @@ namespace Torchship
         {
             try
             {
-                if (__instance == null || coSelf == null || coSelf.ship == null || TorchDrive.ForShip(coSelf.ship) == null || TorchFit.OnRail(coSelf)) return;
+                if (__instance == null || coSelf == null || coSelf.ship == null || TorchDrive.ForShip(coSelf.ship) == null || TorchFit.OnRail(coSelf) || TorchFit.OnRing(coSelf)) return;
                 Transform p = __instance.transform.Find("pnlPower");
                 if (p == null || p.Find("aaIsolate") != null) return;
                 TMP_Text small = Words(p, "lblFlowMax");
@@ -347,12 +349,14 @@ namespace Torchship
                 TMP_Text cycle = Words(p, "lblCycle");
                 if (cycle != null) { cycle.text = "THRUST\nRATE"; cycle.enableWordWrapping = false; }      // two lines, as THRUST LIMITER and THRUST CYCLE beside it
                 bool rail = TorchFit.OnRail(co.ship.Reactor);
-                string[] names = rail ? RailNames : Names;
-                float[] stops = rail ? RailStops : Stops;
+                bool ring = TorchFit.OnRing(co.ship.Reactor);
+                string[] names = rail ? RailNames : ring ? RingNames : Names;
+                float[] stops = rail ? RailStops : ring ? RingStops : Stops;
                 Transform lever = p.Find("SliderCycle");
                 Click(lever);
+                if (ring && lever != null && lever.GetComponent<Detents>() != null) lever.GetComponent<Detents>().Smooth(lever.GetComponent<Slider>().value);      // it stops anywhere; the reactor itself takes it to its lowest running setting or back to hold
                 if (rail && lever != null && lever.GetComponent<Detents>() != null) lever.GetComponent<Detents>().Use(stops, lever.GetComponent<Slider>().value);
-                // The four positions (two on a rail plant), engraved in the room FLOW leaves, against the lever's own marks.
+                // The four positions (two on a rail plant; on a ring, marks on a lever that stops anywhere), engraved in the room FLOW leaves, against the lever's own marks.
                 for (int i = 0; i < stops.Length; i++)
                 {
                     float y = 0.164f + 0.524f * Travel(stops[i]);

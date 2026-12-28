@@ -59,6 +59,8 @@ namespace Torchship
         AtmosphericScrap,
         /// <summary>The faction kiosk that sells Brave New World's railgun (the game's ItmFactionKioskBCRSInv).</summary>
         Railguns,
+        /// <summary>The faction kiosk at Tharsis Landing on Mars (the game's ItmFactionKioskMTRSInv).</summary>
+        Tharsis,
         /// <summary>The supply kiosks that sell the stock Course Plot module.</summary>
         NavModules,
         /// <summary>The Polaris trader at the San Diego Mall.</summary>
@@ -262,6 +264,14 @@ namespace Torchship
             add(Shop.Railguns, "rail", "ItmTsRailSectionLoose=" + Chance(Everyday) + "x0-4");
             add(Shop.Railguns, "rail", "ItmTsRailCrossingLoose=" + Chance(Ordinary) + "x1");
             add(Shop.Railguns, "rail", "ItmTsRailChamberLoose=" + Chance(Ordinary) + "x1");
+
+            // The ring reactor's parts, only at its maker's home, Tharsis Landing, from the faction kiosk there: the twin of the one at Ceres
+            // that sells the Gong. A new ring comes whole, as its four sections with the manual in one of them. Nothing of it at K-Leg.
+            add(Shop.Tharsis, "ring", "ItmTsRingSet=" + Chance(Ordinary) + "x1");
+            add(Shop.Tharsis, "ring", "ItmTsRingPumpLoose=" + Chance(Everyday) + "x0-2");
+            add(Shop.Tharsis, "ring", "ItmTsRingBankLoose=" + Chance(Everyday) + "x0-2");
+            add(Shop.Tharsis, "ring", "ItmTsRingMeterLoose=" + Chance(Ordinary) + "x1");
+            add(Shop.Tharsis, "ring", "ItmTsDeuteriumTankLoose=" + Chance(Everyday) + "x1");
 
             // The two extractors, where the stock scrubbers are sold; the gas extractor not at Kang's own counter. Damaged, at K-Leg.
             add(Shop.Scrubbers, "oxygen", "ItmTsOxygenOffLoose=" + Chance(Ordinary) + "x0-2");

@@ -352,7 +352,7 @@ namespace Torchship
                 JsonCondOwner have;
                 if (first != null && DataHandler.dictCOs.TryGetValue(first.strName, out have) && ReferenceEquals(have, first)) return;
                 string why = Make(true);
-                if (why != null) { Made = 0; Sold = 0; HoseParts.Made = 0; CoolantParts.Made = 0; PeroxideParts.Made = 0; ElectrojetParts.Clear(); ScoopParts.Made = 0; ExtractorParts.Made = ExtractorParts.Sold = 0; RailParts.Made = 0; ConsoleParts.Made = ConsoleParts.Sold = 0; Plugin.Log.LogWarning("Torchship's tanks are unavailable, and station fill is the game's own: " + why); return; }
+                if (why != null) { Made = 0; Sold = 0; HoseParts.Made = 0; CoolantParts.Made = 0; PeroxideParts.Made = 0; ElectrojetParts.Clear(); ScoopParts.Made = 0; ExtractorParts.Made = ExtractorParts.Sold = 0; RailParts.Made = 0; RingParts.Made = 0; Deuterium.Made = 0; ConsoleParts.Made = ConsoleParts.Sold = 0; Plugin.Log.LogWarning("Torchship's tanks are unavailable, and station fill is the game's own: " + why); return; }
                 first = DataHandler.dictCOs[Name(TankModel.Sizes[0], TankModel.Designations[0], "")];
                 foreach (string c in NewConds) Words(DataHandler.dictConds[c]);
                 foreach (string ia in new[] { MarkAction, UnmarkAction }) Words(DataHandler.dictInteractions[ia]);
@@ -366,6 +366,8 @@ namespace Torchship
                 Plugin.Log.LogInfo("Atmosphere scoop: " + ScoopParts.Made + " forms made from the stock Kang's.");
                 Plugin.Log.LogInfo("Oxygen extractor and gas extractor: " + ExtractorParts.Made + " forms made from the stock contaminant scrubber's; sold by " + ExtractorParts.Sold + " traders.");
                 Plugin.Log.LogInfo("The " + RailName.Full + ": " + RailParts.Made + " forms of its parts made from the stock fusion core's and laser array's.");
+                RingParts.Packed();
+                Plugin.Log.LogInfo("The " + RingName.Full + ": " + RingParts.Made + " forms of its parts made from the stock fusion core's and laser array's.");
                 ShipVariations.Define();
                 Availability.Define();
                 Yards.Define();

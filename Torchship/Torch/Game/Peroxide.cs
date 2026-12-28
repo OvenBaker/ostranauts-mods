@@ -540,6 +540,19 @@ namespace Torchship
                 airK = there ? (double)driving.GetValue(s) : 0.0;
             }
 
+            /// <summary>What it takes to warm the room by a degree, J: its air, and its walls and deck where Ad Aspera warms those.</summary>
+            internal static void Holds(Room room, Ship ship, out double air, out double walls)
+            {
+                air = walls = 0.0;
+                if (!Known || room == null || room.CO == null) return;
+                double mols;
+                GasContainer gas = room.CO.GasContainer;
+                if (gas != null && gas.mapGasMols1.TryGetValue("StatGasMolTotal", out mols)) air = mols * airHeat;
+                if (walled.Value) walls = wallHeat(room, ship);
+            }
+            /// <summary>The temperature of a room's walls and deck, K.</summary>
+            internal static double Walls(CondOwner room) { return Known ? wallTemp(room) : RingModel.RoomStart + 273.15; }
+
             internal static void Give(Room room, Ship ship, double joules) { if (Known && room != null) give(room, ship, joules); }
 
             /// <summary>
