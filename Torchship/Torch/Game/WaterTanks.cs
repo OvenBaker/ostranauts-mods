@@ -15,7 +15,7 @@ namespace Torchship
     internal static class WaterTanks
     {
         internal const string Mark = "IsVesselWater";           // its waste water tanks have another
-        private const string Mod = "com.ostranauts.shipswater", Litres = "StatLiqH2O", Overboard = "overboard";
+        private const string Mod = "com.ostranauts.shipswater", Litres = "StatLiqH2O";
         private const double Least = 1e-6;                      // litres: less room than this is a full tank
 
         private static readonly KeptList fitted = new KeptList(new CondTrigger { strName = "TIsTsWaterTankFitted", aReqs = new[] { Mark, "IsInstalled" }, aForbids = new[] { "IsDamaged" }, bAND = true });
@@ -42,7 +42,7 @@ namespace Torchship
         internal static List<KeyValuePair<CondOwner, double>> WithRoom(Ship ship, out string why)
         {
             List<KeyValuePair<CondOwner, double>> open = new List<KeyValuePair<CondOwner, double>>();
-            why = Overboard;
+            why = "";
             if (!looked) Look();
             if (capacity == null) return open;
             List<CondOwner> tanks = fitted.On(ship);
@@ -60,7 +60,7 @@ namespace Torchship
                 Report.Once("The Ship's Water mod could not say how much its tanks hold. Water from a peroxide condenser goes overboard", e);
                 return new List<KeyValuePair<CondOwner, double>>();
             }
-            why = open.Count > 0 ? null : tanks.Count > 0 ? Overboard + ": tanks are full" : Overboard + ": no water tank aboard";
+            why = open.Count > 0 ? null : tanks.Count > 0 ? RowText.TanksFull : RowText.NoWaterTank;
             return open;
         }
 

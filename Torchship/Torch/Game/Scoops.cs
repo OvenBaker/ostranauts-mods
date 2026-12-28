@@ -61,17 +61,17 @@ namespace Torchship
             // The overspeed watches the air whether or not the mouth is open: it opens again only once the air has cooled.
             ScoopModel.Catch c = ScoopModel.Take(air, s.Hot);
             s.Hot = c.Hot;
-            if (scoop.HasCond("IsOff")) { s.Why = scoop.HasCond(ScoopParts.Off) ? "mouth shut" : "no power"; return; }
+            if (scoop.HasCond("IsOff")) { s.Why = scoop.HasCond(ScoopParts.Off) ? RowText.MouthShut : RowText.NoPower; return; }
             switch (c.Why)
             {
-                case ScoopModel.Stop.NoAir: s.Why = "no air outside"; return;
-                case ScoopModel.Stop.HotAir: s.Why = "HOT AIR: mouth shut until it cools"; return;
-                case ScoopModel.Stop.NoAirspeed: s.Why = "no airspeed"; return;
+                case ScoopModel.Stop.NoAir: s.Why = RowText.NoAir; return;
+                case ScoopModel.Stop.HotAir: s.Why = RowText.TooHot; return;
+                case ScoopModel.Stop.NoAirspeed: s.Why = RowText.NoAirspeed; return;
             }
             s.Into = Fittings.Filled(scoop.ship, scoop.GetPos(ScoopParts.Outlet));
-            if (s.Into == null) { s.Why = "no vessel on its outlet: the air goes out with the cooling air"; return; }
+            if (s.Into == null) { s.Why = RowText.NoVessel; return; }
             FittingModel.Vessel v = Fittings.Model(s.Into);
-            if (!(ScoopModel.Room(v) > 0.0)) { s.Why = "vessel full"; return; }
+            if (!(ScoopModel.Room(v) > 0.0)) { s.Why = RowText.VesselFull; return; }
             s.Why = null;
             s.Bottling = true;              // it is working: it draws its full load from now
             if (!(seconds > 0.0)) return;
@@ -103,27 +103,33 @@ namespace Torchship
 
         // ---------------------------------------------------------------- the info panel
 
+        private const string CatchHelp = " Too hot: the scoop has shut its mouth until the rammed air cools. No vessel: none stands on its outlet, and what it takes in goes back out with the cooling air. Vessel full: it is at its rating.";
+
+        private static bool Flying(State s) { return s != null && s.Speed >= ScoopModel.LeastSpeed; }
+
         internal static IEnumerable<Radiators.Row> Rows(CondOwner co)
         {
             if (co == null || !co.HasCond(ScoopParts.Mark) || !co.HasCond("IsInstalled") || co.HasCond("IsDamaged")) return null;
             return new[]
             {
-                Peroxide.Row("Mouth", "The mouth lever, in the scoop's menu. Shut, the compressor stops and draws nothing. The scoop also shuts its mouth by itself when ram-heated air passes 450 K, and opens it again below 440 K.",
-                    () => co.HasCond(ScoopParts.Off) ? "SHUT" : Of(co) != null && Of(co).Hot ? "SHUT: HOT AIR" : "OPEN"),
-                Peroxide.Row("Catch", "Gas the scoop is bottling now. It takes a share of the air crossing its 4 m2 mouth, about 3.9% of it in cold air and 3.1% in warm, so more speed and thicker air bring more. Smoke is knocked out and goes overboard; everything else is kept, sulphuric acid too.",
-                    () => { State s = Of(co); return s == null ? "-" : s.Why ?? s.Kg.ToString("0.0") + " kg/s"; }),
+                Peroxide.Row("Mouth", "The mouth lever, in the scoop's menu. Shut, the compressor stops and draws nothing. The scoop also shuts its mouth by itself when ram-heated air passes " + MathUtils.GetTemperatureString(ScoopModel.HotK) + ", and opens it again below " + MathUtils.GetTemperatureString(ScoopModel.ReopenK) + ".",
+                    () => co.HasCond(ScoopParts.Off) ? RowText.Shut : Of(co) != null && Of(co).Hot ? RowText.ShutHot : RowText.Open),
+                Peroxide.Row("Catch", "Gas the scoop is bottling now. It takes a share of the air crossing its 4 m2 mouth, about 3.9% of it in cold air and 3.1% in warm, so more speed and thicker air bring more. Smoke is knocked out and goes overboard; everything else is kept, sulphuric acid too." + CatchHelp,
+                    () => { State s = Of(co); return s == null ? RowText.Nothing : s.Why ?? RowText.Catch(s.Kg); }),
                 Peroxide.Row("Acid", "Sulphuric acid in the air outside, by weight of what the scoop would bottle.",
-                    () => { State s = Of(co); return s == null ? "-" : AcidModel.Outside(s.Acid); }),
-                Peroxide.Row("Airspeed", "Speed through the air, and the temperature the rammed air reaches the coolers at. Docked, held to a station or hovering, there is no airspeed and nothing comes in.",
-                    () => { State s = Of(co); return s == null || !(s.Speed >= ScoopModel.LeastSpeed) ? "no airspeed" : s.Speed.ToString("0") + " m/s, air at the coolers " + s.CoolerK.ToString("0") + " K"; }),
+                    () => { State s = Of(co); return s == null ? RowText.Nothing : AcidModel.Outside(s.Acid); }),
+                Peroxide.Row("Airspeed", "Speed through the air. Docked, held to a station or hovering, there is no airspeed and nothing comes in.",
+                    () => { State s = Of(co); return Flying(s) ? RowText.Speed(s.Speed) : RowText.NoAirspeed; }),
+                Peroxide.Row("Ram temp", "The temperature the rammed air reaches the coolers at. The faster the ship, the hotter it is.",
+                    () => { State s = Of(co); return Flying(s) ? MathUtils.GetTemperatureString(s.CoolerK) : RowText.Nothing; }),
                 Peroxide.Row("Vessel", "The vessel the outlet fills: one standing behind the second tile from the left on the back edge, or one a coupler or hose end there leads to. The scoop stops at its rating.",
                     () =>
                     {
                         State s = Of(co);
                         CondOwner v = s != null && s.Into != null ? s.Into : Fittings.Filled(co.ship, co.GetPos(ScoopParts.Outlet));
-                        if (v == null) return "none on the outlet";
+                        if (v == null) return RowText.NoneOnOutlet;
                         FittingModel.Vessel m = Fittings.Model(v);
-                        return (m.Pressure / 1000.0).ToString("0.0") + " of " + (m.Rating / 1000.0).ToString("0.0") + " MPa";
+                        return RowText.Filled(m.Pressure, m.Rating);
                     }),
             };
         }

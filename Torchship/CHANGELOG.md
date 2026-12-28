@@ -12,6 +12,14 @@ Test build. Not released. Needs Ad Aspera 0.15.0.
 - **Sold at the supply kiosks that sell the Course Plot module**, about one restock in four, for a base price of 26,000. It weighs 560 kg, draws 2.2 kW and comes without modules. To stop it being sold, turn off `WideConsole` in the `Console` settings.
 - **If 80% is hard to read on your screen**, set `WideModuleSize` to 90 or 100. The modules are arranged again to suit when you next open the console. Fewer fit, and any with no room go to the edit tray.
 
+## 0.24.4
+
+Test build. Not released. Needs Ad Aspera 0.15.0.
+
+- **Info panel lines no longer run off the panel.** On the scoop, the coolers, the peroxide parts, the extractors, the jets and the gas heaters, long ones are shortened or split in two. What a short word stands for is in the line's hover help.
+- **New lines of their own:** the scoop's ram temperature, what limits a jet's heat, what your jets can use of the gas heaters, each product of the gas extractor, and the acid in a vessel.
+- **Temperatures on these lines** follow your own choice of kelvin or Celsius, radiators' ratings too.
+
 ## 0.24.3
 
 Test build. Not released. Needs Ad Aspera 0.15.0.

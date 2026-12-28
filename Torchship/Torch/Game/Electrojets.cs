@@ -395,34 +395,38 @@ namespace Torchship
         internal static IEnumerable<AdAspera.Radiators.Row> Rows(CondOwner co)
         {
             ElectrojetModel.Head h = Of(co);
-            List<AdAspera.Radiators.Row> rows = new List<AdAspera.Radiators.Row> { Peroxide.Row("Heat", "The push it gets out of a kilogram of gas now, an S-Lift's being 1, or why it is cold. It is the same on any order: a harder burn only takes more gas and power." + (h.Own > 1.0 ? Room : ""), () => Warmth(co)) };
-            if (h.Hard > 0.0) rows.Add(Peroxide.Row("Mode", "Set from its menu. Stock: " + PartFigures.Text(h.Own) + " times plain gas on its own heater, and " + PartFigures.Text(100.0 * h.Leak) + "% of the heater's draw warms the room. Performance: " + PartFigures.Text(h.Hard) + " times, and " + PartFigures.Text(100.0 * h.HardLeak) + "%.", () => Hard(co, h) ? "performance" : "stock"));
+            List<AdAspera.Radiators.Row> rows = new List<AdAspera.Radiators.Row> { Peroxide.Row("Heat", "The push it gets out of a kilogram of gas now, an S-Lift's being 1. It is the same on any order: a harder burn only takes more gas and power." + (h.Own > 1.0 ? Room : ""), () => { string why; return Warmth(co, out why); }), Peroxide.Row("Limited by", LimitHelp, () => { string why; Warmth(co, out why); return why; }) };
+            if (h.Hard > 0.0) rows.Add(Peroxide.Row("Mode", "Set from its menu. Stock: " + PartFigures.Text(h.Own) + " times plain gas on its own heater, and " + PartFigures.Text(100.0 * h.Leak) + "% of the heater's draw warms the room. Performance: " + PartFigures.Text(h.Hard) + " times, and " + PartFigures.Text(100.0 * h.HardLeak) + "%.", () => Hard(co, h) ? RowText.Performance : RowText.Stock));
             if (h.Twin != null) rows.Add(Peroxide.Row("Pair", "With one of the other kind two tiles along the same wall, facing the same way and switched on, each pushes " + Math.Round(100.0 * (ElectrojetModel.Paired - 1.0)) + "% harder, for no more power. One neighbour is enough.", () =>
             {
                 GasStream.Reading r = GasStream.Read(co.ship);
                 CondOwner twin = r == null || !r.Parts.Contains(co) ? null : Pair(co, r.Parts);
-                return twin == null ? "no" : "yes, with a " + Of(twin).Called;
+                return twin == null ? RowText.No : RowText.Twin(Of(twin).Called);
             }));
             return rows;
         }
 
-        private static string Warmth(CondOwner co)
+        private const string LimitHelp = "What keeps its gas from being hotter: power for its own heater or, for a jet that takes hot gas, the gas heaters and peroxide aboard and the power for those heaters. On a ship that a computer pilot has only a Chimera is hot. Nothing: it is as hot as it gets.";
+
+        /// <summary>What it gets out of its gas, and what keeps that from being more.</summary>
+        private static string Warmth(CondOwner co, out string why)
         {
             ElectrojetModel.Head h = Of(co);
             GasStream.Reading r = GasStream.Read(co.ship);
             int i = r == null ? -1 : r.Parts.IndexOf(co);
-            if (i < 0 || co.HasCond("IsOff")) return "off";
+            why = RowText.Nothing;
+            if (i < 0 || co.HasCond("IsOff")) return RowText.Off;
             bool flown = Flown(co.ship), own = h.Own > 1.0;
             JetStream.Fired f = r.Stream.Full();
             double factor = f.Factors[i];
-            string why = flown ? h == ElectrojetModel.Chimera ? null : "a computer pilot has the ship" : h.Takes && f.Arrives > JetStream.Limit - 1e-6 ? null : own ? States.GetOrCreateValue(co).Hot ? null : "not enough power"
-                : Working(co.ship).Count == 0 ? r.Stream.Peroxide > 0.0 ? "too little hot gas" : "nothing aboard makes hot gas" : Hot(co.ship).Count == 0 ? "not enough power for the heaters" : Idle(co.ship) > 0 ? Off(co.ship) : "too few heaters";
-            return (factor > 1.0 + 1e-6 ? ElectrojetModel.Shown(factor) + " times plain gas" : "cold") + (why == null ? "" : ": " + why);
+            why = flown ? h == ElectrojetModel.Chimera ? RowText.NotLimited : RowText.ComputerPilot : h.Takes && f.Arrives > JetStream.Limit - 1e-6 ? RowText.NotLimited : own ? States.GetOrCreateValue(co).Hot ? RowText.NotLimited : RowText.ShortOfPower
+                : Working(co.ship).Count == 0 ? r.Stream.Peroxide > 0.0 ? RowText.LittleHotGas : RowText.NoHotGas : Hot(co.ship).Count == 0 ? RowText.HeatersShort : Idle(co.ship) > 0 ? Off(co.ship) : RowText.FewHeaters;
+            return RowText.Push(factor);
         }
 
         /// <summary>How many of the ship's heaters are broken, off or without power.</summary>
         private static int Idle(Ship ship) { return Fitted(ship).Count - Hot(ship).Count; }
-        private static string Off(Ship ship) { int n = Idle(ship); return n + (n == 1 ? " heater off" : " heaters off"); }
+        private static string Off(Ship ship) { return RowText.HeatersOff(Idle(ship)); }
 
         /// <summary>
         /// The stream of hot gas as the jets get it, and how many heaters are not hot: "jet gas x1.47, 1 heater off". What a
@@ -451,15 +455,16 @@ namespace Torchship
             {
                 Peroxide.Row("Heater", "Whether it has power to heat gas now." + Room, () =>
                 {
-                    if (co.HasCond("IsDamaged")) return "broken";
-                    if (co.HasCond("IsOff")) return "off";
+                    if (co.HasCond("IsDamaged")) return RowText.Broken;
+                    if (co.HasCond("IsOff")) return RowText.Off;
                     GasStream.Reading r = GasStream.Read(co.ship);
-                    if (r == null || !(r.Stream.Taking > 0.0)) return "cold: no jet aboard takes hot gas";
-                    if (Flown(co.ship)) return "cold: a computer pilot has the ship";
-                    return States.GetOrCreateValue(co).Hot ? "hot" : "cold: not enough power";
+                    if (r == null || !(r.Stream.Taking > 0.0)) return RowText.ColdNoJet;
+                    if (Flown(co.ship)) return RowText.ColdPilot;
+                    return States.GetOrCreateValue(co).Hot ? RowText.Hot : RowText.ColdPower;
                 }),
-                Peroxide.Row("Ship's heaters", "What all the gas heaters aboard that are on are rated for, against what brings the gas of every jet that takes it to " + PartFigures.Text(JetStream.Limit) + " times plain gas, with the jets' own heaters adding theirs. No heater takes it further. Peroxide gives part of it.", () => Capacity(Working(co.ship)).ToString("#,0") + " kW for jets of " + need().ToString("#,0") + " kW"),
-                Peroxide.Row("Last burn", "What it drew the last time the jets fired. Pushing in several directions at once draws more. Between burns it draws nothing.", () => { double kw = States.GetOrCreateValue(co).Kw; return kw < 0.0 ? "none yet" : kw.ToString(kw < 10.0 ? "0.0" : "#,0") + " kW"; }),
+                Peroxide.Row("Ship's heaters", "What all the gas heaters aboard that are on are rated for.", () => RowText.Kw(Capacity(Working(co.ship)))),
+                Peroxide.Row("Jets can use", "What brings the gas of every jet that takes it to " + PartFigures.Text(JetStream.Limit) + " times plain gas, with the jets' own heaters adding theirs. No heater takes it further. Peroxide gives part of it.", () => RowText.Kw(need())),
+                Peroxide.Row("Last burn", "What it drew the last time the jets fired. Pushing in several directions at once draws more. Between burns it draws nothing.", () => RowText.Drew(States.GetOrCreateValue(co).Kw)),
             };
         }
 

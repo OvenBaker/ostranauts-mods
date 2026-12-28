@@ -72,7 +72,7 @@ internal static partial class PeroxideRun
         stand.Patch(AccessTools.Method(typeof(DataHandler), "GetInteraction"), with(typeof(AcidStubs), "Job"));
         stand.Patch(typeof(MathUtils).GetMethods(Any).Single(m => m.Name == "Rand" && m.ReturnType == typeof(double)), with(typeof(PeroxideRun), "Least"));       // the break is certain; the game rolls for it all the same
         List<string> plain = Flights(false);
-        string[] hooks = { "DrawnPatch", "WearPatch", "ManeuverPatch", "CoursePatch", "TripPatch", "VesselPatch" };
+        string[] hooks = { "DrawnPatch", "WearPatch", "ManeuverPatch", "CoursePatch", "TripPatch" };
         Check("every hook of the acid is listed here", new HashSet<string>(acid.GetNestedTypes(Any).Where(t => t.GetCustomAttributes(typeof(HarmonyPatch), false).Length > 0).Select(t => t.Name)).SetEquals(hooks));
         foreach (string h in hooks)
         {
@@ -255,7 +255,7 @@ internal static partial class PeroxideRun
             CondOwner battery2 = Store(i == 0 ? 0.0 : 80.0), head = Head(2, battery2), kiln = i < 2 ? null : Four(battery2);
             b = Sour(1.0, "N2", 9000.0, "H2SO4", 300.0); Second(); had = AcidIn(b);
             Push(1.0); worn[i] = Worn(new[] { head }) / (had - AcidIn(b));
-            Check("a Serenade " + new[] { "without power", "heating its own gas", "whose gas comes hot from a kiln, its own heater idle" }[i] + ": " + worn[i].ToString("0.000") + " times the ordinary wear (\"" + Row(head, "Heat") + "\")", Alike(worn[i], i == 1 ? 2.0 : 1.0, 1e-5), Row(head, "Heat"));
+            Check("a Serenade " + new[] { "without power", "heating its own gas", "whose gas comes hot from a kiln, its own heater idle" }[i] + ": " + worn[i].ToString("0.000") + " times the ordinary wear (\"" + Heat(head) + "\")", Alike(worn[i], i == 1 ? 2.0 : 1.0, 1e-5), Heat(head));
         }
         // ---- the stock Chimera: twice with power, and always on a computer pilot's ship, where it is always hot
         foreach (string how in new[] { "without power", "with power", "a computer pilot's" })
@@ -574,7 +574,7 @@ internal static partial class PeroxideRun
         // ---- before it hurts
         Sea(20000.0); CondOwner intake, b = Sour(out intake, 0.787, Raw(13000)), good, plain = Sour(out good, 0.787, "N2", 13000.0);
         MethodInfo rows = torch.GetType("Torchship.Coolant", true).GetMethod("Rows", Any, null, new[] { typeof(CondOwner) }, null);
-        Func<CondOwner, List<string>> shown = c => { System.Collections.IEnumerable all = (System.Collections.IEnumerable)rows.Invoke(null, new object[] { c }); return all == null ? new List<string>() : all.Cast<object>().Select(r => r.GetType().GetField("Label").GetValue(r) + ": " + ((Func<string>)r.GetType().GetField("Value").GetValue(r))()).ToList(); };
+        Func<CondOwner, List<string>> shown = c => { System.Collections.IEnumerable all = (System.Collections.IEnumerable)rows.Invoke(null, new object[] { c }); return all == null ? new List<string>() : all.Cast<object>().Select(r => r.GetType().GetField("Label").GetValue(r) + ": " + Value(r)).ToList(); };
         Check("a stock intake on a sour bottle: \"" + string.Join(", ", shown(intake).ToArray()) + "\"; on a clean one, no line", shown(intake).SequenceEqual(new[] { "Acid: 0.79%" }) && shown(good).Count == 0, string.Join(", ", shown(good).ToArray()));
         Type module = typeof(Ostranauts.UI.MegaToolTip.DataModules.GasModule);
         Func<CondOwner, string, string> line = (c, gas) =>
@@ -583,9 +583,10 @@ internal static partial class PeroxideRun
             module.GetField("_co", Any).SetValue(m, c);
             return (string)module.GetMethod("UpdateGasString", Any).Invoke(m, new object[] { "StatGasPp" + gas, "StatGasMol" + gas });
         };
-        Check("the bottle's own gas list: H2SO4 \"" + line(b, "H2SO4") + "\", CO2 \"" + line(b, "CO2") + "\"", line(b, "H2SO4").StartsWith("0.79% |  4.46 kg |  ", StringComparison.Ordinal) && !line(b, "CO2").Contains("%") && !line(plain, "N2").Contains("%"));
+        Check("the bottle: \"" + string.Join(", ", shown(b).ToArray()) + "\"; a clean one, no line", shown(b).SequenceEqual(new[] { "Acid: 0.79%" }) && shown(plain).Count == 0, string.Join(", ", shown(plain).ToArray()));
+        Check("  the game's own line for it as the game writes it: \"" + line(b, "H2SO4") + "\"", line(b, "H2SO4").StartsWith("4.46 kg |  ", StringComparison.Ordinal), line(b, "H2SO4"));
         b.mapConds["IsRoom"] = Cond("IsRoom", 1.0);
-        Check("  a room's is left as it is", !line(b, "H2SO4").Contains("%"));
+        Check("  a room has no line", shown(b).Count == 0);
     }
 
     /// <summary>The player is not told what wears the jets: every text in the mod's code, and every text of its parts in the game's data.</summary>
@@ -615,9 +616,9 @@ internal static partial class PeroxideRun
         Func<string, string, bool> has = (s, words) => System.Text.RegularExpressions.Regex.IsMatch(s, words, System.Text.RegularExpressions.RegexOptions.IgnoreCase);
         List<string> acids = texts.Where(s => has(s, "acid|H2SO4|sul(ph|f)ur|corro|contaminated|impur|sour gas")).OrderBy(s => s, StringComparer.Ordinal).ToList();
         string[] known = {
-            "Acid", "H2SO4", "StatGasMolH2SO4", "The share of acid in a vessel could not be shown",
-            "Sulphuric acid in the air outside, by weight of what the scoop would bottle.", "Sulphuric acid in the gas this intake draws, by weight.",
-            "Gas the scoop is bottling now. It takes a share of the air crossing its 4 m2 mouth, about 3.9% of it in cold air and 3.1% in warm, so more speed and thicker air bring more. Smoke is knocked out and goes overboard; everything else is kept, sulphuric acid too." };
+            "Acid", "H2SO4", "StatGasMolH2SO4",
+            "Sulphuric acid in the air outside, by weight of what the scoop would bottle.", "Sulphuric acid in the gas this intake draws, by weight.", "Sulphuric acid in the gas in this vessel, by weight.",
+            "Gas the scoop is bottling now. It takes a share of the air crossing its 4 m2 mouth, about 3.9% of it in cold air and 3.1% in warm, so more speed and thicker air bring more. Smoke is knocked out and goes overboard; everything else is kept, sulphuric acid too. Too hot: the scoop has shut its mouth until the rammed air cools. No vessel: none stands on its outlet, and what it takes in goes back out with the cooling air. Vessel full: it is at its rating." };
         Check(code + " texts in the mod's code and " + (texts.Count - code) + " more of its parts: acid is in these and no others, and none of them speaks of jets, wear or a cure", code > 1000 && texts.Count > code && acids.SequenceEqual(known.OrderBy(s => s, StringComparer.Ordinal)) && !acids.Any(s => has(s, @"\bjets?\b|thruster|RCS|\bwear|\bworn|heater|\bburn|damage|\bbreak|broken|clean|\bvent|climb|extractor|waste")),
             unread + " read by hand; " + string.Join(" | ", acids.Except(known).Concat(known.Except(acids)).ToArray()));
     }
@@ -626,7 +627,7 @@ internal static partial class PeroxideRun
     private static string AcidRow(CondOwner of)
     {
         System.Collections.IEnumerable all = (System.Collections.IEnumerable)torch.GetType("Torchship.Coolant", true).GetMethod("Rows", Any, null, new[] { typeof(CondOwner) }, null).Invoke(null, new object[] { of });
-        if (all != null) foreach (object r in all) if ((string)r.GetType().GetField("Label").GetValue(r) == "Acid") return ((Func<string>)r.GetType().GetField("Value").GetValue(r))();
+        if (all != null) foreach (object r in all) if ((string)r.GetType().GetField("Label").GetValue(r) == "Acid") return Value(r);
         return null;
     }
 
@@ -724,7 +725,7 @@ internal static partial class PeroxideRun
         CondOwner into = Holds(Part("ItmTsTank1x2Gas", outlet.x, outlet.y), 13.2, 293.0, 41400.0);
         Stand(into, outlet);
         object state = Activator.CreateInstance(stateT, true); states[scoop] = state;
-        Func<string, string> row = label => { foreach (object r in (System.Collections.IEnumerable)scoops.GetMethod("Rows", Any).Invoke(null, new object[] { scoop })) if ((string)r.GetType().GetField("Label").GetValue(r) == label) return ((Func<string>)r.GetType().GetField("Value").GetValue(r))(); return null; };
+        Func<string, string> row = label => { foreach (object r in (System.Collections.IEnumerable)scoops.GetMethod("Rows", Any).Invoke(null, new object[] { scoop })) if ((string)r.GetType().GetField("Label").GetValue(r) == label) return Value(r); return null; };
         Action<object, double> second = (a, s) => scoops.GetMethod("Run", Any).Invoke(null, new object[] { scoop, state, a, s });
         object beach = airOf(137.6, 4.9, 0.5, 0.2, 336.0);         // about Long Beach
         double kg = 0.0;
@@ -732,6 +733,11 @@ internal static partial class PeroxideRun
         double ratio = Mol(into, "H2SO4") / Mol(into, "CO2");
         Check("the scoop over Long Beach, a minute at 100 m/s: " + kg.ToString("0") + " kg, the acid in it by its share of the air, all of it in the tank and off nothing else, and no smoke", Alike(KgIn(into), kg, 1e-6) && Alike(ratio, 0.5 / 137.6, 1e-6) && Mol(into, "Smoke") == 0.0 && Mol(into, "H2SO4") > 0.0, KgIn(into) + " " + kg + " " + ratio);
         Check("  its panel: \"Acid: " + row("Acid") + "\"", row("Acid") == "0.79%", row("Acid"));
+        Check("  \"Airspeed: " + row("Airspeed") + "\", \"Ram temp: " + row("Ram temp") + "\"", row("Airspeed") == "100 m/s" && row("Ram temp") == "340.00K" && row("Catch").EndsWith(" kg/s"), row("Catch"));
+        object fast = airOf(137.6, 4.9, 0.5, 0.2, 336.0); airT.GetField("DrivingK", Any).SetValue(fast, 493.0); second(fast, 1.0);
+        Check("  rammed too hot: \"Mouth: " + row("Mouth") + "\", \"Catch: " + row("Catch") + "\", " + row("Ram temp"), row("Mouth") == "SHUT: HOT AIR" && row("Catch") == "too hot" && row("Ram temp") == "493.00K");
+        object still = airOf(137.6, 4.9, 0.5, 0.2, 336.0); airT.GetField("Speed", Any).SetValue(still, 0.0); airT.GetField("DrivingK", Any).SetValue(still, 336.0); second(still, 1.0);
+        Check("  standing still: no airspeed, and no ram temperature", row("Airspeed") == "no airspeed" && row("Catch") == "no airspeed" && row("Ram temp") == "-", row("Airspeed") + " " + row("Ram temp"));
         scoop.mapConds["IsOff"] = Cond("IsOff", 1.0); second(beach, 1.0);
         Check("  it says so with the mouth shut or no power too, before any is taken in", row("Acid") == "0.79%" && row("Catch") == "no power", row("Catch"));
         scoop.mapConds.Remove("IsOff");

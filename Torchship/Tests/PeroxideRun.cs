@@ -172,7 +172,7 @@ internal static partial class PeroxideRun
     {
         waters = torch.GetType("Torchship.WaterTanks", true);
         const double rate = 0.01 * 0.2 * 0.58;          // litres a second at a fifth
-        string into = "4.2 kg/h into the ship's tanks", over = "4.2 kg/h overboard";
+        string into = "4.2 kg/h into the ship's tanks", over = "4.2 kg/h lost";
         Func<string> rows = () => { string a = Row(condenser, "Water"), b = Row(gen, "Water"); return a == b ? a : a + " and " + b; };
         // The same hour with and without the mod: fuel, power, oxygen and heat must not know the difference.
         Func<string> hour = () => { for (int i = 0; i < 100; i++) Gap(1.0); Gap(3500.0); return tank.GetCondAmount(Fuel) + " " + Stores + " " + O2 + " " + warmth + " " + Weight; };
@@ -211,13 +211,13 @@ internal static partial class PeroxideRun
 
         // Which tanks, and how much.
         Start(typeof(ShipsWater.Plugin)); Set(0, full, flat, 0.0, most); Gap(1.0); Gap(1.0);
-        Check("no tank aboard: \"" + rows() + "\"", rows() == over + ": no water tank aboard");
+        Check("no tank aboard: \"" + rows() + "\"", rows() == over + ": no tank");
         CondOwner[] not = { WaterTank(0.0, 200.0, "IsDamaged"), WaterTank(0.0, 200.0, null, "IsInstalled"), WaterTank(0.0, 200.0, "IsVesselWasteWater", "IsVesselWater") };
         Gap(3600.0);
-        Check("a broken tank, a loose one and one for waste water get nothing and do not count", rows() == over + ": no water tank aboard" && not.All(t => t.GetCondAmount(Litres) == 0.0), rows());
+        Check("a broken tank, a loose one and one for waste water get nothing and do not count", rows() == over + ": no tank" && not.All(t => t.GetCondAmount(Litres) == 0.0), rows());
         CondOwner brim = WaterTank(200.0, 200.0), more = WaterTank(300.0, 200.0);
         Gap(3600.0);
-        Check("a full one, and one with more in it than it holds, are left as they are: \"" + rows() + "\"", rows() == over + ": tanks are full" && brim.GetCondAmount(Litres) == 200.0 && more.GetCondAmount(Litres) == 300.0);
+        Check("a full one, and one with more in it than it holds, are left as they are: \"" + rows() + "\"", rows() == over + ": tanks full" && brim.GetCondAmount(Litres) == 200.0 && more.GetCondAmount(Litres) == 300.0);
         CondOwner part = WaterTank(199.5, 200.0), roomy = WaterTank(0.0, 10.0);
         Gap(1000.0);
         Check("one with half a litre of room is filled first, and the next takes the rest", Near(part.GetCondAmount(Litres), 200.0, 1e-9) && Near(roomy.GetCondAmount(Litres), 1000 * rate - 0.5, 1e-9) && rows() == into, part.GetCondAmount(Litres) + " " + roomy.GetCondAmount(Litres));
@@ -225,7 +225,7 @@ internal static partial class PeroxideRun
         Gap(36000.0);
         Check("a step of ten hours fills the last of them on the way, exactly, and burns the same", Near(roomy.GetCondAmount(Litres), 10.0, 1e-9) && Near(burnt - tank.GetCondAmount(Fuel), 360.0, 1e-9), roomy.GetCondAmount(Litres).ToString());
         Gap(1.0);
-        Check("  after which they are full", rows() == over + ": tanks are full", rows());
+        Check("  after which they are full", rows() == over + ": tanks full", rows());
         roomy.AddCondAmount(Litres, -1.0);
         for (int i = 0; i < 60; i++) Gap(1.0);
         Check("  and when someone drinks, it goes in again, a second at a time", rows() == into && Near(roomy.GetCondAmount(Litres), 9.0 + 60 * rate, 1e-9), rows() + " " + roomy.GetCondAmount(Litres));
@@ -386,7 +386,14 @@ internal static partial class PeroxideRun
     private static IEnumerable<string> Shown(CondOwner co)
     {
         foreach (object row in (System.Collections.IEnumerable)peroxide.GetMethod("Rows", Any).Invoke(null, new object[] { co }))
-            yield return row.GetType().GetField("Label").GetValue(row) + "=" + ((Func<string>)row.GetType().GetField("Value").GetValue(row))();
+            yield return row.GetType().GetField("Label").GetValue(row) + "=" + Value(row);
+    }
+    /// <summary>What a row says now. Whatever it says has to fit beside its label (RowBox).</summary>
+    private static string Value(object row)
+    {
+        string label = (string)row.GetType().GetField("Label").GetValue(row), text = ((Func<string>)row.GetType().GetField("Value").GetValue(row))();
+        if (!RowBox.Fits(label, text)) Check("the row \"" + label + ": " + text + "\" fits the info panel", false);
+        return text;
     }
     private static string Row(CondOwner co, string label) { return Shown(co).First(r => r.StartsWith(label + "=")).Substring(label.Length + 1); }
 
@@ -405,6 +412,9 @@ internal static partial class PeroxideRun
         ManualLogSource log = new ManualLogSource("Torchship");
         log.LogEvent += (o, e) => { if (aside) Told.Add(Convert.ToString(e.Data)); else if ((e.Level & (LogLevel.Error | LogLevel.Fatal)) != 0) Check("nothing goes wrong inside a hook", false, Convert.ToString(e.Data)); };
         torch.GetType("Torchship.Plugin", true).GetField("Log", Any).SetValue(null, log);
+        JsonUserSettings kelvin = (JsonUserSettings)System.Runtime.Serialization.FormatterServices.GetUninitializedObject(typeof(JsonUserSettings));
+        kelvin.strTemperatureUnit = "K";
+        DataHandler.dictSettings = new Dictionary<string, JsonUserSettings> { ["UserSettings"] = kelvin };
 
         Harmony mods = new Harmony("test.mods"), stubs = new Harmony("test.stubs");
         foreach (string t in new[] { "Peroxide+RunPatch", "Peroxide+GatherPatch", "Peroxide+MassPatch", "Peroxide+WreckPatch", "Peroxide+SkippedShip", "Peroxide+SkippedStep", "OurRow+Built", "OurRow+Clear", "OurRow+Totals", "OurRow+Owed" })
@@ -477,8 +487,8 @@ internal static partial class PeroxideRun
             {
                 Set(q, full, flat, 0.0, 0.17 * 21200.0, true, x);
                 for (int i = 0; i < 60; i++) Gap(1.0);
-                Check("turned " + 90 * q + ", the condenser " + (x == 2 ? "on the generator's right" : x == 3 ? "a tile off on its right" : "a tile off on its left") + ": not joined, says where it has to stand, takes nothing and is not lit",
-                    O2 == 0.0 && !condenser.strCODef.EndsWith("On") && Row(condenser, "Generator").StartsWith("not joined") && Row(condenser, "Recovered") == "-" && Row(gen, "Recovered") == "0%: no condenser joined to it" && tank.GetCondAmount(Fuel) < full - 0.5, Row(condenser, "Generator") + "; " + O2);
+                Check("turned " + 90 * q + ", the condenser " + (x == 2 ? "on the generator's right" : x == 3 ? "a tile off on its right" : "a tile off on its left") + ": not joined, says so, takes nothing and is not lit",
+                    O2 == 0.0 && !condenser.strCODef.EndsWith("On") && Row(condenser, "Generator") == "not joined" && Row(condenser, "Recovered") == "-" && Row(gen, "Recovered") == "0%: no condenser" && tank.GetCondAmount(Fuel) < full - 0.5, Row(condenser, "Generator") + "; " + O2);
             }
         Set(0, full, flat, 0.0, 0.17 * 21200.0); Gap(1.0); Gap(1.0);
         Console.WriteLine("      the generator shows: " + string.Join("; ", Shown(gen).ToArray()));
@@ -498,7 +508,7 @@ internal static partial class PeroxideRun
                 double got = battery.GetCondAmount(Stored) - from;
                 bool none = run[0] == 'i';
                 Check("turned " + 90 * q + ", a conduit " + run + ": " + (none ? "the battery gets nothing, it says there is no conduit, and it burns the same" : "ten minutes put 0.6 kWh into the battery"),
-                    Near(got, none ? 0.0 : 0.6, 1e-6) && Near(fuel - tank.GetCondAmount(Fuel), 6.0, 1e-6) && On && Row(gen, "Generator") == "running" && Row(gen, "Conduit") == (none ? "no conduit behind the cable box" : "connected"), got + " kWh, " + Row(gen, "Generator") + ", " + Row(gen, "Conduit"));
+                    Near(got, none ? 0.0 : 0.6, 1e-6) && Near(fuel - tank.GetCondAmount(Fuel), 6.0, 1e-6) && On && Row(gen, "Generator") == "running" && Row(gen, "Conduit") == (none ? "none: power is lost" : "connected"), got + " kWh, " + Row(gen, "Generator") + ", " + Row(gen, "Conduit"));
                 grid = null;
             }
 
@@ -550,7 +560,7 @@ internal static partial class PeroxideRun
         Gap(72000.0);                                                       // 720 kg, 20%: 60.5 kg of oxygen for a vessel that takes 50
         Check("the oxygen vessel fills partway through twenty hours: full to its rating, the rest overboard", Near(O2, VesselSpace, 0.01), O2.ToString());
         Gap(1.0);
-        Check("  and says so; the share stays at a fifth however much is shed", Row(condenser, "Oxygen").EndsWith("overboard: the vessel is full") && Row(condenser, "Recovered").StartsWith("20%"), Row(condenser, "Oxygen") + "; " + Row(condenser, "Recovered"));
+        Check("  and says so; the share stays at a fifth however much is shed", Row(condenser, "Oxygen").EndsWith("lost: vessel full") && Row(condenser, "Recovered").StartsWith("20%"), Row(condenser, "Oxygen") + "; " + Row(condenser, "Recovered"));
 
         Water(full, flat, most);
 
