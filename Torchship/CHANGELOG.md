@@ -4,6 +4,14 @@ What changed for players in each version, newest first. For game version 1.1.0.7
 
 Nothing has been released yet.
 
+## 0.25.0
+
+Test build. Not released. Needs Ad Aspera 0.15.0.
+
+- **Zhuangzi Wide Nav Console.** One panel, one seat, and room for more on it: modules are drawn at 80% of their usual size, so all twenty of the game's can be in view together. It is not from Polaris, but it is Polaris-compatible and takes the usual navigation modules, 28 of them. It fits where a stock console does.
+- **Sold at the supply kiosks that sell the Course Plot module**, about one restock in four, for a base price of 26,000. It weighs 560 kg, draws 2.2 kW and comes without modules. To stop it being sold, turn off `WideConsole` in the `Console` settings.
+- **If 80% is hard to read on your screen**, set `WideModuleSize` to 90 or 100. The modules are arranged again to suit when you next open the console. Fewer fit, and any with no room go to the edit tray.
+
 ## 0.24.3
 
 Test build. Not released. Needs Ad Aspera 0.15.0.

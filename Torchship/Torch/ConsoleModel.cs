@@ -1,13 +1,14 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using System.Text;
 
 namespace Torchship
 {
     /// <summary>
-    /// A kind of nav console with more than one panel: every figure that sets one kind apart from another. A console with
-    /// another number of panels is one more line in ConsoleModel.Kinds; nothing else counts panels.
+    /// A kind of nav console of ours: every figure that sets one kind apart from another. A console with another number of
+    /// panels is one more line in ConsoleModel.Kinds; nothing else counts panels.
     /// </summary>
     internal sealed class ConsoleKind
     {
@@ -20,12 +21,16 @@ namespace Torchship
         internal readonly double Price, Mass;
         /// <summary>What it draws, as a multiple of the stock console's power.</summary>
         internal readonly double Power;
-        /// <summary>How many a shop that sells them has: the chance, then the number ("1.0x0-2" is always one or two).</summary>
+        /// <summary>How many the Polaris trader has: the chance, then the number ("1.0x0-2" is always one or two). Null if it sells none.</summary>
         internal readonly string Stock;
+        /// <summary>The size its modules are drawn at, in percent of their own. Under 100, more of them fit on a panel, and the player can choose the size.</summary>
+        internal readonly int Drawn;
+        /// <summary>Of Polaris's make, as the stock console is, or another maker's.</summary>
+        internal readonly bool Polaris;
 
-        internal ConsoleKind(string name, string called, string shortly, int panels, int wide, int seats, int rackW, int rackH, double price, double mass, double power, string stock, string desc)
+        internal ConsoleKind(string name, string called, string shortly, int panels, int wide, int seats, int rackW, int rackH, double price, double mass, double power, string stock, string desc, int drawn = 100, bool polaris = true)
         {
-            Name = name; Called = called; Short = shortly; Panels = panels; Wide = wide; Seats = seats; RackW = rackW; RackH = rackH; Price = price; Mass = mass; Power = power; Stock = stock; Desc = desc;
+            Name = name; Called = called; Short = shortly; Panels = panels; Wide = wide; Seats = seats; RackW = rackW; RackH = rackH; Price = price; Mass = mass; Power = power; Stock = stock; Desc = desc; Drawn = drawn; Polaris = polaris;
         }
 
         /// <summary>The condition every form of it carries, by which stock jobs leave it alone and the game code knows it.</summary>
@@ -39,7 +44,7 @@ namespace Torchship
     }
 
     /// <summary>
-    /// Which chip is on which panel of a console with several: the rules alone, with nothing of the game in them. A chip is
+    /// Which chip is on which panel of a console of ours, and where: the rules alone, with nothing of the game in them. A chip is
     /// on one panel or loose in the rack (panel 0). A panel holds one chip of a kind at most. Panels count from 1.
     /// </summary>
     internal static class ConsoleModel
@@ -60,12 +65,19 @@ namespace Torchship
                     + "It has four full panels, one of them in view at a time. The screen's left and right arrows, the ones that lead to comms, go along them. "
                     + "Its rack takes 64 modules. A module is on one panel, or loose in the rack. It comes without modules. New ones wait in the edit tray until they are mounted. "
                     + "Each panel can be given a name, on the plate at the top left, while the tray is open. It draws 4 kW, twice what a standard nav console does."),
+            // The author's: "a single panel console that is just... bigger. Zoomed out, you can fit more modules. Not Polaris."
+            new ConsoleKind("TsStationNavWide", "Zhuangzi Wide Nav Console", "Wide Nav", panels: 1, wide: 3, seats: 1, rackW: 7, rackH: 4, price: 26000.0, mass: 560.0, power: 1.1, stock: null, drawn: 80, polaris: false,
+                desc: "A nav console by Zhuangzi with one wide panel. Modules are drawn on it at four fifths of their usual size, so more of them are in view at once than on a standard nav console. "
+                    + "It is Polaris-compatible and takes standard Polaris navigation modules. Its rack takes 28. "
+                    + "It comes without modules. New ones wait in the edit tray until they are mounted. It draws 2.2 kW, a tenth more than a standard nav console."),
         };
 
         internal const string FirstLayout = "NavModConfig";     // the game's own layout map: panel 1
         internal const string StateMap = "TsConsole";       // the panels' names
         /// <summary>In the state map of a console a ship was made with, until it is first opened: its modules are still to be put in their places.</summary>
         internal const string Found = "found";
+        /// <summary>In the state map of a console whose modules are drawn small: the size, in percent, that its layouts were made at.</summary>
+        internal const string DrawnAt = "drawn";
         internal const string ChipMap = "TsPanel", ChipConsole = "console", ChipPanel = "panel";
 
         /// <summary>The panel a console opens on, beside Comms.</summary>
@@ -212,6 +224,136 @@ namespace Torchship
         {
             CultureInfo c = CultureInfo.InvariantCulture;
             return left.ToString("f2", c) + "|" + bottom.ToString("f2", c) + "|" + right.ToString("f2", c) + "|" + top.ToString("f2", c);
+        }
+
+        // ---------------------------------------------------------------- modules drawn small
+
+        /// <summary>
+        /// The sizes a wide console's modules can be drawn at, in percent. The game keeps places to a hundredth of a panel.
+        /// Every stock module is a whole number of hundredths across at 80 and at 100; at 90 a few are rounded up half a hundredth.
+        /// </summary>
+        internal static readonly int[] Sizes = { 80, 90, 100 };
+
+        /// <summary>
+        /// How far across or up a module is when drawn at this size, in hundredths of a panel, from what it is on a stock
+        /// console. Always worked out from that, never from the size it was last saved with, so it cannot creep.
+        /// </summary>
+        internal static int Small(int stock, int percent) { return Math.Max(1, (stock * percent + 50) / 100); }
+
+        /// <summary>A module's place on a panel in whole hundredths, by its lower left corner, and its size on a stock console.</summary>
+        internal sealed class Spot
+        {
+            internal string Kind;
+            internal int X, Y, W, H;
+            internal bool Over(Spot o, int percent)
+            {
+                return X < o.X + Small(o.W, percent) && o.X < X + Small(W, percent) && Y < o.Y + Small(o.H, percent) && o.Y < Y + Small(H, percent);
+            }
+        }
+
+        /// <summary>
+        /// Where a module is, from its saved place and its usual one on a stock console, which gives its size. One with no
+        /// usual place is as large as it was saved. Null when it has no place.
+        /// </summary>
+        internal static Spot At(string module, string place, string usual, int percent)
+        {
+            float[] at = new float[4], like = new float[4];
+            if (!Rect(place, at)) return null;
+            bool known = Rect(usual, like) && like[2] > like[0] && like[3] > like[1];
+            return new Spot
+            {
+                Kind = module, X = Hundredths(at[0]), Y = Hundredths(at[1]),
+                W = known ? Hundredths(like[2] - like[0]) : Hundredths((at[2] - at[0]) * 100f / percent),
+                H = known ? Hundredths(like[3] - like[1]) : Hundredths((at[3] - at[1]) * 100f / percent),
+            };
+        }
+        private static int Hundredths(float share) { return (int)Math.Round(share * 100.0); }
+
+        internal static string Write(Spot s, int percent)
+        {
+            return Rect(s.X / 100.0, s.Y / 100.0, (s.X + Small(s.W, percent)) / 100.0, (s.Y + Small(s.H, percent)) / 100.0);
+        }
+
+        /// <summary>
+        /// A layout made at one size, laid out again at another. Each module goes where it was in proportion, moved aside just
+        /// enough that whatever was beside, above or below it still is. Drawn smaller there is always room for that. Drawn
+        /// larger there may not be: then the smallest of those in the way comes off and goes to the nearest free place, or with
+        /// none is left out, for the tray. None overlaps another or leaves the panel.
+        /// </summary>
+        internal static List<Spot> LayAgain(IEnumerable<Spot> layout, int was, int now)
+        {
+            List<Spot> order = new List<Spot>(layout), laid = null;
+            Comparison<Spot> bySize = (a, b) => a.W * a.H != b.W * b.H ? b.W * b.H - a.W * a.H : a.Y != b.Y ? a.Y - b.Y : a.X != b.X ? a.X - b.X : string.CompareOrdinal(a.Kind, b.Kind);
+            order.Sort(bySize);
+            List<Spot> off = new List<Spot>();
+            while (laid == null)
+            {
+                int[] x, y;
+                HashSet<int> tight = new HashSet<int>();
+                Along(order, was, now, true, out x, tight);
+                Along(order, was, now, false, out y, tight);
+                if (tight.Count > 0)
+                {
+                    int least = tight.Max();
+                    off.Add(order[least]);
+                    order.RemoveAt(least);
+                    continue;
+                }
+                laid = new List<Spot>();
+                for (int i = 0; i < order.Count; i++) laid.Add(new Spot { Kind = order[i].Kind, X = x[i], Y = y[i], W = order[i].W, H = order[i].H });
+            }
+            off.Sort(bySize);
+            foreach (Spot s in off)
+            {
+                Spot best = Nearest(s, laid, was, now);
+                if (best != null) laid.Add(best);
+            }
+            return laid;
+        }
+
+        private static int Scaled(int at, int was, int now) { return (at * now + was / 2) / was; }
+
+        /// <summary>
+        /// Where each module goes across the panel, or up it. Two that stood apart stay so, in the direction they were
+        /// further apart. The ones there is no room for are added to "tight", by their place in the list.
+        /// </summary>
+        private static void Along(List<Spot> all, int was, int now, bool across, out int[] at, HashSet<int> tight)
+        {
+            int n = all.Count;
+            Func<Spot, bool, int> from = (s, x) => x ? s.X : s.Y;
+            Func<Spot, bool, int> length = (s, x) => x ? s.W : s.H;
+            Func<Spot, Spot, bool, int> gap = (a, b, x) => from(b, x) - from(a, x) - Small(length(a, x), was);
+            Func<int, int, bool> before = (a, b) => gap(all[a], all[b], across) >= 0 && gap(all[a], all[b], across) >= Math.Max(gap(all[a], all[b], !across), gap(all[b], all[a], !across)) + (across ? 0 : 1);
+            int[] order = new int[n], size = new int[n], first = new int[n], last = new int[n];
+            for (int i = 0; i < n; i++) { order[i] = i; size[i] = Small(length(all[i], across), now); last[i] = 100 - size[i]; }
+            Array.Sort(order, (a, b) => from(all[a], across) != from(all[b], across) ? from(all[a], across) - from(all[b], across) : a - b);
+            for (int j = 0; j < n; j++) for (int i = 0; i < j; i++) if (before(order[i], order[j])) first[order[j]] = Math.Max(first[order[j]], first[order[i]] + size[order[i]]);
+            for (int i = n - 1; i >= 0; i--) for (int j = i + 1; j < n; j++) if (before(order[i], order[j])) last[order[i]] = Math.Min(last[order[i]], last[order[j]] - size[order[i]]);
+            at = new int[n];
+            for (int j = 0; j < n; j++)
+            {
+                int b = order[j], least = 0;
+                if (first[b] > last[b]) tight.Add(b);
+                for (int i = 0; i < j; i++) if (before(order[i], b)) least = Math.Max(least, at[order[i]] + size[order[i]]);
+                at[b] = Math.Max(least, Math.Min(last[b], Scaled(from(all[b], across), was, now)));
+            }
+        }
+
+        private static Spot Nearest(Spot s, List<Spot> laid, int was, int now)
+        {
+            int right = 100 - Small(s.W, now), top = 100 - Small(s.H, now), toX = Scaled(s.X, was, now), toY = Scaled(s.Y, was, now), least = int.MaxValue;
+            Spot best = null;
+            for (int y = 0; y <= top; y++)
+                for (int x = 0; x <= right; x++)
+                {
+                    int away = (x - toX) * (x - toX) + (y - toY) * (y - toY);
+                    if (away >= least) continue;
+                    Spot at = new Spot { Kind = s.Kind, X = x, Y = y, W = s.W, H = s.H };
+                    if (laid.Exists(o => o.Over(at, now))) continue;
+                    best = at;
+                    least = away;
+                }
+            return best;
         }
 
         /// <summary>One chip in the rack.</summary>

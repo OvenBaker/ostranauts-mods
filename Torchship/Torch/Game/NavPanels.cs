@@ -53,7 +53,7 @@ namespace Torchship
         {
             if (panel < 1 || panel > Count) return null;
             GUIOrbitDraw gui = Open;
-            return ConsoleParts.KindOf(gui.COSelfBase()) == null ? gui.strFriendlyName : Consoles.Name(gui.COSelfBase(), panel);
+            return Count == 1 ? gui.strFriendlyName : Consoles.Name(gui.COSelfBase(), panel);
         }
 
         private static GUIOrbitDraw Open

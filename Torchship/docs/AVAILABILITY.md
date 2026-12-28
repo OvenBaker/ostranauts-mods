@@ -165,10 +165,12 @@ So a player who buys at K-Leg's Scrap Kiosk and the furnishings kiosks, and not 
 | Damaged two-panel console | Flotilla broker 27%; K-Leg scrap 5% | the same |
 | Tandem console | Polaris always, one | the same |
 | Damaged tandem console | Flotilla broker 6% | nowhere (the author: "I don't think a damaged tandem is for sale in the flotilla") |
+| Zhuangzi Wide Nav Console (0.25.0) | not made | the supply kiosks that sell the stock Course Plot module: 27%, one. Not Polaris (it is another maker's), not the fixer |
+| Damaged wide console (0.25.0) | not made | nowhere |
 
 **The atmospheric docks** (the author: "Scoop I think is an item sold in vendors at the atmospheric docks"): the stations inside a planet's air, read in the game's star system data. These are the Venus cloud cities: Long Beach Terminal, the San Diego Mall, Cloudbreak and Porto do Encantado, and the Los Angeles construction zones, which have no shops. Venus Orbital is above the air. The Mars surface ports (Port Yangshan, the Royal Carriers Launch Facility, Arsia Mons) are in air too, but at 0.6 kPa a scoop takes in next to nothing there, so they are left out; Titan's Cassini Spaceport is in orbit. Their sellers of equipment are the three supply kiosks and the Kang trader, who sells the stock intakes, air pumps and scrubbers; Long Beach's furnishings kiosk keeps the OKLG list, shared with K-Leg, so it is left out. [code] The Air Data module goes with the scoop, so it is at all four stations too: at the three supply kiosks, and at the San Diego Mall from Polaris, its maker, not from the Kang trader (the author's rule on competitors' gear, below). [tested]
 
-"The same" means at the same shops, within the scatter of 2,000 restocks. With the setting `TwoPanelConsole` (or `TandemConsole`) off, that console is in no shop and on no new ship. A bought console comes empty.
+"The same" means at the same shops, within the scatter of 2,000 restocks. With the setting `TwoPanelConsole` (or `TandemConsole`, or `WideConsole`) off, that console is in no shop and on no new ship. A bought console comes empty.
 
 Not changed: radiator pumps, evaporators and the ammonia stay at the supply kiosks only; the hoses do not go to the furnishings kiosks.
 

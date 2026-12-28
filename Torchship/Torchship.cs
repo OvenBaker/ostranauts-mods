@@ -35,13 +35,14 @@ namespace Torchship
     {
         public const string Guid = "com.badmojo.ostranauts.torchship";
         public const string Title = "Torchship";
-        public const string Version = "0.24.3";
+        public const string Version = "0.25.0";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> TraceTorch, NewTorch, TorchPanelOn, TorchLiner, TorchRates, TorchNoWake;
         internal static ConfigEntry<float> TorchIdle, TorchThrust, TorchTopG, TubeGlow;
         internal static ConfigEntry<string> LimiterList;
-        internal static ConfigEntry<bool> FuelPrices, WreckHelium, TwoPanel, Tandem;
+        internal static ConfigEntry<bool> FuelPrices, WreckHelium, TwoPanel, Tandem, Wide;
+        internal static ConfigEntry<int> WideSize;
         internal static ConfigEntry<float> PriceHe3, PriceHeavyWater, PricePeroxide, PriceDeuterium, SealedOdds, VentedMost, SealedLeast, FuelBuyback;
         internal static ConfigEntry<bool> PilotEntry, PilotAvoid;
         internal static ConfigEntry<float> PilotEntryKm, PilotEntryRealKm, PilotMargin, PilotSunAU;
@@ -115,6 +116,12 @@ namespace Torchship
 
             Tandem = Flag("Console", "TandemConsole", true,
                 "San Diego's Polaris trader sells the Tandem Nav Console. Off = it is not sold; one you already have keeps working. Takes effect at the next start.");
+
+            Wide = Flag("Console", "WideConsole", true,
+                "Supply kiosks that stock navigation modules sometimes sell the Zhuangzi Wide Nav Console. Off = it is not sold; one you already have keeps working. Takes effect at the next start.");
+            WideSize = Config.Bind("Console", "WideModuleSize", ConsoleModel.Kinds[2].Drawn, new ConfigDescription(
+                "The size modules are drawn at on the Zhuangzi Wide Nav Console, in percent: 80, 90 or 100. Raise it if 80 is hard to read on your screen. The larger they are, the fewer fit. Its modules are arranged again to suit when the console is next opened, and any with no room go to the edit tray.",
+                new AcceptableValueList<int>(ConsoleModel.Sizes)));
 
             PilotEntry = Flag("Pilot", "EntryPoints", true,
                 "With a qualified pilot at the nav console (Spaceship Operations), a torch ship's nav map shows an entry point straight above every station that lies inside a planet's air: plot to it, arrive at rest above the station, and drop in from there. Without a pilot it is not shown.");

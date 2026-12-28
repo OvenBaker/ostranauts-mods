@@ -15,7 +15,7 @@ Since 0.15.0 it is also found on ordinary ships, with its panels laid out: see [
 | `Torch/Game/NavPanels.cs` | What other mods may ask. |
 | `Torch/Tests/ConsoleTests.cs`, `Tests/ConsoleTests.cs` | The rules, with two, three and four panels; the definitions against the game's data. |
 
-**Another number of panels** is one more line in `ConsoleModel.Kinds`. Nothing else counts panels. A wider console, or one with a second seat, is on the same line: see [the tandem console](TANDEM-CONSOLE.md).
+**Another number of panels** is one more line in `ConsoleModel.Kinds`. Nothing else counts panels. A wider console, or one with a second seat, is on the same line: see [the tandem console](TANDEM-CONSOLE.md). So is the size modules are drawn at: see [the wide console](WIDE-CONSOLE.md).
 
 **Pictures.** Nine files in `Torchship/res`, each 48 x 48: `ItmTsStationNav2`, `...Loose`, `...Dmg` and `...DmgLoose`, the lighting map of each (the same name with an `n` on the end), and the glow, `ItmLitTsStationNav2`. To change one, swap the file; nothing else needs to know. To try one without a build, put it in `BepInEx/plugins/Torchship`. The scripts that draw them are in `art/tools/console` (`build.py` writes to `art/out/console`, `check.py` checks what is there). A form without its picture has the stock console's.
 

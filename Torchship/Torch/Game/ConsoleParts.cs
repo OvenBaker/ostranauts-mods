@@ -4,7 +4,7 @@ using System.Collections.Generic;
 namespace Torchship
 {
     /// <summary>
-    /// The definitions of the nav consoles with several panels (ConsoleModel.Kinds), made at load with the fittings and
+    /// The definitions of our nav consoles (ConsoleModel.Kinds), made at load with the fittings and
     /// added with them, all or nothing: each a family copied from the stock nav console's five forms, with a bigger rack,
     /// more room and seats if it has them, and our price, mass and power. A form keeps the condition IsNavStation, which alarms, the PDA link and the ship's own checks
     /// go by, and carries a mark of its kind, which the stock console's jobs are made to refuse. What it does in use is in
@@ -12,7 +12,8 @@ namespace Torchship
     /// </summary>
     internal static class ConsoleParts
     {
-        internal const string Shop = "ItmTraderSanDiegoPolarisInv";     // San Diego's Polaris trader: the one shop that sells them
+        internal const string Shop = "ItmTraderSanDiegoPolarisInv";     // San Diego's Polaris trader, who sells the ones of Polaris's make
+        private const string Polaris = "IsPolaris", Zhuangzi = "IsZhuangzi";        // the game's own marks for a maker's things
         private const string Theirs = "StationNav", StockMark = "IsNavStation", StockPicture = "ItmStationNav01", StockLight = "StationNav01";
         private const string StockUse = "GUINavStation", StockSit = "GUINavStationSit";
         internal static readonly string[] Forms = { "", "Off", "Loose", "Dmg", "DmgLoose" };
@@ -26,11 +27,17 @@ namespace Torchship
         internal static int Made, Sold;
         internal static bool Selling(ConsoleKind kind)
         {
-            var setting = kind.Seats > 1 ? Plugin.Tandem : Plugin.TwoPanel;
+            var setting = kind.Seats > 1 ? Plugin.Tandem : kind.Panels > 1 ? Plugin.TwoPanel : Plugin.Wide;
             return setting == null || setting.Value;
         }
 
-        /// <summary>The kind of console with several panels this is; null for a stock console and everything else.</summary>
+        /// <summary>The size this console's modules are drawn at, in percent. Null, a stock console, is 100.</summary>
+        internal static int Drawn(ConsoleKind kind)
+        {
+            return kind == null ? 100 : kind.Drawn == 100 || Plugin.WideSize == null ? kind.Drawn : Plugin.WideSize.Value;
+        }
+
+        /// <summary>The kind of console of ours this is; null for a stock console and everything else.</summary>
         internal static ConsoleKind KindOf(CondOwner co)
         {
             if (co == null) return null;
@@ -63,7 +70,7 @@ namespace Torchship
 
         private static string Console(FittingParts.Batch b, ConsoleKind kind, JsonPowerInfo stockPower)
         {
-            FittingParts.Hidden(b, DataHandler.dictConds["IsRTA"], kind.Mark, kind.Called, "[us] [is] a nav console with " + kind.Panels + " panels.");     // FittingParts.Prepare has checked it
+            FittingParts.Hidden(b, DataHandler.dictConds["IsRTA"], kind.Mark, kind.Called, "[us] [is] a nav console with " + (kind.Panels > 1 ? kind.Panels + " panels." : "one wide panel."));     // FittingParts.Prepare has checked it
             Family fam = new Family(Theirs, kind.Name, Forms);
             string why = fam.Read();
             if (why != null) return why;
@@ -91,7 +98,7 @@ namespace Torchship
                     string head = TankModel.Head(line);
                     if (head == "StatMass") conds.Add(TankModel.Line(head, kind.Mass));
                     else if (head == "StatBasePrice") conds.Add(TankModel.Line(head, damaged ? kind.DamagedPrice(price, broken) : kind.Price));
-                    else conds.Add(line);
+                    else conds.Add(head == Polaris && !kind.Polaris ? TankModel.Line(Zhuangzi, 1) : line);
                 }
                 conds.Add(TankModel.Line(StockMark, 1));
                 co.aStartingConds = conds.ToArray();
@@ -206,7 +213,7 @@ namespace Torchship
 
         // ---------------------------------------------------------------- shops
 
-        /// <summary>Puts each kind on the trader's list, on a line of its own. Returns how many lists.</summary>
+        /// <summary>Puts each kind of Polaris's on its trader's list, on a line of its own. Returns how many lists. The rest are sold elsewhere (AvailabilityModel.Stock).</summary>
         internal static int Sell()
         {
             Loot list;
@@ -215,7 +222,7 @@ namespace Torchship
             int kinds = 0;
             foreach (ConsoleKind kind in ConsoleModel.Kinds)
             {
-                if (!Selling(kind)) continue;
+                if (kind.Stock == null || !Selling(kind)) continue;
                 kinds++;
                 if (!Equipment.Gives(DataHandler.dictLoot, list, kind.Def("Loose"), 0)) stock.Add(kind.Def("Loose") + "=" + kind.Stock);
             }
