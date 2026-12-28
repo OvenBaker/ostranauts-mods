@@ -40,10 +40,10 @@ mono "$T/no-engine.exe" "$T/UnityEngine.CoreModule.dll"
 mono "$T/no-engine.exe" "$T/Unity.TextMeshPro.dll"
 DATA="$GAME/Ostranauts_Data/StreamingAssets/data"
 # Mono grumbles about each Unity routine there is no engine to answer. Each part of Cruise's flying is a run of its own, all at once.
-# Then each again with Ad Aspera's RealLift on; "lift" switches it on and off itself.
+# Then each again with Ad Aspera's RealLift on; "lift" and "trim" switch it on and off themselves.
 parts=(places keys holding clocks changing weak jets wings company go saved)
 for p in "${parts[@]}"; do parts+=("$p-lift"); done
-parts+=(lift)
+parts+=(lift trim)
 for p in "${parts[@]}"; do
   ( rc=0; mono "$T/cruise-tests.exe" "$DATA" ${p/-/ } > "$T/cruise-$p.log" 2> "$T/cruise-$p.noise" || rc=$?; echo $rc > "$T/cruise-$p.exit" ) &
 done

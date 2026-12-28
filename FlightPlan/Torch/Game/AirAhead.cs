@@ -27,6 +27,85 @@ namespace FlightPlan
 
         internal static bool Found { get { return Real != null && Felt != null && Alone != null && Share != null; } }
 
+        private static readonly Action<Ship, Vector2> Own = Delegate.CreateDelegate(typeof(Action<Ship, Vector2>), null, AccessTools.DeclaredMethod(typeof(Ship), "CalculateLiftDrag"), false) as Action<Ship, Vector2>;
+
+        /// <summary>
+        /// What the air would do, m/s2 up and along the horizon anticlockwise, if she flew here at these speeds with her nose this
+        /// far from straight up: asked of Ad Aspera's routine under RealLift, else of the game's own. Docked ships as one. She is
+        /// put so for the asking alone, and left as she was.
+        /// </summary>
+        internal static bool Lying(Ship ship, BodyOrbit body, Vector2 pull, double lean, double along, double rise, out double up, out double on)
+        {
+            up = on = 0.0;
+            DockGroup g = ship.objSS._dockGroup;
+            ShipSitu s = g != null && g.Anchor != null ? g.Anchor : ship.objSS;
+            bool one = ReferenceEquals(s, ship.objSS), real = On;
+            if (real ? one && !Felt(ship) : Own == null) return false;
+            double x = s.vPosx - body.dXReal, y = s.vPosy - body.dYReal, r = Math.Sqrt(x * x + y * y), vx = s.vVelX, vy = s.vVelY;
+            if (!(r > 0.0)) return false;
+            x /= r; y /= r;
+            float rot = s.fRot, to = (float)(Math.Atan2(y, x) - Math.PI / 2.0 + lean);
+            int n = one ? 1 : g.DockedShips.Count;
+            if (kept.Length < 2 * n + 2) Array.Resize(ref kept, 2 * n + 2);
+            kept[0] = s.vAccLift; kept[1] = s.vAccDrag;
+            for (int i = 0; i < n && !one; i++)
+            {
+                Ship d = g.DockedShips[i] == null ? null : g.DockedShips[i].Ship;
+                if (d != null && d.objSS != null) { kept[2 * i + 2] = d.objSS.vAccLift; kept[2 * i + 3] = d.objSS.vAccDrag; }
+            }
+            try
+            {
+                if (!one) to -= ship.objSS._dockOffsetRot;
+                s.fRot = to;
+                s.vVelX = body.dVelX + (rise * x - along * y) / Cruise.Metres;
+                s.vVelY = body.dVelY + (rise * y + along * x) / Cruise.Metres;
+                Vector2 push;
+                if (real)
+                {
+                    // No step to come: the push at this moment, whatever else pushes her.
+                    if (one) Alone(ship, 0.0, 0.0); else Share(g, s, 0.0, 0.0);
+                    push = s.vAccLift + s.vAccDrag;
+                }
+                else if (one) { Own(ship, pull); push = s.vAccLift + s.vAccDrag; }
+                else
+                {
+                    push = Vector2.zero;
+                    double all = 0.0;
+                    for (int i = 0; i < n; i++)
+                    {
+                        Ship d = g.DockedShips[i] == null ? null : g.DockedShips[i].Ship;
+                        if (d == null || d.bDestroyed || d.objSS == null) continue;
+                        double m = d.Mass;
+                        if (!(m > 0.0) || double.IsInfinity(m)) continue;
+                        all += m;
+                        if (kept[2 * i + 2].x == 0f && kept[2 * i + 2].y == 0f && kept[2 * i + 3].x == 0f && kept[2 * i + 3].y == 0f) continue;       // the game gives no air to one that is not loaded in full
+                        float was = d.objSS.fRot;
+                        d.objSS.fRot = to + d.objSS._dockOffsetRot;
+                        try { Own(d, pull); }
+                        finally { d.objSS.fRot = was; }
+                        push += (d.objSS.vAccLift + d.objSS.vAccDrag) * (float)m;
+                    }
+                    if (all > 0.0) push /= (float)all;
+                }
+                up = (push.x * x + push.y * y) * Cruise.Metres;
+                on = (push.y * x - push.x * y) * Cruise.Metres;
+                return !double.IsNaN(up + on) && !double.IsInfinity(up + on);
+            }
+            catch (Exception e) { Report.Once("Cruise could not ask what the air does at another angle", e); return false; }
+            finally
+            {
+                s.fRot = rot; s.vVelX = vx; s.vVelY = vy;
+                s.vAccLift = kept[0]; s.vAccDrag = kept[1];
+                for (int i = 0; i < n && !one; i++)
+                {
+                    Ship d = g.DockedShips[i] == null ? null : g.DockedShips[i].Ship;
+                    if (d != null && d.objSS != null) { d.objSS.vAccLift = kept[2 * i + 2]; d.objSS.vAccDrag = kept[2 * i + 3]; }
+                }
+            }
+        }
+
+        private static Vector2[] kept = new Vector2[8];
+
         /// <summary>Whether a ship's push is still to be worked out as she takes the step.</summary>
         internal static bool On { get { return !broken && Found && Real(); } }
 

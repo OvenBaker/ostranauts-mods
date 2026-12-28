@@ -33,12 +33,14 @@ u is the velocity through the air, w its part across the hull, n that direction.
 - A ship let go and put out of play loses the push she had; the game would keep it on her for good.
 - Hold station beside a cloud city counts the air's push in advance. The cities go round Venus at 37 m/s and the game's air stands still, so a ship side on beside one meets about half a g (51 t) to 1.7 g (Air Racer).
 
-## With Cruise (Flight Plan 0.2.1, branch `torchships-yards`)
+## With Cruise (Flight Plan 0.3.0, branch `torchships-yards`)
 
-Cruise 0.2.0 gave its order before this mod worked out the push, so it always planned on the last step's air. Seven checks of its suite failed with RealLift on (27 December 2026): five on how hard the change of g is for the crew, a 1.1 t ship 6 m low for a while, and a falling ship drifting sideways. From 0.2.1 it asks `RealLiftAir.Alone` or `Share` for the coming push first. **It finds `On`, `Felt`, `Alone` and `Share` by name: change those, or what they take, and change `FlightPlan/Torch/Game/AirAhead.cs` with them.** Its suite now runs with RealLift off and on and passes both. Two checks were wrong under real lift and were changed: a falling ship does drift sideways, and a 1.1 t ship on rotors alone is given 45 seconds to come back to her height, not 30, for the air can throw her a long way down first (she is still 6 m low at 30). What level flight takes is in `FlightPlan/docs/CRUISE.md`.
+Cruise 0.2.0 gave its order before this mod worked out the push, so it always planned on the last step's air. Seven checks of its suite failed with RealLift on (27 December 2026): five on how hard the change of g is for the crew, a 1.1 t ship 6 m low for a while, and a falling ship drifting sideways. From 0.3.0 it asks `RealLiftAir.Alone` or `Share` for the coming push first. **It finds `On`, `Felt`, `Alone` and `Share` by name: change those, or what they take, and change `FlightPlan/Torch/Game/AirAhead.cs` with them.** Its suite now runs with RealLift off and on and passes both. Two checks were wrong under real lift and were changed: a falling ship does drift sideways, and a 1.1 t ship on rotors alone is given 45 seconds to come back to her height, not 30, for the air can throw her a long way down first (she is still 6 m low at 30). What level flight takes is in `FlightPlan/docs/CRUISE.md`.
+
+Cruise also trims (the author, 28 December 2026: "Cruise can tune angle to level flight with least work from rotors / RCS."). It turns the nose to where these rules make level flight easiest. To find that angle it calls `Alone` or `Share` with no step to come, up to about 320 times every second or two while she is at speed, with the ship laid at other angles and put back. So neither may keep or change anything but the lift and drag.
 
 ## Known and left
 
 - NPC ships close enough to be loaded in full feel it too. Their autopilots do not allow for lift, so a fast one may drift or overshoot. Look for it in play before doing anything.
 - The nav map's look ahead and the skip screen's path leave the air out, as the game's do.
-- Nothing turns the nose into the airflow (the author's ruling).
+- The air never turns the nose into the airflow (the author's ruling). Cruise does, by the ship's own rotors or thrusters.

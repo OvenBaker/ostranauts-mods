@@ -17,7 +17,7 @@ namespace FlightPlan
         private const string Stock = "ItmNavModCoursePlot", Mobo = "ItmNavModMobo", Folder = "navmod/";
         internal const string Place = "0|0.2|0.25|0.4";
         private const string Words = "A hot-swappable control module for the Polaris \"Standard Navigation Console\" (PSNC).\n\n"
-            + "On ENGAGE it holds the altitude and airspeed the ship has, by thrust alone, and then lets you change them. It keeps the nose at the angle it finds it. "
+            + "On ENGAGE it holds the altitude and airspeed the ship has, by thrust alone, and then lets you change them. At speed it brings the nose round to where that takes the least thrust. "
             + "Runs on lift rotors or on gas, whichever the engine mode says. Touch the controls and it lets go. Polaris does not say how long a tank of gas will hold a ship up.";
 
         private static readonly MethodInfo Register = typeof(DataHandler).GetMethod("BuildDataCO", BindingFlags.Static | BindingFlags.NonPublic);

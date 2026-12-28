@@ -2,7 +2,7 @@
 
 Two nav console modules. **Flight Plan** flies a short list of steps by the clock: turn, burn, wait, light the torch. **Cruise** holds a ship's altitude and airspeed in air. Not yet released.
 
-Version 0.2.1, for game version 1.1.0.13. Needs [Torchship](../Torchship/) 0.10.1 and [Ad Aspera Per Ostra](../AdAspera/) 0.14.1 or later.
+Version 0.3.0, for game version 1.1.0.13. Needs [Torchship](../Torchship/) 0.10.1 and [Ad Aspera Per Ostra](../AdAspera/) 0.14.1 or later.
 
 Flight Plan is a manual autopilot. It does not know where the ship is, where it is going or what is in the way, and it corrects nothing. If your ship has taken on cargo, the burn does less. If you were pointing the wrong way, you still are.
 
@@ -70,7 +70,7 @@ The skip screen looks ahead along the plan, and refuses the skip if it ends in a
 
 ## The Cruise module
 
-The Polaris Navigation Cruise Module holds your ship where she is in the air: same altitude, same airspeed. It does it by tuning your thrust, and nothing else.
+The Polaris Navigation Cruise Module holds your ship where she is in the air: same altitude, same airspeed. It tunes your thrust, and turns the nose to where level flight takes the least of it.
 
 **Press ENGAGE** and the button lights up: it holds the altitude and airspeed you have at that moment. If the button stays dark, the ship's log and yours say why. Engaged in a dive or a climb, it levels off and comes back to that altitude. If you are hardly moving, it hovers. Then tune:
 
@@ -85,12 +85,14 @@ Hold a key down and it repeats; after two seconds the - and + go in the larger s
 
 - **SET and NOW:** what it is holding, and what you are doing. Off, SET is dashes. Both go by the same planet as Target Data. AIRSPEED is the part along the horizon, both what is set and what is so, since that is what it holds. Air Data and Target Data show your whole speed: the same in level flight, more while you climb or descend.
 - **The two bars** show the thrust it is using, forward or back and to the side, out from the middle. At the end of the bar is full thrust. A light ship on big rotors shows only a sliver.
-- **It keeps the ship's angle to the horizon** as it was when you engaged. Any angle will do.
-- **With Ad Aspera's `RealLift` on** the angle matters, because the hull and wings lift only while the nose is above the way you are going. Dead level, the thrust carries all the ship's weight. Pitch up a little before you press ENGAGE and the wings take some of it, and the bars get shorter. How much depends on the ship and the speed: in thick air a small ship with big wings wants about 10 degrees at 60 m/s but only 1 at 200, and past that the wings lift too hard and Cruise has to hold her down. Cruise never pitches the nose for you.
+- **It trims the nose for you.** At speed it slowly turns the ship to face the way she is going, at the angle where staying up takes the least thrust, and you see the bars get shorter. Engaged side on or tail first, she comes round in about 15 to 45 seconds. At a hover, or too slow for the air to matter, it leaves her angle alone.
+- **What the best angle is depends on Ad Aspera's `RealLift`.** With it off, that is about level. With it on, the hull and wings lift only while the nose is above the way you are going. In thick air a small ship with big wings settles with her nose about 10 degrees up at 60 m/s, but only 1 at 200. A heavy ship on small wings wants far more. A ship too heavy for her rotors may stay up this way where she would have sunk.
+- **When it waits:** if turning would lose height, throw somebody, or slow her harder than her thrust can answer, it holds her as she lies and turns once it can. A small ship going tail first at 200 m/s in thick air may stay tail first.
+- **Turning on gas costs gas.** On rotors it is free. It never spends more than a tenth of the gas aboard just to face forward.
 - **Rotors or gas** as the engine mode on your console says. On gas it burns your tanks to stay up. Rotors need their electricity.
 - **Your throttle** stays where you set it, and does not limit Cruise.
 - **Not enough thrust?** It gives the altitude all it can, and the airspeed what is left. It says nothing about it: NOW does not reach SET. It does not let go either, and keeps trying. In air too thin for your rotors you sink until they bite, and if you get lighter or stronger it takes you back up by itself.
-- **With another ship docked** it holds the pair.
+- **With another ship docked** it holds and trims the pair as one. They turn about the middle of the two, so your own altitude can be some tens of metres out until they are round.
 
 **It lets go** if you press the lit button again, touch a thrust or turn key, start another autopilot or a flight plan, or dock or moor. Also if the console loses power, the module is taken out or damaged, or another planet or moon becomes the nearest. The button goes dark, and the reason goes in the ship's log and yours. If it was not your own doing, the console sounds its alarm too.
 

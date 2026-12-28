@@ -8,11 +8,13 @@
 //  - Torch/Game/Chip.cs: the module as a thing: its definition, its price, who sells it.
 //  - Torch/Game/PlanPanel.cs: its panel on the nav console.
 //
-// And Cruise, a second module for flying in air: it holds the altitude and airspeed the ship has when it is engaged, by thrust alone.
+// And Cruise, a second module for flying in air: it holds the altitude and airspeed the ship has when it is engaged, by thrust
+// and by the lie of her nose.
 //
 //  - Torch/CruiseModel.cs: its sums: the thrust that holds the ship, the keys, the panel's layout. No game code.
+//  - Torch/CruiseTrim.cs: the angle of the nose at which level flight takes the least thrust, and the turn to it. No game code.
 //  - Torch/Game/Cruise.cs: engaging, letting go, and each tick.
-//  - Torch/Game/AirAhead.cs: the air's push in the step to come, asked of Ad Aspera while its RealLift is on.
+//  - Torch/Game/AirAhead.cs: the air's push in the step to come, asked of Ad Aspera while its RealLift is on, and its push at another angle.
 //  - Torch/Game/CruiseChip.cs, CruisePanel.cs: the module as a thing, with its pictures (res/), and its panel.
 //
 // Requires Torchship, whose firing rates the torch steps set (Torchship.TorchLever), and so Ad Aspera, whose orbit work
@@ -33,7 +35,7 @@ namespace FlightPlan
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.flightplan";
-        public const string Version = "0.2.1";
+        public const string Version = "0.3.0";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Shops;

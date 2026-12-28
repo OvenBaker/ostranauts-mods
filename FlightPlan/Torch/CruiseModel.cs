@@ -50,6 +50,8 @@ namespace FlightPlan
         internal bool Levelling;        // still coming out of the climb or dive it was engaged in
         internal double Full;           // what a full order on one axis gives, m/s2
         internal double Twist;          // the turn its running rotors put on it, in the units of a turn order
+        internal double Nose;           // how fast the nose is to turn against the horizon, rad/s
+        internal bool Swung;            // it was turning the nose when it let go: that is to be stopped too
         internal double Floor;          // the lowest Radius it may be sent to
         internal double Dt;
     }
@@ -59,6 +61,7 @@ namespace FlightPlan
     {
         internal double X, Y, R;        // sideways (right is plus), forward, turn (anticlockwise is plus)
         internal bool Levelling;
+        internal double Climb;          // how fast it wants her to rise just now, m/s
     }
 
     internal static class CruiseLaw
@@ -105,6 +108,7 @@ namespace FlightPlan
             if (kp * far < v) { v = kp * far; bend = kp; }
             if (2.0 * brake * far < v * v) { v = Math.Sqrt(2.0 * brake * far); bend = brake / v; }
             if (off > 0.0 && v > 20.0 * spare) { v = Math.Max(0.0, 20.0 * spare); bend = 0.0; }        // no faster up than the thrust to spare can stop: near its ceiling a ship would bob
+            o.Climb = way * v;
             double hi = rise < 0.0 ? Firm : Gentle, lo = rise > 0.0 ? -Firm : -Gentle;
             double weight = fall - s.AirX * ux - s.AirY * uy, free = 0.0;       // minus what they feel in level flight
             o.Levelling = s.Levelling && (rise < Math.Min(-1.0, way * v) || rise > Math.Max(1.0, way * v));      // until she does what it wants of her
@@ -128,15 +132,18 @@ namespace FlightPlan
             Room(more * us, ts, ref few, ref many);
             Room(more * uf, tf, ref few, ref many);
             q = few > many ? 0.5 * (few + many) : Math.Max(few, Math.Min(many, q));
+            // More speed is more lift. Pushing down against as much of it as she can, she gains no more, and sheds what is too much.
+            if (p < 0.0 && fall > 0.0) q = set.Way * Math.Min(set.Way * q, (keep + Gentle * Math.Max(-1.0, (1.0 - 0.5 * Share + p / Math.Max(down, 1e-6)) / (0.5 * Share))) / full);
             q = Math.Max(least, Math.Min(most, q));
             o.X = Clamp(p * us + q * ts, 1.0);
             o.Y = Clamp(p * uf + q * tf, 1.0);
             Slowly(ref o, s, full, cos, sin);
 
-            // The horizon turns under the ship. An order of r adds r x step to the spin, and the ship's step the same again.
+            // The horizon turns under the ship. An order of r adds r x step to the spin, and the ship's step the same again; the nose
+            // goes round by the old spin and three quarters of what was added, so a third more is added for it to be where it should.
             double lean = Math.IEEERemainder(set.Angle - (s.Rot - Math.Atan2(uy, ux) + Math.PI / 2), 2 * Math.PI);
-            double spin = along / r + Clamp(lean * Math.Min(Quick, 0.25 / s.Dt), 0.2);
-            o.R = Clamp((spin - s.Spin) / (2.0 * s.Dt), 1.0) - s.Twist;
+            double spin = along / r + s.Nose + Clamp(lean * Math.Min(Quick, 0.25 / s.Dt), 0.2);
+            o.R = Clamp((spin - s.Spin) / (1.5 * s.Dt), 1.0) - s.Twist;
             return o;
         }
 
@@ -145,7 +152,9 @@ namespace FlightPlan
         {
             CruiseOrder o = new CruiseOrder();
             Slowly(ref o, s, Math.Max(s.Full, 1e-6), Math.Cos(s.Rot), Math.Sin(s.Rot));
-            o.R = -s.Twist;
+            // A spin of the pilot's own is left alone; the one it gave her itself is taken back.
+            double r2 = s.X * s.X + s.Y * s.Y;
+            o.R = (s.Swung ? Clamp(((s.VY * s.X - s.VX * s.Y) / r2 + s.Nose - s.Spin) / (2.0 * s.Dt), 1.0) : 0.0) - s.Twist;
             return o;
         }
 
