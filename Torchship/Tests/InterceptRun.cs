@@ -15,6 +15,7 @@ using BepInEx.Logging;
 using HarmonyLib;
 using Ostranauts.ShipGUIs.NavStation;
 using Ostranauts.ShipGUIs.Utilities;
+using Ostranauts.Ships.AIPilots;
 using Ostranauts.Ships.Commands;
 using SolarSystem;
 using Torchship;
@@ -56,6 +57,8 @@ internal static class InterceptRun
     private static UnityEngine.UI.Slider limitSlide;
     private static bool posts;                                  // the stations are there
     private static bool opened;                                 // the sliders are the engine's own, not stood in for
+    private static bool seat = true, mate;                      // the player, and another crew member, is at the console
+    private static bool gone;                                   // the autopilot has let go
     private static int warned;                                  // messages shown at the console
     private static System.Collections.IEnumerator waiting;      // what the console has asked the engine to do later
 
@@ -88,6 +91,10 @@ internal static class InterceptRun
             __result = s;
             return false;
         }
+        /// <summary>Last, and heeding what was made of it before: the mod answers this too.</summary>
+        internal static bool Seat(ref bool __result, bool __runOriginal) { if (__runOriginal) __result = seat; return false; }
+        internal static bool Mate(ref bool __result) { __result = mate; return false; }
+        internal static bool Gone() { gone = true; return false; }
         internal static bool Warned() { warned++; return false; }
         internal static bool Later(System.Collections.IEnumerator routine) { waiting = routine; return false; }
         internal static bool Unfitted(ref bool __result) { __result = false; return fitted; }
@@ -519,6 +526,15 @@ internal static class InterceptRun
             HalfASecond();
             NavData made = console.NavPlan;
             Check("a slider moved by the player plots again, as before", !none && made != null && !ReferenceEquals(made, route) && ReferenceEquals(us.objSS.NavData, route), saw());
+
+            flown();
+            GUIOrbitDraw.CrossHairTarget = new NavPOI(0.0, 0.0);
+            share.value = 0.8f;
+            none = waiting == null;
+            HalfASecond();
+            Check("  but with nothing in the crosshair it plots nothing: the course flown stays shown, and nothing is said", none && left() && warned == 0, saw());
+            console.NavPlan = made;
+            GUIOrbitDraw.CrossHairTarget = Point(them);
             ((Dictionary<string, string>)Field(typeof(NavModCoursePlot), "dictPropMap").GetValue(console))["fCrsLimMax"] = "0.3";
             update();
             none = waiting == null;
@@ -526,6 +542,107 @@ internal static class InterceptRun
             Check("  and so does a lower limit on a plan not being flown", !none && console.NavPlan != null && !ReferenceEquals(console.NavPlan, made), saw());
         }
         finally { opened = false; waiting = null; }
+    }
+
+    // ------------------------------------------------------------- the autopilot's own legs
+
+    /// <summary>Hands the ship to the game's autopilot, as the console's ENGAGE does.</summary>
+    private static AIShip Engage(NavData route)
+    {
+        us.objSS.NavData = route;
+        gone = false;
+        AIShip ai = new AIShip("OKLG", AIType.Auto, us);
+        ai.AddCommandLoot("FlyToAutoPilot", new[] { "0.0002" });
+        return ai;
+    }
+
+    /// <summary>Flies on under the autopilot until it lets go. Gives the legs flown after the one begun with.</summary>
+    private static List<NavData> FlyOn(AIShip ai, double step, Action<double> meanwhile = null)
+    {
+        List<NavData> legs = new List<NavData>();
+        NavData last = us.objSS.NavData;
+        double from = StarSystem.fEpoch;
+        while (!gone && legs.Count < 5 && StarSystem.fEpoch - from < 10 * 86400)
+        {
+            Move(step);
+            if (meanwhile != null) meanwhile(StarSystem.fEpoch - from);
+            ai.RunAI();
+            NavData now = us.objSS.NavData;
+            if (now != null && !ReferenceEquals(now, last)) { legs.Add(now); last = now; }
+        }
+        return legs;
+    }
+
+    private static double Hours(NavData d) { return (d.Destination.ArrivalTime - d.Origin.ArrivalTime) / 3600; }
+
+    private static void Onward()
+    {
+        Console.WriteLine("Another crew member at the console when a torch course ends: the autopilot flies on by itself");
+        Func<double> apart = () => us.objSS.GetDistance(us.shipSituTarget) * AU / 1e3;
+        Func<double> slip = () => Math.Sqrt(Math.Pow(us.objSS.vVelX - us.shipSituTarget.vVelX, 2) + Math.Pow(us.objSS.vVelY - us.shipSituTarget.vVelY, 2)) * AU;
+        try
+        {
+            // It hands over by the game's own rule, within three times the distance at which the ships would touch, still braking. An entry point is reached by the first course.
+            foreach (string kind in new[] { "a free ship round Venus", "a free ship in deep space", "a free ship that is pushed off its way during the course", "a ship held on an orbit", "a station", "an entry point" })
+            {
+                seat = true; mate = false;
+                bool deep = kind.EndsWith("space");
+                posts = kind == "an entry point";
+                if (deep) Scene(Epoch, () => By("Sol", 0.9 * AU / 1e3, 0.95 * AU / 1e3, -15, 14), () => By("Sol", 0.9 * AU / 1e3 - 2e5, 0.95 * AU / 1e3 + 3e5, -16, 14), 119, 10000, 42000, 1.0, 0.8);
+                else Scene(Epoch, () => Round("Venus", 400000, 4.0), kind == "an entry point" ? (Func<Spot>)null : () => Round("Venus", 60000, 1.0), 119, 10000, 42000, 1.0, 0.8);
+                if (kind == "a ship held on an orbit") Hold(them, null);
+                if (kind == "a station") { them.objSS.LockToBO(sky.aBOs["Venus"]); them.objSS.bIsBO = true; }
+                if (kind == "an entry point")
+                {
+                    if (Posts.Count == 0) Post();
+                    foreach (Ship p in Posts) sky.dictShips[p.strRegID] = p;
+                    Pilot.EntryMarker m = Laid(50f)["VCBR ENTRY"];
+                    GUIOrbitDraw.CrossHairTarget = new NavPOI(m.Situ.vPosx, m.Situ.vPosy) { stellarObj = m };
+                }
+                NavData route = Plot();
+                if (route == null) { Check(kind, false, "no course"); continue; }
+                AIShip ai = Engage(route);
+                seat = false; mate = true;
+                bool pushed = false;
+                List<NavData> legs = FlyOn(ai, 5.0, t => { if (!pushed && kind.Contains("pushed") && t > 1800) { pushed = true; them.objSS.vVelX += 5000 / AU; } });
+                if (us.shipSituTarget != null) us.shipSituTarget.UpdateTime(StarSystem.fEpoch);
+                double near = CollisionManager.GetCollisionDistanceAU(us.objSS, us.shipSituTarget ?? us.objSS) * AU / 1e3;
+                string saw = "after " + Hours(route).ToString("0.0") + " h, further legs of " + string.Join(", ", legs.Select(d => Hours(d).ToString("0.00") + " h").ToArray()) + "; " + (us.shipSituTarget == null ? "no target" : apart().ToString("#,0.00") + " km off (touching at " + near.ToString("0.00") + "), " + slip().ToString("0.0") + " m/s") + (gone ? "" : "; still flying");
+                Check("to " + kind + ": it goes on to the target and hands over beside it", gone && us.shipSituTarget != null && (posts ? legs.Count == 0 && apart() < 2 && slip() < 100 : legs.Count == (pushed ? 2 : 1) && apart() < 3.01 * near && slip() < 35) && us.objSS.NavData == null, saw);
+            }
+
+            Console.WriteLine("No further leg to be had");
+            posts = false;
+            {
+                // It is falling into Mars, and will have struck by the time the ship could be there.
+                seat = true; mate = false;
+                Scene(Epoch, () => Round("Mars", 90000, 4.0), () => Round("Mars", 6000, 2.0, 0.3), 119, 10000, 42000, 1.0, 0.8);
+                Plot();
+                Ship goal = us.shipScanTarget;
+                seat = false; mate = true;
+                AIShip ai = Engage(null);
+                for (int i = 0; i < 3 && !gone; i++) ai.RunAI();
+                Check("the autopilot lets go where the ship is, and its target is kept", gone && us.objSS.NavData == null && goal != null && ReferenceEquals(us.shipScanTarget, goal), us.objSS.NavData == null ? "no course" : Hours(us.objSS.NavData).ToString("0") + " h course");
+            }
+
+            Console.WriteLine("A target lost to the middle of the sun, as 0.25.1 could leave one in a save");
+            foreach (bool torch in new[] { true, false })
+            {
+                seat = true; mate = false;
+                Plugin.PilotAvoid.Value = false;        // which refuses the torch course
+                Scene(Epoch, () => Round("Mars", 400000, 4.0), () => Round("Mars", 60000, 1.0), 119, 10000, 42000, 1.0, 0.8);
+                NavData route = Plot();
+                AIShip ai = Engage(route);
+                us.shipScanTarget = null; us.shipSituTarget = new ShipSitu();
+                us.bFusionReactorRunning = torch;
+                seat = false; mate = true;
+                ai.RunAI();
+                bool flies = ReferenceEquals(us.objSS.NavData, route);
+                List<NavData> legs = FlyOn(ai, 5.0);
+                Check("the course is flown to its end, and the autopilot lets go there" + (torch ? ", by torch" : ", on the thrusters"), flies && gone && legs.Count == 0, legs.Count == 0 ? "" : "sets off on a course of " + Hours(legs[0]).ToString("0") + " h");
+            }
+        }
+        finally { seat = true; mate = posts = false; Plugin.PilotAvoid.Value = true; }
     }
 
     // ------------------------------------------------------------- entry points
@@ -669,7 +786,13 @@ internal static class InterceptRun
                 NavPOI p = new NavPOI(at.vPosx, at.vPosy); p.stellarObj = new Pilot.EntryMarker { strID = "ENTRY", Situ = at, Body = "Venus" };
                 GUIOrbitDraw.CrossHairTarget = p;
             }
-            made[kind + (torch ? ", by torch" : ", on the thrusters")] = Written(Plot());
+            string how = torch ? ", by torch" : ", on the thrusters";
+            made[kind + how] = Written(Plot());
+            if (kind == "a ship held on an orbit") continue;
+            mate = true; seat = false;
+            Engage(null).RunAI();
+            made[kind + how + ", plotted by the autopilot itself"] = Written(us.objSS.NavData);
+            mate = false; seat = true;
         }
         return made;
     }
@@ -703,7 +826,7 @@ internal static class InterceptRun
         Sky(args[0]);
 
         foreach (string s in new[] { "DamageOverTime", "Sparks", "UpdateCrewSkills", "GravApplyCrew", "PostUpdate", "get_Reactor", "set_Gravity", "UpdateGravAndAtmo", "GetReactorGPMValue", "SetReactorGPMValue", "Maneuver", "AddFluidMass", "SetThrust" }) Stub(stubs, typeof(Ship), s, "Skip");
-        Stub(stubs, typeof(Ship), "get_NavPlayerManned", "Yes"); Stub(stubs, typeof(Ship), "IsStation", "Post"); Stub(stubs, typeof(Ship), "get_SkilledPilot", "Yes"); Stub(stubs, typeof(Ship), "get_IsAIShip", "Yes");
+        stubs.Patch(AccessTools.PropertyGetter(typeof(Ship), "NavPlayerManned"), new HarmonyMethod(typeof(Stubs).GetMethod("Seat", Any)) { priority = Priority.Last }); Stub(stubs, typeof(Ship), "get_NavAIManned", "Mate"); Stub(stubs, typeof(Ship), "IsStation", "Post"); Stub(stubs, typeof(Ship), "get_SkilledPilot", "Yes"); Stub(stubs, typeof(Ship), "get_IsAIShip", "Yes");
         foreach (string s in new[] { "get_Mass", "get_MassWithDockedShips" }) Stub(stubs, typeof(Ship), s, "Mass");
         Stub(stubs, typeof(Ship), "get_RCSAccelMax", "Jets"); Stub(stubs, typeof(Ship), "GetRCSRemain", "Gas"); Stub(stubs, typeof(Ship), "RemoveGasMass", "Use");
         Stub(stubs, typeof(GUIOrbitDraw), "ClearDebugDraws", "Skip"); Stub(stubs, typeof(GUIOrbitDraw), "CGClampWarning", "Warned", new[] { typeof(string), typeof(bool) });
@@ -713,6 +836,7 @@ internal static class InterceptRun
         Stub(stubs, typeof(NavModCoursePlot), "UpdateUI", "Skip");
         Stub(stubs, typeof(StarSystem), "SpawnStation", "Built"); Stub(stubs, typeof(Ship), "ToggleVis", "Skip");
         Stub(stubs, typeof(TorchLimiter), "PlanG", "Limit"); Stub(stubs, typeof(TorchDrive), "Count", "Skip"); Stub(stubs, typeof(Pilot), "Showing", "Yes");
+        Stub(stubs, typeof(BaseCharacter), "AssignCaptain", "Skip"); Stub(stubs, typeof(FlyToAutoPilot), "RequirementsMet", "Yes"); Stub(stubs, typeof(Ship), "LogAdd", "Skip"); Stub(stubs, typeof(AIShipManager), "UnregisterShip", "Gone"); Stub(stubs, typeof(AIShipManager), "PrioritizeShip", "Skip");
         CrewSim.bPoolShipUpdates = true;
 
         TorchDrive.Install(mods);
@@ -727,7 +851,7 @@ internal static class InterceptRun
         stubs.Patch(AccessTools.Method(typeof(TargetPath), "Moves"), new HarmonyMethod(typeof(Stubs).GetMethod("Unfitted", Any)));
 
         string only = args.Length > 1 ? args[1] : "";
-        foreach (KeyValuePair<string, Action> t in new Dictionary<string, Action> { { "recorded", Recorded }, { "others", Others }, { "course", OnCourse }, { "ring", Ringed }, { "rail", Railed }, { "orbits", Orbits }, { "slider", Slider }, { "jets", Jets }, { "shown", Shown }, { "oddly", Oddly }, { "opened", Opened }, { "entries", Entries } })
+        foreach (KeyValuePair<string, Action> t in new Dictionary<string, Action> { { "recorded", Recorded }, { "others", Others }, { "course", OnCourse }, { "ring", Ringed }, { "rail", Railed }, { "orbits", Orbits }, { "slider", Slider }, { "jets", Jets }, { "shown", Shown }, { "oddly", Oddly }, { "opened", Opened }, { "entries", Entries }, { "onward", Onward } })
             if (only == "" || only == t.Key) t.Value();
         Console.WriteLine(bad == 0 ? "All " + ran + " interception checks passed." : bad + " of " + ran + " interception checks FAILED.");
         return bad == 0 ? 0 : 1;

@@ -2,6 +2,7 @@ using System;
 using System.Reflection;
 using HarmonyLib;
 using Ostranauts.ShipGUIs.NavStation;
+using Ostranauts.ShipGUIs.Utilities;
 
 namespace Torchship
 {
@@ -11,7 +12,8 @@ namespace Torchship
     /// player moving a slider, and with a course being flown that plots a new one half a second later, to the crosshair, which a console
     /// just opened has on the sun. The plan shown is lost, and the ship's own target with it: the autopilot asks for that when the
     /// course ends. Here a slider set by the module leaves a course being flown alone. One moved by the player plots as before, and so
-    /// does a lower limit on a plan that is not being flown.
+    /// does a lower limit on a plan that is not being flown, but only with something in the crosshair: with nothing there, a slider
+    /// would plot to the middle of the sun.
     /// </summary>
     internal static class CourseOpen
     {
@@ -39,6 +41,10 @@ namespace Torchship
 
         private static bool MovedPre(NavModCoursePlot __instance)
         {
+            NavPOI at = GUIOrbitDraw.CrossHairTarget;
+            double x = 0.0, y = 0.0;
+            if (at != null) at.GetSXY(out x, out y);
+            if (x == 0.0 && y == 0.0) return false;
             if (!_setting) return true;
             CondOwner co = _console(__instance);
             return co == null || co.ship == null || co.ship.objSS == null || !ReferenceEquals(__instance.NavPlan, co.ship.objSS.NavData);

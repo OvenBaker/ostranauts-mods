@@ -16,6 +16,7 @@ A course plotted to another ship, by torch or thrusters, goes to where that ship
 - **A faint contact**, whose place the sensors only guess at, is flown to where the map draws it. That can be out by a fifth of its distance. Plot again once it is clear.
 - **A ship close round a planet** may be met by a course that gets there a little early and drifts beside its path until it comes. Now and then every course to such a ship runs too near the planet, and a pilot's check gives none.
 - As before, a torch course stops 300 km short, and moving the crosshair off the ship moves the end of the course with it.
+- **With another of your crew at the console** when the course ends, the autopilot flies the rest of the way to the ship by itself, on the thrusters if it is close, and lets go beside it. With you there, or nobody, it lets go where the course ends.
 - **On the map**, the time slider draws the target of the course shown where that course expects it, so the two meet at the end. If the ship has since gone another way, by 300 km or more, the game's own ghost is drawn instead: plot again. A faint contact's ghost is always the game's own.
 - Stations, planets and points in space are plotted to as the game does it.
 

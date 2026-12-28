@@ -23,10 +23,15 @@ namespace Torchship
     /// for as long as a console is plotting, the destination and every copy the planner takes of it answer ShipSitu.UpdateTime with
     /// the ship's real place and velocity at that time. What the planner adds to their offset (the crosshair's, the stopping distance)
     /// is added to that place, as it is for a point beside a body. Any other destination is left to the game.
+    ///
+    /// The same is open while the player's autopilot runs. When a course ends short of its target and another crew member is at the
+    /// console, the autopilot plots the next leg itself (FlyToPath.RunCommand). Such a leg to a moving ship is plotted as at the console.
     /// </summary>
     internal static class Intercept
     {
-        private static Ship _ship;                  // the one whose console is plotting now
+        private static Ship _ship;                  // the one whose console, or autopilot, is plotting now
+        private static bool _auto;                  // it is the autopilot
+        private static bool _lost;                  // and it has no target but the middle of the sun
         private static TargetPath _path;            // where its target will be, if that is flying free
         private static bool _settling;
         private static NavData _settled;            // the leg settled on last, and what it was asked for with
@@ -54,6 +59,9 @@ namespace Torchship
                 h.Patch(_sub, prefix: new HarmonyMethod(typeof(Intercept), nameof(SubPre)) { priority = Priority.First }, postfix: Hm("SubPost"));
                 h.Patch(point, postfix: Hm("PointPost"));
                 h.Patch(plot, prefix: Hm("PlotPre"), postfix: Hm("PlotPost"), finalizer: Hm("PlotFinal"));
+                h.Patch(AccessTools.Method(typeof(FlyToAutoPilot), "RunCommand"), prefix: Hm("AutoPre"), finalizer: Hm("PlotFinal"));
+                h.Patch(AccessTools.Method(typeof(FlyToPath), "PlanTrip4"), postfix: Hm("LegPost"));
+                h.Patch(AccessTools.PropertyGetter(typeof(Ship), "NavPlayerManned"), prefix: Hm("MannedPre"));
                 _drawn = AccessTools.FieldRefAccess<GUIOrbitDraw, List<ShipDraw>>("aShipDraws");
                 _slider = AccessTools.FieldRefAccess<GUIOrbitDraw, double>("dEpoch");
                 h.Patch(AccessTools.Method(typeof(GUIOrbitDraw), "DrawSystem"), postfix: Hm("DrawPost"));
@@ -72,7 +80,36 @@ namespace Torchship
             _misses = false;
         }
 
-        private static void PlotFinal() { _ship = null; _path = null; _settled = null; _settling = false; }
+        private static void PlotFinal() { _ship = null; _path = null; _settled = null; _settling = _auto = _lost = false; }
+
+        /// <summary>
+        /// The game's autopilot for courses engaged at a console; no computer pilot uses this command. A console opened before 0.25.2 could
+        /// leave a ship with no target and its course's end at the middle of the sun, and a save keeps that. The course stops there.
+        /// </summary>
+        private static void AutoPre(FlyToAutoPilot __instance)
+        {
+            _ship = __instance.ShipUs;
+            _path = null;
+            _settled = null;
+            _misses = false;
+            _auto = _ship != null;
+            ShipSitu at = _auto && _ship.shipScanTarget == null ? _ship.shipSituTarget : null;
+            _lost = at != null && at.vPosx == 0.0 && at.vPosy == 0.0;
+        }
+
+        /// <summary>
+        /// With the player at the console the planner goes straight for its target, and the autopilot stops where it is if there is no
+        /// course. With anyone else there it goes by way of points beside planets. A leg to a moving ship is plotted as for the player; one
+        /// to the middle of the sun is not plotted at all, as the autopilot plots none with the player there.
+        /// </summary>
+        private static bool MannedPre(Ship __instance, ref bool __result)
+        {
+            if (!_auto || _path == null && !_lost || !ReferenceEquals(__instance, _ship)) return true;
+            __result = true;
+            return false;
+        }
+
+        private static void LegPost(ref NavData __result) { if (_auto) PlotPost(ref __result); }
 
         /// <summary>The planner asks again and again. A leg already settled, asked for again for its own length and no other change, is that leg.</summary>
         internal static NavData Again(NavDataPoint destination, float limiter, double seconds, double speedLimit)
@@ -98,7 +135,8 @@ namespace Torchship
                 s.fOrbitW = 0.0;
                 // The crosshair, and a contact the sensors cannot place exactly: the course goes to where the map shows it, not to where it really is.
                 NavPOI at = GUIOrbitDraw.CrossHairTarget;
-                bool shown = at != null && ReferenceEquals(at.Ship, them);
+                // The autopilot's own legs go to the ship itself, which is what it measures its distance from.
+                bool shown = !_auto && at != null && ReferenceEquals(at.Ship, them);
                 s.vBOOffsetx = shown ? at.fOffsetSX + at.SensorOffset.X : 0.0;
                 s.vBOOffsety = shown ? at.fOffsetSY + at.SensorOffset.Y : 0.0;
                 Goals.Add(s, _path);
