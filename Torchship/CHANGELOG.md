@@ -4,6 +4,13 @@ What changed for players in each version, newest first. For game version 1.1.0.7
 
 Nothing has been released yet.
 
+## 0.25.2
+
+Test build. Not released. Needs Ad Aspera 0.15.0.
+
+- **Plotting to a ship close round a planet no longer hangs the console.** It could take up to six seconds. A course now comes in under a second and a half, and "no plot" in three at most.
+- **A course that would miss is not given.** If none can be found that ends within 30 km of its stopping point and 25 m/s of the ship's speed, the console says there is no plot.
+
 ## 0.25.1
 
 Test build. Not released. Needs Ad Aspera 0.15.0.
