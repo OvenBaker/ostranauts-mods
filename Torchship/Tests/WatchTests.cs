@@ -69,6 +69,7 @@ internal static class WatchTests
     private static readonly List<CondOwner> People = new List<CondOwner>(), Navs = new List<CondOwner>();
     private static readonly List<string> Said = new List<string>(), Ready = new List<string>();
     private static int screens;
+    private static CondOwner playing;
 
     private static class Stubs
     {
@@ -82,6 +83,8 @@ internal static class WatchTests
         internal static bool Cancel(CondOwner __instance) { __instance.aQueue[0].bCancel = true; return false; }
         internal static bool NoFinder(ref Pathfinder __result) { __result = null; return false; }
         internal static bool Screen() { screens++; return false; }
+        internal static bool Playing(ref CondOwner __result) { __result = playing; return false; }
+        internal static bool CancelAll(CondOwner __instance) { foreach (Interaction i in __instance.aQueue) i.bCancel = true; return false; }
         internal static bool Skip() { return false; }
         internal static bool Dress(CondOwner __0, ref bool __result) { Ready.Add(__0.strName); __result = false; return false; }
         internal static bool No(ref bool __result) { __result = false; return false; }
@@ -200,7 +203,7 @@ internal static class WatchTests
         Type seatWatch = torch.GetType("Torchship.SeatWatch", true);
         Check("without Able Spacer the hook on its watch is left out", !(bool)seatWatch.GetMethod("Prepare", Any).Invoke(null, null));
         BepInEx.Bootstrap.Chainloader.PluginInfos["com.badmojo.ostranauts.ablespacer"] = Bare<BepInEx.PluginInfo>();
-        foreach (string t in new[] { "Torchship.SeatStand", "Torchship.SeatTaken", "Torchship.SeatWatch", "AbleSpacer.WatchSettles" })
+        foreach (string t in new[] { "Torchship.SeatStand", "Torchship.SeatTaken", "Torchship.SeatAgain", "Torchship.SeatWatch", "AbleSpacer.WatchSettles" })
         {
             string why = null;
             int n = 0;
@@ -220,6 +223,9 @@ internal static class WatchTests
         Stub(stubs, AccessTools.PropertyGetter(typeof(CondOwner), "FriendlyName"), "Name");
         Stub(stubs, AccessTools.Method(typeof(CrewSim), "RaiseUI"), "Screen");
         Stub(stubs, AccessTools.Method(typeof(CrewSim), "LowerUI"), "Screen");
+        Stub(stubs, AccessTools.Method(typeof(CrewSim), "GetSelectedCrew"), "Playing");
+        Stub(stubs, AccessTools.Method(typeof(CondOwner), "AICancelAll"), "CancelAll");
+        Stub(stubs, AccessTools.Method(typeof(Debug), "Log", new[] { typeof(object) }), "Skip");
         Stub(stubs, AccessTools.Method(able.GetType("AbleSpacer.Routine", true), "Stands"), "Yes");
         Stub(stubs, AccessTools.Method(able.GetType("AbleSpacer.Uniform", true), "BurnDress"), "No");
         Stub(stubs, AccessTools.Method(able.GetType("AbleSpacer.Uniform", true), "DressFor"), "Dress");
@@ -248,6 +254,45 @@ internal static class WatchTests
             keeper.aQueue.Clear();
             Check(with + "and the watchkeeper is given the next stint where they sit", Offer(keeper) && OnTheirWay(nav));
         }
+
+        string right = Left.Replace("Left", "Right");
+        Func<CondOwner, string, CondOwner, bool> order = (who, what, at) =>
+        {
+            who.bAlive = true; who.mapConds["IsPlayer"] = who.mapConds["IsHuman"];     // or the game has them refuse, now and then
+            return who.AIIssueOrder(at, Act(what, who, at), true, null);
+        };
+        for (int q = 0; q < 4; q++)
+            foreach (bool isLeft in new[] { true, false })
+            {
+                string own = isLeft ? Left : right, across = isLeft ? right : Left, sit = isLeft ? "sit" : "sit2";
+                string with = "turned " + q * 90 + ", in the " + (isLeft ? "left" : "right") + " seat: ";
+                Fresh(q);
+                Interaction using_ = Uses(pilot, nav, sit);
+                playing = pilot;
+                Check(with + "choosing it again leaves them sitting there, goes on with the same action, and brings the screen back", order(pilot, own, nav) && Now(pilot) == using_ && pilot.aQueue.Count == 1 && !using_.bCancel && using_.fDuration == 88.5 && At(pilot, nav, sit) && screens == 1, "screens " + screens);
+                playing = gunner; screens = 0;
+                Check(with + "... and opens no screen when they are not the one being played", order(pilot, own, nav) && !using_.bCancel && screens == 0);
+                playing = pilot;
+                Check(with + "choosing the other gets them up, as before", order(pilot, across, nav) && using_.bCancel && pilot.aQueue.Count == 2 && pilot.aQueue[1].strName == across && screens == 0);
+                screens = 0;
+                Check(with + "once they are getting up, their own seat is an order like any other", order(pilot, own, nav) && pilot.aQueue.Count == 3 && screens == 0);
+            }
+        Fresh(0);
+        playing = pilot;
+        CondOwner twin = Console_("Twin", true, 40f, 0);
+        Interaction here = Uses(pilot, nav, "sit");
+        here.strRaiseUIThem = "Panel A";
+        Check("the same seat of another tandem console is an order like any other", order(pilot, Left, twin) && here.bCancel && pilot.aQueue.Count == 2 && screens == 0);
+        Fresh(0);
+        Put(pilot, nav, "sit"); pilot.aQueue.Add(Act("BWStandWatch", pilot, nav));
+        Check("and so is the seat they stand watch in: the watch ends and they use the console", order(pilot, Left, nav) && pilot.aQueue[0].bCancel && pilot.aQueue.Count == 2 && screens == 0);
+        Fresh(0);
+        Put(pilot, nav, "use");
+        Check("and the seat they only stand behind", order(pilot, Left, nav) && Now(pilot).strName == Left && screens == 0);
+        Fresh(0); Navs.Clear(); CondOwner stock = Console_("Stock", false, 40f, 0);
+        here = Uses(pilot, stock, "sit");
+        Check("a stock console is left to the game", order(pilot, "GUINavStation", stock) && here.bCancel && pilot.aQueue.Count == 2 && screens == 0);
+        playing = null;
 
         foreach (string how in new[] { "both seats in use", "someone unconscious in the left", "someone in the left seat doing something else there", "someone in the left seat using another console" })
         {

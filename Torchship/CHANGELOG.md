@@ -4,6 +4,12 @@ What changed for players in each version, newest first. For game version 1.1.0.7
 
 Nothing has been released yet.
 
+## 0.24.2
+
+Test build. Not released. Needs Ad Aspera 0.15.0. This is 0.24.0 with one mend: 0.24.1, the ring reactor, is not in it.
+
+- **At the tandem nav console, choosing the seat you are already in no longer has you get up and sit down again.** You stay in the seat, and the screen comes back if you had closed it. Choosing the other seat still has you get up and move across.
+
 ## 0.24.0
 
 Test build. Not released. Needs Ad Aspera 0.15.0.
