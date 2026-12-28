@@ -29,8 +29,10 @@ namespace FlightPlan
         internal double FeltX = double.NaN, FeltY, HadX, HadY;      // what those aboard felt through the last step and the thrust in it, m/s2; NaN before the first
         internal double Borne = double.PositiveInfinity;            // the most they have had to feel ever since it was engaged, m/s2
         internal bool Levelling = true;     // it has yet to come out of the climb or dive it was engaged in
+        internal readonly CruiseTrim Trim = new CruiseTrim();
         internal Ship.EngineMode Mode;      // the console's, as last read
         internal bool Off;                  // it has let go, and its thrust is dying away
+        internal bool Swung;                // it was turning the nose when it let go
         internal readonly HashSet<string> Alongside = new HashSet<string>();        // what was docked when it began
     }
 
@@ -41,6 +43,8 @@ namespace FlightPlan
         private const double KmPerAu = 149597872.0;                         // and for bodies' sizes
 
         internal static bool Ours;
+        private const double Astray = 10.0 * Math.PI / 180.0;
+        internal static bool Trims = true;      // for the checks alone: what it would be without
         private static readonly List<Cruising> All = new List<Cruising>();
         private static StarSystem system;
         private static float nextLook;
@@ -120,6 +124,8 @@ namespace FlightPlan
 
         private static readonly AccessTools.FieldRef<Ship, double> Skill = AccessTools.FieldRefAccess<Ship, double>("fFuelEfficiencyMod");
 
+        private static readonly AccessTools.FieldRef<Ship, float> Jets = AccessTools.FieldRefAccess<Ship, float>("fRCSCount");
+
         /// <summary>What a full order on one axis gives, m/s2, as Ship.Maneuver works it out: the rotors' part and the thrusters'. The mode is settled if it was AUTO.</summary>
         private static void Power(Ship ship, ref Ship.EngineMode mode, out double rotors, out double jets)
         {
@@ -180,7 +186,11 @@ namespace FlightPlan
             s.Levelling = c.Levelling;
             s.HadX = c.HadX;
             s.HadY = c.HadY;
-            CruiseOrder o = c.Off ? CruiseLaw.Fade(s) : CruiseLaw.Step(c.Set, s);
+            if (c.Off) { s.Swung = c.Swung; s.Nose = c.Trim.Stop(dt); }
+            else if (Trims) s.Nose = Trim(c, s, body, mode);
+            CruiseOrder o = AirAhead.On ? Ahead(c, ref s, body) : Order(c, s);
+            c.Set.Angle += s.Nose * dt;
+            if (double.IsNaN(c.Trim.Goal)) c.Set.Angle = Math.IEEERemainder(c.Set.Angle, 2.0 * Math.PI);
             c.Levelling = o.Levelling;
             at.vAccRCS = Vector2.zero;
             at.fA = 0f;
@@ -197,6 +207,77 @@ namespace FlightPlan
             Feel(c, s, (o.X * cos - o.Y * sin) * sure, (o.X * sin + o.Y * cos) * sure);
             if (!dead && jets > 0.0 && asked > 0.002) c.Jets += (Math.Max(0.02, Math.Min(5.0, (got / asked - rotors) / jets)) - c.Jets) * dt / (dt + 2.0);
             c.Last = o;
+        }
+
+        /// <summary>How fast to turn the nose through this step, towards the angle at which level flight takes the least work.</summary>
+        private static double Trim(Cruising c, CruiseSight s, BodyOrbit body, Ship.EngineMode mode)
+        {
+            Ship ship = c.Ship;
+            double r = Math.Sqrt(s.X * s.X + s.Y * s.Y), along = (s.VY * s.X - s.VX * s.Y) / r, before = c.Set.Angle;
+            Vector2 pull = CrewSim.system.GetGravAccel(body, ship.objSS);
+            TrimSight t = new TrimSight
+            {
+                Weight = pull.magnitude * Metres - along * along / r, Full = s.Full, Along = along, Rise = (s.VX * s.X + s.VY * s.Y) / r,
+                Climb = c.Last.Climb, Set = c.Set.Speed, Way = c.Set.Way, Levelling = c.Levelling, Dt = s.Dt,
+                Burn = mode == Ship.EngineMode.ROTOR ? 0.0 : 0.728 * Jets(ship) * Skill(ship), Aboard = ship.GetRCSRemain,
+                Air = (double at, double on, double rise, out double up, out double push) => AirAhead.Lying(ship, body, pull, at, on, rise, out up, out push)
+            };
+            // A ship that cannot turn, or has not stopped the spin she had, is trimmed from where she lies.
+            double lean = CruiseLaw.Lean(s.X, s.Y, s.Rot);
+            if (Math.Abs(Math.IEEERemainder(lean - before, 2.0 * Math.PI)) > Astray) { c.Set.Angle = lean; c.Trim.Lost(); }
+            return c.Trim.Turn(t, c.Set.Angle);
+        }
+
+        private static CruiseOrder Order(Cruising c, CruiseSight s) { return c.Off ? CruiseLaw.Fade(s) : CruiseLaw.Step(c.Set, s); }
+
+        /// <summary>
+        /// The order when the air answers to the thrust: the one that is right for the push it will itself bring about. The push is
+        /// guessed, an order worked out for it, and the guess put right by what that order would really bring, until they agree.
+        /// In thick air and a long step the push gives way almost as much as the thrust changes, and more across the hull than
+        /// along it, so each round learns from the last how the two hang together (Broyden's method).
+        /// </summary>
+        private static CruiseOrder Ahead(Cruising c, ref CruiseSight s, BodyOrbit body)
+        {
+            Vector2 pull = CrewSim.system.GetGravAccel(body, c.Ship.objSS);
+            // The game moves the body before the ship, so what RealLift is told of its pull points to where it will be by then.
+            Vector2 told = CrewSim.system.GetGravAccelPoint(body, c.Ship.objSS.vPosx - body.dVelX * s.Dt, c.Ship.objSS.vPosy - body.dVelY * s.Dt);
+            double inX = c.Ship.objSS.vAccIn.x * Metres, inY = c.Ship.objSS.vAccIn.y * Metres, x, y, least = double.PositiveInfinity;
+            double cos = Math.Cos(s.Rot), sin = Math.Sin(s.Rot);
+            CruiseOrder best = Order(c, s);
+            if (!AirAhead.Push(c.Ship, s.Dt, s.HadX, s.HadY, told, s.Spin, out x, out y)) return best;
+            double a = 1.0, b = 0.0, d = 0.0, e = 1.0, wasX = 0.0, wasY = 0.0, stepX = 0.0, stepY = 0.0;       // the guess is moved by (a b; d e) times what it is out by
+            for (int i = 0; i < 12; i++)
+            {
+                CruiseSight t = s;
+                t.AirX = x + inX;
+                t.AirY = y + inY;
+                t.PullX = pull.x * Metres + t.AirX;
+                t.PullY = pull.y * Metres + t.AirY;
+                CruiseOrder o = Order(c, t);
+                double px, py;
+                if (!AirAhead.Push(c.Ship, s.Dt, (o.X * cos - o.Y * sin) * s.Full, (o.X * sin + o.Y * cos) * s.Full, told, s.Spin + (o.R + s.Twist) * s.Dt, out px, out py)) return best;
+                double outX = px - x, outY = py - y, off = outX * outX + outY * outY;
+                if (off < least) { least = off; best = o; s = t; }
+                if (off < 1e-6) break;
+                if (i > 0)
+                {
+                    double lessX = wasX - outX, lessY = wasY - outY, hx = a * lessX + b * lessY, hy = d * lessX + e * lessY, by = stepX * hx + stepY * hy;
+                    if (Math.Abs(by) > 1e-9 * (stepX * stepX + stepY * stepY))
+                    {
+                        double ux = (stepX - hx) / by, uy = (stepY - hy) / by, vx = stepX * a + stepY * d, vy = stepX * b + stepY * e;
+                        a += ux * vx; b += ux * vy; d += uy * vx; e += uy * vy;
+                    }
+                }
+                wasX = outX;
+                wasY = outY;
+                stepX = a * outX + b * outY;
+                stepY = d * outX + e * outY;
+                double far = Math.Sqrt(stepX * stepX + stepY * stepY), most = 20.0 * Math.Sqrt(off);
+                if (!(far <= most)) { if (double.IsNaN(far)) return best; stepX *= most / far; stepY *= most / far; }
+                x += stepX;
+                y += stepY;
+            }
+            return best;
         }
 
         /// <summary>Remembers what those aboard feel with this thrust: the sum the game takes for it.</summary>
@@ -287,7 +368,7 @@ namespace FlightPlan
             Dictionary<string, string> map = Flights.Memory(nav);
             if (map != null) map.Remove(OnKey);
             if (c.Ship == null || c.Ship.bDestroyed || c.Ship.objSS == null) return;
-            if (idle) { c.Off = true; All.Add(c); }
+            if (idle) { c.Off = true; c.Swung = c.Trim.Rate != 0.0; All.Add(c); }
             string say = "Cruise is off: " + why.ToLowerInvariant() + ".";
             c.Ship.LogAdd(say, StarSystem.fEpoch, true);
             Say.Crew(c.Ship, say, own ? "Neutral" : "Bad");
@@ -330,7 +411,7 @@ namespace FlightPlan
             if (body != null && !Flights.Held(ship) && dt < Flights.SkipFrom)
             {
                 Fly(c, body, dt);
-                if (Math.Abs(c.Last.X) + Math.Abs(c.Last.Y) > 1e-5) return;
+                if (Math.Abs(c.Last.X) + Math.Abs(c.Last.Y) > 1e-5 || c.Trim.Rate != 0.0) return;
             }
             All.Remove(c);
             Ours = true;

@@ -4,6 +4,30 @@ What changed for players in each version, newest first. For game version 1.1.0.1
 
 Nothing has been released yet.
 
+## 0.3.0
+
+Test build. Not released.
+
+**Cruise trims the ship.** At speed it turns the nose to the angle where holding your altitude takes the least thrust, slowly and by itself.
+
+- **She comes round to face the way she is going,** even if you engage side on or tail first. That takes about 15 to 45 seconds, and she keeps her altitude. If the air is too hard to turn in, she waits.
+- **With Ad Aspera 0.23.0's `RealLift` on,** the wings now carry what they can: on gas, a Squall at 60 m/s uses about a quarter of what she would with her nose level. A ship too heavy for her rotors may stay up on her wings.
+- **With `RealLift` off** she simply settles level.
+- At a hover your angle is left alone. A turn key still switches Cruise off.
+
+**Fixed:** asked for more speed than her thrust can hold down, a fast winged ship no longer jumps up several kilometres and starts again. She stops gaining speed in time.
+
+## 0.2.1
+
+Test build. Not released.
+
+**Cruise is ready for Ad Aspera 0.23.0's `RealLift`.** With that setting on, the air's push changes as the ship moves through it, and Cruise was always one step behind. Now it works out the push of the coming step first.
+
+- It is as gentle on the crew as with the setting off.
+- With the nose a few degrees up the wings carry part of the ship, and you see the thrust bars get shorter.
+- The setting can be switched in flight without a jolt.
+- With the setting off, nothing has changed.
+
 ## 0.2.0
 
 Test build. Not released.
