@@ -3,24 +3,18 @@
 // leaves. pack.py lays them out for the mod.
 // Usage: PLAYWRIGHT=<folder of the playwright package> node export.mjs <design site folder> <folder of the approved copy> <output folder>
 //        python3 pack.py <output folder> <Torchship/res>
-// Files in the approved copy are served in place of the site's own. The drawing and its font (Roboto Condensed, Apache licence) stay on the design site.
-import{mkdirSync,writeFileSync,existsSync,readFileSync}from'node:fs'
-import{createServer}from'node:http'
-import{basename,extname,join,normalize}from'node:path'
+// The drawing and its font (Roboto Condensed, Apache licence) stay on the design site.
+import{mkdirSync,writeFileSync}from'node:fs'
 import{createRequire}from'node:module'
+import{serve}from'./serve.mjs'
 const[,,site,approved,out]=process.argv
 if(!site||!approved||!out){console.error('usage: node export.mjs <design site folder> <approved copy> <output folder>');process.exit(2)}
 const{chromium}=createRequire(import.meta.url)(process.env.PLAYWRIGHT||'playwright')
 mkdirSync(out,{recursive:true})
-const KIND={'.js':'text/javascript','.html':'text/html','.css':'text/css','.png':'image/png','.ttf':'font/ttf'}
-const server=createServer((q,a)=>{
- let path=normalize(decodeURIComponent(new URL(q.url,'http://x').pathname));if(path==='/ring')path='/ring.html'
- const file=[join(approved,basename(path)),join(site,'public',path),join(site,path)].find((f,i)=>(i||path.lastIndexOf('/')===0)&&extname(f)in KIND&&existsSync(f))
- if(!file){a.writeHead(404);a.end();return}a.writeHead(200,{'content-type':KIND[extname(file)]});a.end(readFileSync(file))})
-await new Promise(ok=>server.listen(0,'127.0.0.1',ok))
+const server=await serve(site,approved)
 const browser=await chromium.launch(),page=await browser.newPage({viewport:{width:1500,height:1300},deviceScaleFactor:1})
 page.on('pageerror',e=>{console.error(String(e));process.exitCode=1})
-await page.goto(`http://127.0.0.1:${server.address().port}/ring#test`);await page.waitForFunction(()=>window.bench)
+await page.goto(server.at);await page.waitForFunction(()=>window.bench)
 const made=await page.evaluate(async()=>{
  const{Bench,plan,chart,gate,scope,loadFonts}=await import('/valadares-kit.js');await loadFonts();const{ring}=await import('/ring.js')
  const S=2,W=1211,H=616,c=document.createElement('canvas'),k=new Bench(c,'',()=>{});k.s=S;const g=k.g
@@ -94,9 +88,9 @@ const made=await page.evaluate(async()=>{
  pic('glass',300,100,()=>{g.beginPath();g.rect(k.X(300),k.Y(100,8),68,8);g.clip();k.blade('',.5,300,0,68,200)},{let:(n,f)=>f==='shade'})
  // ---- the coloured tapes: a strip of each, drawn out to length
  for(const[n,colour,h]of[['red','#c8402a',44],['blue','#3d86c4',44],['orange','#e0913a',34],['hot','#d8492c',34]])pic('tape-'+n,300,100,()=>{g.save();g.beginPath();g.rect(300,k.Y(100,h),8,h);g.clip();k.tape('',1,colour,290,100,60,h);g.restore()})
- // ---- the chart: what lies over the film, the pen by its point, and one hole of the film's edge
+ // ---- the chart: what lies over the film, the pen on the film and off it, both by the film's edge, and one hole of the film's edge
  for(const n of['words','turn'])pic('film-'+n,0,0,()=>chart.draw(k,still,...C,{paper:ring.paper,mark:ring.mark,amber:ring.amber,lost:ring.lost}),{let:(w,f,s,a)=>film(w,f,a)===n})
- pic('pen',C[0]+C[2]-74+11,454,()=>chart.draw(k,still,...C,{paper:ring.paper,mark:ring.mark,amber:ring.amber,lost:ring.lost}),{put:{pen:26},let:(w,f,s,a)=>film(w,f,a)==='pen'})
+ for(const[n,bus]of[['pen',true],['pen-off',false]])pic(n,C[0]+C[2]-74,454,()=>chart.draw(k,{...still,kelvin:26,bus},...C,{paper:ring.paper,mark:ring.mark,amber:ring.amber,lost:ring.lost}),{put:{pen:26},let:(w,f,s,a)=>film(w,f,a)==='pen'})
  pic('hole',300,300,()=>{g.fillStyle='#2b3037';g.beginPath();g.arc(k.X(300),k.Y(300),2.7,0,7);g.fill()})
  // ---- a plain stroke, soft along both edges: thin lines are cut from it. Its full width is five of its eight pixels. And a plain white.
  pic('stroke',100,100,()=>{[.02,.5,1,1,1,1,.5,.02].forEach((v,i)=>{g.fillStyle=`rgba(255,255,255,${v})`;g.fillRect(100+i/S,H-110,1/S,8)})})

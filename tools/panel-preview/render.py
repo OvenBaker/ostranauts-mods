@@ -6,7 +6,8 @@ import numpy as np, cv2
 S, H = 2.0, 616.0
 where, res = sys.argv[1:3]
 fonts = sys.argv[3:5]
-parts = cv2.imread(os.path.join(res, 'BnwParts.png'), cv2.IMREAD_UNCHANGED).astype(np.float32) / 255.0
+sheet = lambda name: cv2.imread(os.path.join(res, name + '.png'), cv2.IMREAD_UNCHANGED).astype(np.float32) / 255.0
+sheets = {}
 
 def lay(img, corners, uv, tint, alpha):
     """A piece of the sheet on four corners, sampled between pixels as the graphics card does."""
@@ -23,6 +24,28 @@ def lay(img, corners, uv, tint, alpha):
     a = got[..., 3:] * alpha * inside[..., None]
     roi = img[y0:y1, x0:x1]
     roi[:] = roi * (1 - a) + got[..., :3] * tint * a
+
+def glass(img, name):
+    """The ring's round glass: the glow, then the trace, each a picture of its own drawn out over it (363, 399, 168 in panel units)."""
+    x0, y0, w = int((363 - 168) * S), int((H - 399 - 168) * S), int(336 * S)
+    for what in ('glow', 'trace'):
+        raw = np.fromfile(os.path.join(where, name + '-' + what + '.raw'), np.uint8); n = int(np.sqrt(raw.size / 4))
+        p = raw.reshape(n, n, 4)[::-1, :, [2, 1, 0, 3]].astype(np.float32) / 255.0
+        p = cv2.resize(p, (w, w), interpolation=cv2.INTER_LINEAR)
+        roi = img[y0:y0 + w, x0:x0 + w]; roi[:] = roi * (1 - p[..., 3:]) + p[..., :3] * p[..., 3:]
+
+def picture(img, name, x, y, w, h, px, py, lean, u0, v0, u1, v1):
+    """A whole picture put on the screen by one point of it and turned about that: as the manual at a panel is."""
+    p = cv2.imread(os.path.join(res, name + '.png'), cv2.IMREAD_UNCHANGED).astype(np.float32) / 255.0
+    if p.shape[2] == 3: p = np.dstack([p, np.ones(p.shape[:2], np.float32)])
+    if u1 <= 1: u0, u1, v0, v1 = [round(q) for q in (u0 * p.shape[1], u1 * p.shape[1], v0 * p.shape[0], v1 * p.shape[0])]
+    p = p[int(v0):int(v1), int(u0):int(u1)]; p[..., :3] *= p[..., 3:]
+    p = cv2.resize(p, (int(round(w * S)), int(round(h * S))), interpolation=cv2.INTER_AREA)
+    c, s = np.cos(np.radians(lean)), np.sin(np.radians(lean))
+    turn = np.array([[c, -s], [s, c]]); at = np.array([(x + (1280 - 1211) / 2) * S, img.shape[0] - (y + (720 - 616) / 2) * S])
+    m = np.hstack([turn, (at - turn @ np.array([px * w * S, (1 - py) * h * S]))[:, None]])
+    p = cv2.warpAffine(p, m, (img.shape[1], img.shape[0]), flags=cv2.INTER_LINEAR)
+    img[:] = img * (1 - p[..., 3:]) + p[..., :3]
 
 def fill(img, pts, color, alpha):
     lo = np.floor(pts.min(0)).astype(int) - 2; hi = np.ceil(pts.max(0)).astype(int) + 3
@@ -58,9 +81,16 @@ def heading(img):
 for path in sorted(glob.glob(os.path.join(where, '*.txt'))):
     lines = open(path).read().split('\n')
     img = cv2.imread(os.path.join(res, lines[0] + '.png')).astype(np.float32) / 255.0
+    ring = lines[0].startswith('Ring'); which = 'RingParts' if ring else 'BnwParts'
+    parts = sheets[which] if which in sheets else sheets.setdefault(which, sheet(which))
     for ln in lines[1:]:
         f = ln.split()
         if not f: continue
+        if f[0] == 'G': glass(img, f[1]); continue
+        if f[0] == 'SCREEN':
+            whole = np.full((int(720 * S), int(1280 * S), 3), 0.09, np.float32); y, x = int(52 * S), int(34.5 * S)
+            whole[y:y + img.shape[0], x:x + img.shape[1]] = img; img = whole; continue
+        if f[0] == 'B': picture(img, f[1], *map(float, f[2:])); continue
         v = [float(q) for q in f[1:]]
         if f[0] == 'Q': lay(img, [(v[0], v[1]), (v[2], v[3]), (v[4], v[5]), (v[6], v[7])], v[8:12], np.array([v[14], v[13], v[12]], np.float32) / 255.0, v[15])
         elif f[0] == 'S':
@@ -68,4 +98,4 @@ for path in sorted(glob.glob(os.path.join(where, '*.txt'))):
         else:
             t = np.linspace(0, 2 * np.pi, 20, endpoint=False); c, r = at(v[0], v[1]), v[2] * S
             fill(img, np.stack([c[0] + np.cos(t) * r, c[1] + np.sin(t) * r], 1), np.array([v[5], v[4], v[3]], np.float32) / 255.0, v[6] / 255.0)
-    cv2.imwrite(path[:-4] + '.png', (np.clip(heading(img), 0, 1) * 255 + 0.5).astype(np.uint8))
+    cv2.imwrite(path[:-4] + '.png', (np.clip(img if ring else heading(img), 0, 1) * 255 + 0.5).astype(np.uint8))

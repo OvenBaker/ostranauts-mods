@@ -47,7 +47,7 @@ save('RingParts', sheet)
 with open(os.path.join(dst, 'RingParts.txt'), 'w') as f: f.write('\n'.join([f'{WIDE} {high}'] + sorted(lines)) + '\n')
 print(len(parts), 'pictures on a sheet', WIDE, 'by', high)
 
-for i in range(1, 17): save('ItmTsRingManual%02d' % i, png('manual%02d' % i)[..., :3])
+for i in range(1, 17): save('RingManual%02d' % i, png('manual%02d' % i)[..., :3])
 save('RingManualBar', np.vstack([png('bar%d' % i)[..., :3] for i in range(8)]))
 b = made['bars'][0]
 print('bar', b['bar'], 'buttons', b['buttons'], 'leaf', b['leaves'][0]['box'])
