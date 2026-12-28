@@ -48,12 +48,12 @@ namespace Torchship
         };
 
         /// <summary>
-        /// The civilian yard on the ground at Port Yangshan on Mars. Its name is not chosen yet: change it here and in its plan. Not made in play until its
-        /// plan is approved and it has its counters.
+        /// The civilian yard on the ground at Port Yangshan on Mars. Its name may still change: it stands here and nowhere else in the mod.
+        /// Not made in play until its plan is approved and it has its counters.
         /// </summary>
         internal static readonly DockModel Mars = new DockModel
         {
-            Name = "Mars Drydock", Port = "MTRS", Id = "MTRS|Drydock", Yard = "MTRS_SUB", PortName = "Port Yangshan",
+            Name = "Three Crane Drydock", Port = "MTRS", Id = "MTRS|Drydock", Yard = "MTRS_SUB", PortName = "Port Yangshan",
             File = "Station_TsMars", DeckFile = "TsMarsDeck.txt", Deck = "ItmTsDeckMars", BerthCharge = 3500, Ground = true,
             Outside = " You will be set down out on the pad, clear of the corridor. The air out there is too thin to breathe, so everyone needs a suit.",
         };
@@ -82,10 +82,11 @@ namespace Torchship
         internal string ChargeLine { get { return Name + ": berth charge"; } }
         /// <summary>
         /// The two ways to lie here, as the docking list has them. A line of that list holds some 44 letters, or 17 when the list runs to a second
-        /// column, so the two differ by the seventeenth.
+        /// column, so the two differ by the seventeenth. A long name goes without its last word there.
         /// </summary>
-        internal string Corridor { get { return Name + " corridor, " + ChargeText; } }
-        internal string OpenOffer { get { return Name + " open berth, suits, " + ChargeText; } }
+        private string Listed { get { return Name.Length > 15 && Name.EndsWith(" Drydock", StringComparison.Ordinal) ? Name.Substring(0, Name.Length - 8) : Name; } }
+        internal string Corridor { get { return Listed + " corridor, " + ChargeText; } }
+        internal string OpenOffer { get { return Listed + " open berth, suits, " + ChargeText; } }
         /// <summary>Tiles between the corridor's end and the bow of a ship in the open berth: as far as she can be built forward.</summary>
         internal const int Clear = 12;
         /// <summary>The open berth's name among the docking ports, and its mark on the port's own name in a clearance.</summary>

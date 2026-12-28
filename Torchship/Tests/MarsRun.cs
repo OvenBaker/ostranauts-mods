@@ -97,7 +97,7 @@ internal static partial class YardsRun
         string train = DataHandler.dictShips["Station_MTRS"].aItems.Select(i => i.strName).Distinct().First(n => n.StartsWith("ItmKioskTransit", StringComparison.Ordinal) && !DataHandler.GetCondTrigger("TIsTransitLift").Triggered(Thing(n)));
         string up = DataHandler.dictShips["Station_MTRS"].aItems.Select(i => i.strName).Distinct().First(n => n.StartsWith("ItmKioskTransit", StringComparison.Ordinal) && DataHandler.GetCondTrigger("TIsTransitLift").Triggered(Thing(n)));
         Console.WriteLine("    the lift there goes to: " + string.Join("; ", stops(Id, Lift).ToArray()));
-        Check("the port's lift and the district's each have one stop for it, and the port's train none", stops("MTRS", up).Count(x => x == "Mars Drydock > " + Id) == 1 && stops("MTRS_SUB", Lift).Count(x => x == "Mars Drydock > " + Id) == 1 && !stops("MTRS", train).Any(x => x.Contains(Id)), List(stops("MTRS", up)) + " | " + List(stops("MTRS_SUB", Lift)) + " | " + List(stops("MTRS", train)));
+        Check("the port's lift and the district's each have one stop for it, and the port's train none", stops("MTRS", up).Count(x => x == "Three Crane Drydock > " + Id) == 1 && stops("MTRS_SUB", Lift).Count(x => x == "Three Crane Drydock > " + Id) == 1 && !stops("MTRS", train).Any(x => x.Contains(Id)), List(stops("MTRS", up)) + " | " + List(stops("MTRS_SUB", Lift)) + " | " + List(stops("MTRS", train)));
         Check("its own goes to the port and to Heifei District, and nowhere else", stops(Id, Lift).Count == 2 && stops(Id, Lift).Any(x => x.EndsWith("> MTRS", StringComparison.Ordinal)) && stops(Id, Lift).Any(x => x.EndsWith("> MTRS_SUB", StringComparison.Ordinal)), List(stops(Id, Lift)));
         Check("crew left on any of the three find their own way to the others", JsonTransit.IsTransitConnected("MTRS", Id) && JsonTransit.IsTransitConnected(Id, "MTRS_SUB") && !JsonTransit.IsTransitConnected("SVIR", Id));
         Check("Huygens Drydock's lift is as it was", DataHandler.GetTransitConnections("SVIR").GetConnectionsForKiosk(((Func<CondOwner>)(() => { CondOwner k = Thing(Lift); WatchTests.Set(k, "_objShip", cassini); return k; }))()).All(c => c.strTargetRegID != Id));
@@ -106,7 +106,7 @@ internal static partial class YardsRun
         reply.aInverse = reply.aInverse.Where(x => x.Contains("|")).ToArray();
         List<string> offers = ((List<Interaction>)AccessTools.Method(typeof(MFDComms), "BuildInvIas").Invoke(page, new object[] { reply, mtrs.ShipCO })).Select(i => i.strTitle).ToList();
         Console.WriteLine("    Port Yangshan's reply offers: " + string.Join("; ", offers.ToArray()));
-        Check("asked for a dock, Port Yangshan offers itself and the yard's two ways to lie", offers.Count == 3 && offers.Contains("Mars Drydock corridor, $3,500") && offers.Contains("Mars Drydock open berth, suits, $3,500"), List(offers));
+        Check("asked for a dock, Port Yangshan offers itself and the yard's two ways to lie", offers.Count == 3 && offers.Contains("Three Crane corridor, $3,500") && offers.Contains("Three Crane open berth, suits, $3,500"), List(offers));
         WatchTests.Set(stars, "_messagesEnRoute", new Dictionary<string, ShipMessage>());
         Interaction yes = DataHandler.GetInteraction("SHIPMultiDockSelectAllow"); yes.objUs = dock.ShipCO; yes.objThem = hers.ShipCO;
         string words = dock.Comms.SendMessage(yes, "").MessageText;
@@ -148,7 +148,7 @@ internal static partial class YardsRun
             hers.objSS.bGrounded = false;
             hers.Comms.Clearance = new Clearance { TargetRegId = Id, DockID = way };
             Ship at = CrewSim.DockShip(hers, Id, null, null, hers.Comms.Clearance);
-            Check(where + ": she lies there, billed $3,500 over the port's own fees, to Port Yangshan", at == dock && (bool)holds.Invoke(null, new object[] { hers }) == open && bill().Count(l => l.strDesc == "Mars Drydock: berth charge" && l.fAmount == 3500f) == 1 && bill().Count > 1, bill().Count + " lines");
+            Check(where + ": she lies there, billed $3,500 over the port's own fees, to Port Yangshan", at == dock && (bool)holds.Invoke(null, new object[] { hers }) == open && bill().Count(l => l.strDesc == "Three Crane Drydock: berth charge" && l.fAmount == 3500f) == 1 && bill().Count > 1, bill().Count + " lines");
             double g = weight(hers), there = weight(dock);
             Console.WriteLine("    " + where + ": " + g.ToString("0.000") + " g aboard her, " + there.ToString("0.000") + " g on the level");
             Check("  the game gives her Mars's weight, and the level", Math.Abs(g - 0.38) < 0.01 && Math.Abs(there - 0.38) < 0.01);

@@ -8,8 +8,9 @@
 name      Station_TsMars
 regid     MTRS|Drydock
 year      2076
-public    Mars Drydock
-about     The civilian yard at Port Yangshan. Warships go to the navy's, over the ridge. Here you get a bunk, a hot meal and time to do the job properly.
+# The name a player sees is not here but in DockModel.Mars (Torch/DockModel.cs), which the mod puts on the level.
+public    Drydock
+about     The civilian drydock at Port Yangshan.
 origin    Mars
 parallax  MarsSurface
 topleft   -35,14

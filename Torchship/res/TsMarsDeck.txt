@@ -1,4 +1,4 @@
-# Mars Drydock's open deck, made by tools/station-plan.py from Torchship/ships/mars-drydock.plan: change the plan, not this.
+# Drydock's open deck, made by tools/station-plan.py from Torchship/ships/mars-drydock.plan: change the plan, not this.
 # One character is one tile, counted as the plan counts them. The game (Torch/Game/DrydockDeck.cs) makes one picture of it from its own
 # floor plates, which are named here and not kept here.
 
