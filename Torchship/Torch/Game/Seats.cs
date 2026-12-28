@@ -144,6 +144,23 @@ namespace Torchship
         }
 
         /// <summary>
+        /// Someone using the console chooses the seat they are in. They are where they were sent, so they stay in it and go on
+        /// with what they are doing, and the screen comes back if it was closed. The game would cancel what they are doing
+        /// first, which has them get up and sit down again.
+        /// </summary>
+        internal static bool Stays(CondOwner who, CondOwner nav, Interaction order)
+        {
+            ConsoleKind kind = order == null ? null : Of(nav);
+            if (kind == null || who == null || who.tf == null || who.HasCond("Stunned")) return false;
+            int seat = Array.FindIndex(new[] { ConsoleModel.Left, ConsoleModel.Right }, s => order.strName == kind.UseAction(s)) + 1;
+            Interaction now = who.GetInteractionCurrent();
+            if (seat == 0 || now == null || now.strName != Using || now.objThem != nav || now.bCancel) return false;
+            if (!ConsoleModel.In(Away(who, nav, ConsoleModel.Point(ConsoleModel.Sit, seat)))) return false;
+            if (CrewSim.GetSelectedCrew() == who) CrewSim.RaiseUI(now.strRaiseUIThem, nav);
+            return true;
+        }
+
+        /// <summary>
         /// The menu. The game lets someone already using a nav console choose Use again, to bring its screen back, but knows
         /// only its own Use by name; here either seat's can be chosen, their own for that and the other to move across. A seat
         /// someone else is in says so, and cannot be.
@@ -181,6 +198,22 @@ namespace Torchship
             }
             catch (Exception e) { Report.Once("Changing places at the tandem console failed", e); }
             return true;
+        }
+    }
+
+    /// <summary>An order to use the seat they are using the console from already (Seats.Stays).</summary>
+    [HarmonyPatch(typeof(CondOwner), "AIIssueOrder")]
+    internal static class SeatAgain
+    {
+        private static bool Prefix(CondOwner __instance, CondOwner coTarget, Interaction objInt, ref bool __result)
+        {
+            try
+            {
+                if (!Seats.Stays(__instance, coTarget, objInt)) return true;
+                __result = true;
+                return false;
+            }
+            catch (Exception e) { Report.Once("Bringing back the tandem console's screen failed", e); return true; }
         }
     }
 

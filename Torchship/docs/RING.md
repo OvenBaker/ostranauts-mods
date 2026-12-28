@@ -1,6 +1,6 @@
 # Valadares ring reactor: build notes
 
-28 December 2026, Torchship 0.24.1. Built and tested outside the game; not yet seen in play. What it does for a player is in the [README](../README.md). This page is where it is in the code, how it uses the game, and which figures are whose.
+28 December 2026, Torchship 0.24.3. Built and tested outside the game; not yet seen in play. What it does for a player is in the [README](../README.md). This page is where it is in the code, how it uses the game, and which figures are whose.
 
 ## Where things are
 

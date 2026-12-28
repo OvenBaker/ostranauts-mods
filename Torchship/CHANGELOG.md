@@ -4,7 +4,7 @@ What changed for players in each version, newest first. For game version 1.1.0.7
 
 Nothing has been released yet.
 
-## 0.24.1
+## 0.24.3
 
 Test build. Not released. Needs Ad Aspera 0.15.0.
 
@@ -15,6 +15,12 @@ Test build. Not released. Needs Ad Aspera 0.15.0.
 - **Liquid deuterium**, its second fuel, and a large vacuum flask to keep it in: 6,500 kg, $9,600 empty, no power needed. Refuel kiosks sell the fuel wherever they sell heavy water. A little of it always boils off, 65 kg a day from each tank. Less is lost while the ring runs, because it burns that vapour first. The ring does not burn heavy water, and heavy water cannot be turned into it.
 - **Sold only at the faction kiosk at Tharsis Landing on Mars.** About one restock in four brings a whole one: the ring, two circulation pumps, two field banks and the metering block, each to be bought by itself. Spare pumps, banks and metering blocks come separately, and there is always a deuterium tank. The cryo pumps are the game's own, sold where they always were.
 - **The Great Gong comes whole too.** On about one restock in four the faction kiosk at Ceres has a complete seven-section rail: breech, six rail sections, crossing and chamber. Before, you could never find all of it in one visit. The spare parts turn up as often as they did.
+
+## 0.24.2
+
+Test build. Not released. Needs Ad Aspera 0.15.0. This is 0.24.0 with one mend. The ring reactor comes in 0.24.3.
+
+- **At the tandem nav console, choosing the seat you are already in no longer has you get up and sit down again.** You stay in the seat, and the screen comes back if you had closed it. Choosing the other seat still has you get up and move across.
 
 ## 0.24.0
 
