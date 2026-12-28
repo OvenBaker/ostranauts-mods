@@ -107,7 +107,7 @@ namespace Torchship
             {
                 BodyOrbit planet = kv.Key;
                 bool real = AdAspera.AirTop.Km(planet) > 0.0;
-                double least = (AirTopKm(planet) + (real ? overReal : height)) * 1000.0, clear = NoWakeM + 5000.0;
+                double least = (AirTopKm(planet) + (real ? overReal : height)) * 1000.0, clear = NoWakeM + (real ? 5000.0 : 50000.0);      // straight above a zone the ship falls into it as soon as it arrives: 50 km give the pilot a few minutes
                 foreach (EntrySpot spot in EntrySpots.Place(kv.Value, least, real ? clear : 0.0, 60000.0))
                 {
                     double r = real ? least : EntrySpots.Raise(spot, least, all[planet], clear);

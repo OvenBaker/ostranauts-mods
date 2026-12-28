@@ -711,11 +711,11 @@ internal static class InterceptRun
             }
             Check("each straight above its own station, now and two hours on", off < 0.001 && turn < 0.001, off.ToString("0.000") + " and " + turn.ToString("0.000") + " degrees off at most");
             Func<Dictionary<string, Pilot.EntryMarker>, string, string> heights = (all, body) => string.Join(", ", all.Values.Where(m => m.Body == body).Select(m => Up(m.Situ, body).ToString("0.0")).Distinct().ToArray());
-            Check("over Venus where they were, 6,452 km from the middle", heights(laid, "Venus") == "6452.0", heights(laid, "Venus"));
-            Check("over Mars raised out of the no-wake zones", heights(laid, "Mars") == "3696.5" && Math.Abs(laid.Values.Where(m => m.Body == "Mars").Min(m => Nearest(m.Situ)) - 305) < 0.1, heights(laid, "Mars") + " km from the middle, the nearest " + laid.Values.Where(m => m.Body == "Mars").Min(m => Nearest(m.Situ)).ToString("0.0") + " km from a station");
+            Check("over Venus where they were, 6,452 km from the middle, to 200 m", heights(laid, "Venus") == "6452.2", heights(laid, "Venus"));
+            Check("over Mars raised out of the no-wake zones", heights(laid, "Mars") == "3741.5" && Math.Abs(laid.Values.Where(m => m.Body == "Mars").Min(m => Nearest(m.Situ)) - 350) < 0.1, heights(laid, "Mars") + " km from the middle, the nearest " + laid.Values.Where(m => m.Body == "Mars").Min(m => Nearest(m.Situ)).ToString("0.0") + " km from a station");
             Check("  a greater height asked for is kept", heights(Laid(500f), "Mars") == "4100.0" && heights(Laid(500f), "Venus") == "6902.0", heights(Laid(500f), "Mars"));
             Plugin.TorchNoWake.Value = false;
-            Check("  and with the no-wake lock off they are where they were", heights(Laid(50f), "Mars") == "3696.5" && heights(Laid(50f), "Venus") == "6452.0");
+            Check("  and with the no-wake lock off they stand in the same places", heights(Laid(50f), "Mars") == "3741.5" && heights(Laid(50f), "Venus") == "6452.2");
             Plugin.TorchNoWake.Value = true;
 
             FieldInfo locks = typeof(Pilot).GetField("_lock", Any);
@@ -734,14 +734,17 @@ internal static class InterceptRun
 
             foreach (string at in new[] { "MTRS", "MTRS_SUB", "MLAB", "MTAM_LZ", "VCBR", "VENC_GRN" })
             foreach (double far in new[] { 40000.0, 5.0e6 })
+            foreach (bool locked in new[] { true, false })
             {
+                if (!locked && (far > 1e6 || at != "MTRS" && at != "VCBR")) continue;
+                Plugin.TorchNoWake.Value = locked;
                 string body = at[0] == 'M' ? "Mars" : "Venus";
                 Scene(Epoch, () => Round(body, far, 2.0), null, 119, 10000, 42000, 1.0, 0.8);
                 foreach (Ship p in Posts) sky.dictShips[p.strRegID] = p;
                 Pilot.EntryMarker m = Laid(50f)[at + " ENTRY"];
                 GUIOrbitDraw.CrossHairTarget = new NavPOI(m.Situ.vPosx, m.Situ.vPosy) { stellarObj = m };
                 NavData route = Plot();
-                string what = "a course to " + m.strID + " from " + far.ToString("#,0") + " km ends on it, at rest over the station and in no zone";
+                string what = "a course to " + m.strID + " from " + far.ToString("#,0") + " km" + (locked ? "" : ", with the no-wake lock off,") + " ends on it, at rest over the station and in no zone";
                 if (route == null) { Check(what, false, "no course"); continue; }
                 us.objSS.NavData = route;
                 double end = route.Destination.ArrivalTime, through = 0;
@@ -750,9 +753,16 @@ internal static class InterceptRun
                 double miss = us.objSS.GetDistance(m.Situ) * AU / 1e3, slip = Math.Sqrt(Math.Pow(us.objSS.vVelX - m.Situ.vVelX, 2) + Math.Pow(us.objSS.vVelY - m.Situ.vVelY, 2)) * AU;
                 bool zone = sky.IsWithinNoWakeRangeOfAnyStation(us.objSS, end), barred = Barred();
                 Check(what, miss < 1 && slip < 1 && !zone && !barred, miss.ToString("0.00") + " km off, " + slip.ToString("0.00") + " m/s, " + Nearest(us.objSS).ToString("0.0") + " km from a station" + (zone ? ", in a zone" : "") + (barred ? ", torch barred" : "") + (through > 0 ? ", " + through + " s in a zone on the way" : ""));
+                if (!locked || far > 1e6) continue;
+                us.objSS.NavData = null;
+                Move(0.01);
+                us.objSS.ResetAccelerations();
+                while (StarSystem.fEpoch < end + 600 && !sky.IsWithinNoWakeRangeOfAnyStation(us.objSS, StarSystem.fEpoch)) Move(1.0);
+                double falls = StarSystem.fEpoch - end;
+                Check("  left there with the torch off, it falls for a few minutes before it is in the zone", falls > 105, falls.ToString("0") + " s");
             }
         }
-        finally { posts = false; }
+        finally { posts = false; Plugin.TorchNoWake.Value = true; }
     }
 
     // ------------------------------------------------------------- what must not change

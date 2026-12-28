@@ -12,7 +12,7 @@ Test build. Not released. Needs Ad Aspera 0.15.0.
 - **The autopilot's own further legs now meet ships.** When a torch course ends 300 km short and another of your crew is at the console, the autopilot flies on to the target by itself, on the thrusters if it is close. For a ship flying free or held on an orbit, that leg went to a fixed point beside the nearest planet, then another, and never arrived. It now goes to the ship and hands over beside it, as it always did at a station. If no such leg can be had, the autopilot lets go where you are.
 - **A course already spoilt by this ends where it should.** If a save from 0.25.1 has a course under way whose target was lost to the sun, the course is flown to its end and the autopilot lets go there.
 - **Entry points stand above their own stations again.** On each planet only one was in its right place. The others stood up to 25 degrees round the planet from their stations and slid about, so a course to one could miss it by thousands of kilometres. Titan showed one it should not have: its stations are above its air.
-- **Entry points over Mars are outside the no-wake zones,** 305 km above the stations instead of 258. Those over Venus have not moved. `EntryHeightKm` is now the least height above the air. The ship still starts to fall as soon as the course ends, and over Mars it is in the zone within a minute.
+- **Entry points over Mars are outside the no-wake zones,** 350 km above the stations instead of 258, as those over Venus already were. `EntryHeightKm` is now the least height above the air. The ship still starts to fall as soon as the course ends: with the torch off it reaches the zone in three minutes over Mars, and in just under two over Venus.
 
 ## 0.25.1
 
