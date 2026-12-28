@@ -9214,6 +9214,186 @@
    "placeholder": null,
    "art_priority": 1,
    "notes": "Laid over the part when it is at fault. Copied unchanged from studies/ring/final/metering-blockFault.png on the design site (approved 28 December 2026)."
+  },
+  {
+   "file": "ItmTsDeuteriumTank",
+   "part": "Deuterium tank",
+   "milestone": 9,
+   "footprint_tiles": [
+    3,
+    3
+   ],
+   "pixels": [
+    48,
+    48
+   ],
+   "kind": "installed",
+   "form": "installed",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "The head in the deck, 3 by 3 of its 7 by 7 tiles. Copied unchanged from studies/ring/dewar/out/tank.png on the design site (approved 28 December 2026)."
+  },
+  {
+   "file": "ItmTsDeuteriumTankn",
+   "part": "Deuterium tank, normal map",
+   "milestone": 9,
+   "footprint_tiles": [
+    3,
+    3
+   ],
+   "pixels": [
+    48,
+    48
+   ],
+   "kind": "normal",
+   "form": "installed",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "The head in the deck, 3 by 3 of its 7 by 7 tiles. Copied unchanged from studies/ring/dewar/out/tankn.png on the design site (approved 28 December 2026)."
+  },
+  {
+   "file": "ItmTsDeuteriumTankWorn",
+   "part": "Deuterium tank, worn",
+   "milestone": 9,
+   "footprint_tiles": [
+    3,
+    3
+   ],
+   "pixels": [
+    48,
+    48
+   ],
+   "kind": "worn",
+   "form": "worn",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "The head in the deck, 3 by 3 of its 7 by 7 tiles. Copied unchanged from studies/ring/dewar/out/tankWorn.png on the design site (approved 28 December 2026)."
+  },
+  {
+   "file": "ItmTsDeuteriumTankWornn",
+   "part": "Deuterium tank, worn normal map",
+   "milestone": 9,
+   "footprint_tiles": [
+    3,
+    3
+   ],
+   "pixels": [
+    48,
+    48
+   ],
+   "kind": "normal",
+   "form": "worn",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "The head in the deck, 3 by 3 of its 7 by 7 tiles. Copied unchanged from studies/ring/dewar/out/tankWornn.png on the design site (approved 28 December 2026)."
+  },
+  {
+   "file": "ItmTsDeuteriumTankDmg",
+   "part": "Deuterium tank, broken",
+   "milestone": 9,
+   "footprint_tiles": [
+    3,
+    3
+   ],
+   "pixels": [
+    48,
+    48
+   ],
+   "kind": "damaged",
+   "form": "damaged",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "The head in the deck, 3 by 3 of its 7 by 7 tiles. Copied unchanged from studies/ring/dewar/out/tankDmg.png on the design site (approved 28 December 2026)."
+  },
+  {
+   "file": "ItmTsDeuteriumTankDmgn",
+   "part": "Deuterium tank, broken normal map",
+   "milestone": 9,
+   "footprint_tiles": [
+    3,
+    3
+   ],
+   "pixels": [
+    48,
+    48
+   ],
+   "kind": "normal",
+   "form": "damaged",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "The head in the deck, 3 by 3 of its 7 by 7 tiles. Copied unchanged from studies/ring/dewar/out/tankDmgn.png on the design site (approved 28 December 2026)."
+  },
+  {
+   "file": "ItmTsDeuteriumTankLoose",
+   "part": "Deuterium tank, packed",
+   "milestone": 9,
+   "footprint_tiles": [
+    3,
+    3
+   ],
+   "pixels": [
+    48,
+    48
+   ],
+   "kind": "loose",
+   "form": "loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "The head in the deck, 3 by 3 of its 7 by 7 tiles. Copied unchanged from studies/ring/dewar/out/tankLoose.png on the design site (approved 28 December 2026)."
+  },
+  {
+   "file": "ItmTsDeuteriumTankLoosen",
+   "part": "Deuterium tank, packed normal map",
+   "milestone": 9,
+   "footprint_tiles": [
+    3,
+    3
+   ],
+   "pixels": [
+    48,
+    48
+   ],
+   "kind": "normal",
+   "form": "loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "The head in the deck, 3 by 3 of its 7 by 7 tiles. Copied unchanged from studies/ring/dewar/out/tankLoosen.png on the design site (approved 28 December 2026)."
+  },
+  {
+   "file": "ItmTsDeuteriumTankWornLoose",
+   "part": "Deuterium tank, packed and worn",
+   "milestone": 9,
+   "footprint_tiles": [
+    3,
+    3
+   ],
+   "pixels": [
+    48,
+    48
+   ],
+   "kind": "worn",
+   "form": "worn-loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "The head in the deck, 3 by 3 of its 7 by 7 tiles. Copied unchanged from studies/ring/dewar/out/tankWornLoose.png on the design site (approved 28 December 2026)."
+  },
+  {
+   "file": "ItmTsDeuteriumTankDmgLoose",
+   "part": "Deuterium tank, packed and broken",
+   "milestone": 9,
+   "footprint_tiles": [
+    3,
+    3
+   ],
+   "pixels": [
+    48,
+    48
+   ],
+   "kind": "damaged",
+   "form": "damaged-loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "The head in the deck, 3 by 3 of its 7 by 7 tiles. Copied unchanged from studies/ring/dewar/out/tankDmgLoose.png on the design site (approved 28 December 2026)."
   }
  ]
 }

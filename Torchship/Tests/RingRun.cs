@@ -696,17 +696,48 @@ internal static class RingRun
         return n;
     }
 
+    private static double StartHe;
     private static void Deuterium()
     {
         Console.WriteLine("Liquid deuterium");
         Type d = torch.GetType("Torchship.Deuterium", true);
         MethodInfo boil = d.GetMethod("Boil", Any);
+        const double Day = 65.0, Hour = Day / 24.0;
+        Action at = () => boil.Invoke(null, new object[] { ship, now });
+        Func<double> burned = () => StartHe - He;                                       // helium-3; it takes two thirds of that in deuterium
         Build(); double had = D, room0 = Get(air, "StatGasTemp");
-        boil.Invoke(null, new object[] { ship, now }); double first = D;
+        at(); double first = D;
         boil.Invoke(null, new object[] { ship, now + 43200.0 }); boil.Invoke(null, new object[] { ship, now + 86400.0 });
-        Check("one part in a hundred of it boils off in a day, however the day is cut up, and none for time before it was seen", first == had && Near(D, had * 0.99, 1e-6), D.ToString());
+        Check("with no ring lit 65 kg a day boils off, however the day is cut up, and none for time before it was seen", first == had && Near(D, had - Day, 1e-6), D.ToString());
         Check("  overboard: the room is no warmer and nothing is in its air", Get(air, "StatGasTemp") == room0 && air.mapConds.Keys.All(k => k == "StatGasPressure" || k == "StatGasTemp"));
         Check("  and heavy water does not", Kg("ItmCanisterLH02", "StatLiqD2O") == 20000.0);
+        Set(Tank("ItmTsDeuteriumTank"), "StatLiqTsDeuterium", 1.0); boil.Invoke(null, new object[] { ship, now + 2 * 86400.0 });
+        Check("  as much from a tank nearly empty, and never less than nothing left", D == 0.0, D.ToString());
+
+        foreach (double lever in new[] { 1.0, 0.0 })
+        {
+            Build(); StartUp(); Lever(lever); Pass(6); at(); had = D; StartHe = He; double used = 0.0;
+            for (int i = 0; i < 3600; i++) { Turn(1.0); if (i % 4 == 0) at(); }
+            at(); used = burned() * 2.0 / 3.0;
+            double over = had - D - used;
+            Check(lever > 0.0 ? "lit at the economical mark the ring burns " + used.ToString("0") + " kg in an hour and nothing goes overboard" : "at HOLD it burns " + used.ToString("0.0") + " kg in an hour and only the other " + over.ToString("0.0") + " goes overboard",
+                lever > 0.0 ? Near(used, 213.3, 1.0) && Math.Abs(over) < 0.01 : Near(used, 2.0, 0.05) && Near(over, Hour - used, 0.01), used + " " + over);
+        }
+        // The same hour at HOLD in turns of a minute with one look at the end, as a skip has it; and then an hour with it out.
+        Build(); StartUp(); Lever(0.0); Pass(6); at(); had = D; StartHe = He;
+        for (int i = 0; i < 60; i++) Turn(60.0);
+        at(); double skip = had - D;
+        Check("  the same through a skip", Near(skip, Hour, 0.02) && Near(burned() * 2.0 / 3.0, 2.0, 0.05), skip.ToString());
+        Build(); StartUp(); Lever(1.0); Pass(6); at(); had = D; StartHe = He;
+        for (int i = 0; i < 60; i++) Turn(60.0);
+        double hour = burned() * 2.0 / 3.0; Become("Dmg"); Time(9 * 3600.0); at();
+        Check("a skip of ten hours, lit for the first: that hour's vapour is spared and no more", Near(had - D - hour, 9 * Hour, 0.02), (had - D - hour).ToString());
+
+        Build(); at(); CondOwner second = Place("ItmTsDeuteriumTank", 240, 200), loose = Place("ItmTsDeuteriumTankLoose", 250, 200), dead = Place("ItmTsDeuteriumTankDmg", 260, 200);
+        foreach (CondOwner t in new[] { second, loose, dead }) Set(t, "StatLiqTsDeuterium", 3000.0);
+        parts++; Turn(); at(); Time(86400.0); at();
+        Check("each tank loses its own, a packed one too", Near(Get(second, "StatLiqTsDeuterium"), 3000.0 - Day, 0.01) && Near(Get(loose, "StatLiqTsDeuterium"), 3000.0 - Day, 0.01), Get(second, "StatLiqTsDeuterium") + " " + Get(loose, "StatLiqTsDeuterium"));
+        Check("a broken one loses all it held, and is not one of the ring's tanks", Get(dead, "StatLiqTsDeuterium") == 0.0 && !((List<CondOwner>)d.GetMethod("Tanks", Any).Invoke(null, new object[] { ship })).Contains(dead));
     }
 
     private static float speed = 1f;

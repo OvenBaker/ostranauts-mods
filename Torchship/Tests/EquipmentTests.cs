@@ -462,17 +462,18 @@ internal static partial class EquipmentTests
         // Every picture any of our definitions names (tanks, fittings, the valve, the L-pump), with the footprint of the
         // definition that names it.
         var asked = new Dictionary<string, int[]>();
-        foreach (string n in allOurs.Where(n => n != "ItmTsCanisterNH3Loose" && n != "ItmTsRingManual" && !n.StartsWith(DeuteriumTank, StringComparison.Ordinal)))      // those are the stock canister, book and heavy water tank, in their own pictures; and the nav console has the stock one's until it has its own (ConsoleTests.cs)
+        foreach (string n in allOurs.Where(n => n != "ItmTsCanisterNH3Loose" && n != "ItmTsRingManual"))      // those are the stock canister and book, in their own pictures; and the nav console has the stock one's until it has its own (ConsoleTests.cs)
         {
             JsonItemDef it = items[cos[n].strItemDef];
             int w = it.nCols, h = it.aSocketAdds.Length / Math.Max(1, it.nCols);
+            if (n.StartsWith(DeuteriumTank, StringComparison.Ordinal)) w = h = 3;       // only its head shows, as the stock tank's does
             foreach (string p in new[] { it.strImg, it.strImgNorm, it.strImgDamaged, cos[n].strPortraitImg }) if (!string.IsNullOrEmpty(p) && !p.StartsWith("ItmStationNav01", StringComparison.Ordinal)) asked[p] = new[] { w, h };
         }
         foreach (string n in allOurs)       // the glow a light of ours lays over a part
             foreach (string l in items[cos[n].strItemDef].aLights ?? new string[0])
                 if (l.StartsWith("Ts", StringComparison.Ordinal)) asked[DataHandler.dictLights[l].strImg] = new[] { items[cos[n].strItemDef].nCols, items[cos[n].strItemDef].aSocketAdds.Length / items[cos[n].strItemDef].nCols };
         foreach (KeyValuePair<string, string> n in WornNormals(dll))        // the normal a part gets when more than half worn
-            asked[n.Value] = new[] { items[n.Key].nCols, items[n.Key].aSocketAdds.Length / items[n.Key].nCols };
+            asked[n.Value] = n.Key.StartsWith(DeuteriumTank, StringComparison.Ordinal) ? new[] { 3, 3 } : new[] { items[n.Key].nCols, items[n.Key].aSocketAdds.Length / items[n.Key].nCols };
         string[] built = dll.GetManifestResourceNames().Where(r => r.StartsWith("ItmTs") || r.StartsWith("ItmLitTs")).OrderBy(r => r, StringComparer.Ordinal).ToArray();
         var builtSet = new HashSet<string>(built.Select(r => r.EndsWith(".png") ? r.Substring(0, r.Length - 4) : r));
         // A hose's coil in its colour is made at load from the grey coil (HoseModel.Untint names the file): that file is what must be built in.

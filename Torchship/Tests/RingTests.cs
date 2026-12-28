@@ -102,17 +102,22 @@ internal static partial class EquipmentTests
         Check("no form of the ring starts with a manual of its own", all.All(n => cos[n].strLoot == null));
         Check("a new ring is four sections, the manual in the first", Join(loot["ItmTsRingSet"].aLoots) == "[ItmTsRingBooked=1.0x1, ItmTsRingLoose=1.0x3]" && loot["ItmTsRingBooked"].bNested
             && Join(loot["ItmTsRingBooked"].aCOs) == "[ItmTsRingLoose=1.0x1, ItmTsRingManual=1.0x1]" && cos.ContainsKey("ItmTsRingManual"));
-        // Its second fuel's tank: the stock heavy water tank under another name.
-        foreach (string f in new[] { "", "Loose" })
+        // Its second fuel's tank: in the deck as the stock heavy water tank is, with pictures of its own and a broken form, which that has not.
+        foreach (string f in new[] { "", "Loose", "Dmg", "DmgLoose" })
         {
-            JsonCondOwner was = cos["ItmCanisterLH02" + f], co = cos[DeuteriumTank + f];
-            JsonItemDef a = laid("ItmCanisterLH02" + f), b = laid(DeuteriumTank + f);
-            Check(DeuteriumTank + f + ": the stock 7 by 7 tank's size, picture, 1,500 kg and price; no heavy water in it, no gas, and not a heavy water tank to the game", a.nCols == b.nCols && a.strImg == b.strImg && a.aSocketAdds.SequenceEqual(b.aSocketAdds)
-                && Amount(co, "StatMass") == 1500.0 && Amount(co, "StatBasePrice") == Amount(was, "StatBasePrice") && Has(co, "IsTsDeuteriumTank") && !Has(co, "IsVesselH2") && !Conds(co).Any(c => c.StartsWith("StatGas") || c.StartsWith("StatLiq") || c.StartsWith("IsAirtight")), Join(Conds(co)));
+            bool broken = f.StartsWith("Dmg", StringComparison.Ordinal), packed = f.EndsWith("Loose", StringComparison.Ordinal);
+            JsonCondOwner co = cos[DeuteriumTank + f], was = cos["ItmCanisterLH02" + (packed ? "Loose" : "")];
+            JsonItemDef a = laid(was.strName), b = laid(DeuteriumTank + f);
+            Check(DeuteriumTank + f + ": the stock 7 by 7 tank's tiles, weight, work and toughness, its own price; nothing in it, and not a heavy water tank to the game", a.nCols == b.nCols && a.fZScale == b.fZScale && a.aSocketAdds.SequenceEqual(b.aSocketAdds) && a.aSocketReqs.SequenceEqual(b.aSocketReqs) && a.aSocketForbids.SequenceEqual(b.aSocketForbids)
+                && Amount(co, "StatMass") == 1500.0 && Amount(co, "StatInstallProgressMax") == 1400.0 && Amount(co, "StatDamageMax") == 40.0 && Amount(co, "StatRepairProgressMax") == 2800.0 && (broken ? Amount(co, "StatBasePrice") < 2000.0 : Amount(co, "StatBasePrice") == 9600.0)
+                && Has(co, "IsTsDeuteriumTank") && Has(co, "IsDamaged") == broken && Has(co, "IsInstalled") == !packed && Has(co, "IsOversized") == packed && !Has(co, "IsRTA") && !Has(co, "IsVesselN2") && !Has(co, "IsVesselH2") && !Conds(co).Any(c => c.StartsWith("StatGas") || c.StartsWith("StatLiq") || c.StartsWith("StatVolume") || c.StartsWith("IsAirtight") || c.StartsWith("IsPower")) && co.jsonPI == null, Join(Conds(co)));
+            Check("  its own pictures: worn while it works, broken when it is", b.strImg == DeuteriumTank + f && b.strImgDamaged == DeuteriumTank + "Worn" + (packed ? "Loose" : "") && b.strImgNorm == DeuteriumTank + (packed ? "Loosen" : broken ? "Dmgn" : "n"), b.strImg + " " + b.strImgNorm + " " + b.strImgDamaged);
         }
         var tankJobs = DataHandler.dictInstallables.Values.Where(j => j.strActionCO != null && j.strActionCO.StartsWith(DeuteriumTank, StringComparison.Ordinal)).ToList();
-        Check("  it goes in and comes out as itself", tankJobs.Any(j => j.strJobType == "install" && j.strActionCO == DeuteriumTank + "Loose" && j.strStartInstall == DeuteriumTank) && tankJobs.Any(j => j.strJobType == "uninstall" && Join(j.aLootCOs) == "[" + DeuteriumTank + "Loose]"),
-            string.Join("; ", tankJobs.Select(j => j.strJobType + " " + j.strActionCO + ">" + j.strStartInstall + Join(j.aLootCOs)).ToArray()));
+        Func<string, string, string, bool> does = (type, from, to) => tankJobs.Any(j => j.strJobType == type && j.strActionCO == DeuteriumTank + from && Join(j.aLootCOs) == "[" + DeuteriumTank + to + "]" && Accepted(j.CTThem).Contains(DeuteriumTank + from));
+        Check("  it goes in, comes out and is mended as itself, whole or broken, and every job takes it", does("install", "Loose", "") && does("install", "DmgLoose", "Dmg") && does("uninstall", "", "Loose") && does("uninstall", "Dmg", "DmgLoose") && does("repair", "Dmg", "") && does("repair", "DmgLoose", "Loose"),
+            string.Join("; ", tankJobs.Select(j => j.strJobType + " " + j.strActionCO + " " + j.CTThem + Join(j.aLootCOs)).ToArray()));
+        Check("  and the tests of its jobs take nothing else", tankJobs.SelectMany(j => new[] { j.CTThem }).Where(c => c != null && c.Contains("Deuterium")).Distinct().All(c => Accepted(c).All(n => n.StartsWith(DeuteriumTank, StringComparison.Ordinal))));
         Console.WriteLine("  the ring's own words: " + cos["ItmTsRingOff"].strDesc.Replace("\n", " / "));
     }
 }

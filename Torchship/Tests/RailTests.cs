@@ -35,8 +35,8 @@ internal static partial class EquipmentTests
         HashSet<string> plain = new HashSet<string>(loot["TILFixtureAdds"].GetAllLootNames());
         // A working part wears with its worn picture, never the broken one's hole, which only the broken item shows; and no other part of ours has the two pictures.
         Dictionary<string, string> normals = WornNormals(dll);
-        Check("only these four parts and the ring reactor's have worn pictures: six fitted working forms with a worn normal, and no other part's definition names one", normals.Keys.Count(all.Contains) == 6 && normals.Keys.All(n => all.Contains(n) || n.StartsWith("ItmTsRing", StringComparison.Ordinal))
-            && cos.Keys.Where(n => n.StartsWith("ItmTs", StringComparison.Ordinal) && !n.StartsWith("ItmTsRing", StringComparison.Ordinal) && !all.Contains(n)).Select(laid).All(i => new[] { i.strImg, i.strImgNorm, i.strImgDamaged }.All(p => p == null || !p.Contains("Worn"))), Join(normals.Keys));
+        Check("only these four parts, the ring reactor's and its deuterium tank have worn pictures: six fitted working forms with a worn normal, and no other part's definition names one", normals.Keys.Count(all.Contains) == 6 && normals.Keys.All(n => all.Contains(n) || n.StartsWith("ItmTsRing", StringComparison.Ordinal) || n == DeuteriumTank)
+            && cos.Keys.Where(n => n.StartsWith("ItmTs", StringComparison.Ordinal) && !n.StartsWith("ItmTsRing", StringComparison.Ordinal) && !n.StartsWith(DeuteriumTank, StringComparison.Ordinal) && !all.Contains(n)).Select(laid).All(i => new[] { i.strImg, i.strImgNorm, i.strImgDamaged }.All(p => p == null || !p.Contains("Worn"))), Join(normals.Keys));
         foreach (var k in kinds)
             foreach (string f in k.Key == "Chamber" ? coreForms : forms)
             {

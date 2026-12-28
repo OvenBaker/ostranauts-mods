@@ -275,7 +275,7 @@ internal static class AvailabilityRun
         }
         // The ring reactor: at its maker's own station, as the rail is at the railgun's, and at K-Leg nowhere. A ring comes as four sections.
         string[] mars = { "ItmFactionKioskMTRSInv" };
-        foreach (object[] p in new[] { new object[] { "ItmTsRingSet", null }, new object[] { "ItmTsRingPumpLoose", "ItmTsRingPumpDmgLoose" }, new object[] { "ItmTsRingBankLoose", "ItmTsRingBankDmgLoose" }, new object[] { "ItmTsRingMeterLoose", "ItmTsRingMeterDmgLoose" }, new object[] { "ItmTsDeuteriumTankLoose", null } })
+        foreach (object[] p in new[] { new object[] { "ItmTsRingSet", null }, new object[] { "ItmTsRingPumpLoose", "ItmTsRingPumpDmgLoose" }, new object[] { "ItmTsRingBankLoose", "ItmTsRingBankDmgLoose" }, new object[] { "ItmTsRingMeterLoose", "ItmTsRingMeterDmgLoose" }, new object[] { "ItmTsDeuteriumTankLoose", "ItmTsDeuteriumTankDmgLoose" } })
         {
             string whole = (string)p[0], sold = whole == "ItmTsRingSet" ? "ItmTsRingLoose" : whole;
             double each = of(draw(mars[0], 20000), sold);
@@ -447,7 +447,7 @@ internal static class AvailabilityRun
             if (at == null) unsold.Add(n.Substring(3));
         }
         Console.WriteLine("    shops: " + string.Join("; ", shops.Where(s => chance.Values.Any(c => c.ContainsKey(s.List))).Select(s => s.List + " (" + string.Join(", ", s.Where.Take(4).ToArray()) + (s.Where.Count > 4 ? ", ..." : "") + ")").ToArray()));
-        Check("every part of ours that comes loose, whole or damaged, is in the stock of a shop a player reaches, but the damaged tandem console and the damaged parts of the Gong and the ring, which no shop sells", unsold.OrderBy(n => n, StringComparer.Ordinal).SequenceEqual(new[] { "TsRailBreechDmgLoose", "TsRailChamberDmgLoose", "TsRailCrossingDmgLoose", "TsRailSectionDmgLoose", "TsRingBankDmgLoose", "TsRingDmgLoose", "TsRingMeterDmgLoose", "TsRingPumpDmgLoose", "TsStationNavTandemDmgLoose" }), unsold.Count + ": " + string.Join(", ", unsold.ToArray()));
+        Check("every part of ours that comes loose, whole or damaged, is in the stock of a shop a player reaches, but the damaged tandem console and the damaged parts of the Gong and the ring with its tank, which no shop sells", unsold.OrderBy(n => n, StringComparer.Ordinal).SequenceEqual(new[] { "TsDeuteriumTankDmgLoose", "TsRailBreechDmgLoose", "TsRailChamberDmgLoose", "TsRailCrossingDmgLoose", "TsRailSectionDmgLoose", "TsRingBankDmgLoose", "TsRingDmgLoose", "TsRingMeterDmgLoose", "TsRingPumpDmgLoose", "TsStationNavTandemDmgLoose" }), unsold.Count + ": " + string.Join(", ", unsold.ToArray()));
 
         // The table itself: every part it names is one the mod makes, each in a list of its own where a list names it.
         Type model = torch.GetType("Torchship.AvailabilityModel", true);

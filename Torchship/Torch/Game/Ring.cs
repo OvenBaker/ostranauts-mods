@@ -372,7 +372,9 @@ namespace Torchship
             {
                 bool thrusting = TorchDrive.OnCourse(ship) || enabled && u.S.Lever >= RingModel.Least;
                 if (!ship.bFusionReactorRunning) { ship.bFusionReactorRunning = true; ship.bChangedStatus = true; }
+                double had = Deuterium.Aboard(ship);
                 TorchDrive.RingTurn(u.Core, seconds, thrusting);
+                Deuterium.Burned(ship, had - Deuterium.Aboard(ship), seconds);
                 if (rec.Thrust > 0.0 && ship.objSS != null && ship.objSS.bOrbitLocked) ship.UnlockFromOrbit();
             }
             co.SetCondAmount("StatICThrustThrottle", enabled ? Number(co, "slidCycle") : 0.0);

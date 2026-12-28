@@ -25,15 +25,17 @@
 - **On the drive.** `TorchDrive`, `TorchLever`, the plotter, the limiter and the reserves take the ring as a plant whose rate is its lever in thousandths. On a course the lever is worked back from the acceleration the plan flies.
 - **Power.** What it uses is taken from what is on the conduits at its power input by the game's own `Powered.GatherPower`, not through `UsePower`: Ad Aspera counts what is drawn there as heat in the room, and all of this ends in the salt, which warms the room already. Lit, it keeps a little power on itself with `IsReadyRecharge`, and the game shares that out among the batteries as it does a stock generator's.
 - **Heat.** Ad Aspera's own way in for heat from equipment (`Peroxide.Sky.Give`). No air: the walls and deck.
+- **Boil-off** (`Deuterium.Boil`) is taken once a second from the clock. What a lit ring burns is counted at each of its own turns, never more than boiled in that turn, and set against it (`Deuterium.Burned`), so fast time and skips come out the same. A ship that is not loaded loses none.
+- **The tank's broken form.** The stock 7 by 7 tank has none, so its jobs and what it breaks into come from the stock N2 canister, and all else from the tank.
 - **Two places for one part.** The game says where a part plugs in by naming one tile beside it. A part that stands on either side, and cannot be flipped, needs "this tile or that one". So the pump, bank and metering block have a mark of their own on their foot tile, and the ring itself says whether one is at one of its places and faces as it does (`RingParts.Fit`, after the game's `Item.CheckFit`).
 - **The alarm** is made as the proximity alarm is: an `AlarmObjective`, the `ShipRadAlarm` sound, time to 1x once. It is raised for the player's own ships.
 - **Skips.** Ad Aspera works a skip through a minute at a time before the game moves the clock. The ring is worked with it, and the skip ends at the minute the alarm goes. With that switched off in Ad Aspera, the time of the alarm is worked out from how things stand.
 
 ## Whose figures
 
-*The author's:* thrust, exhaust and fuel along the lever; 1,962 kg with 500 kg of salt on top; the size and the drawing; 250 kW at NORMAL; 45 to 70 minutes on AUTO; 50 C, 430 C and warming coils for the alarm; collapse at 32 K and its damage (the approved page); the salt's 21.7 kW at 400 degrees; 2 g.
+*The author's:* thrust, exhaust and fuel along the lever; 1,962 kg with 500 kg of salt on top; the size and the drawing; 250 kW at NORMAL; 45 to 70 minutes on AUTO; 50 C, 430 C and warming coils for the alarm; collapse at 32 K and its damage (the approved page); liquid deuterium: the tank, its pictures, its 6,500 kg and $9,600, $5.50 a kilogram at K-Leg with heavy water's regional factors, 1% of a full tank a day boiled off, the vapour burned first by a lit ring, no power, no other source than buying it (settled 28 December 2026); the salt's 21.7 kW at 400 degrees; 2 g.
 
-*Proposals:* how the weight is split; all prices and repair bills; work to fit and mend; odds in the shop; everything about liquid deuterium: the tank (the stock 7 by 7 one under another name, 6,500 kg), $5.50 a kilogram, 1% a day, no buying back. **The author has not approved the tank.** It is in one file so that it can be changed or taken out.
+*Proposals:* how the weight is split; all prices and repair bills; work to fit and mend; odds in the shop; no buying back of deuterium; that a tank boils off the same however full it is; that a packed tank boils off too, with nothing to burn it; that a broken tank loses all it held, and what mends it (four scrap steel, two small mechanical parts).
 
 ## Not built
 
