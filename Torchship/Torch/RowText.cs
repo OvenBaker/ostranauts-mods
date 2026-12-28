@@ -61,8 +61,8 @@ namespace Torchship
 
         // ---- jets and gas heaters
         internal const string Cold = "cold", Hot = "hot", Broken = "broken", Performance = "performance", Stock = "stock", No = "no", NotYet = "none yet";
-        internal const string NotLimited = "nothing", ComputerPilot = "a computer pilot", ShortOfPower = "not enough power", LittleHotGas = "too little hot gas", NoHotGas = "nothing makes hot gas", HeatersShort = "no power for the heaters", FewHeaters = "too few heaters";
-        internal const string ColdNoJet = "cold: no jet for hot gas", ColdPilot = "cold: a computer pilot", ColdPower = "cold: not enough power";
+        internal const string NotLimited = "nothing", ComputerPilot = "computer is flying", ShortOfPower = "not enough power", LittleHotGas = "too little hot gas", NoHotGas = "nothing makes hot gas", HeatersShort = "no power for the heaters", FewHeaters = "too few heaters";
+        internal const string ColdNoJet = "cold: no jet for hot gas", ColdPilot = "cold: computer flying", ColdPower = "cold: not enough power";
         internal static string Push(double factor) { return factor > 1.0 + 1e-6 ? ElectrojetModel.Shown(factor) + " times plain gas" : Cold; }
         internal static string HeatersOff(int heaters) { return heaters + (heaters == 1 ? " heater off" : " heaters off"); }
         internal static string Twin(string called) { return "yes, with a " + called; }

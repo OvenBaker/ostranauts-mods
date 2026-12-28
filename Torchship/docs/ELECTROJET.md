@@ -223,10 +223,10 @@ Looks only. It changes nothing in how the heaters work, there is no pipe to lay 
 ## 10. Info panel
 
 - **Heat**, on every jet of the family and the Chimera: what it gets out of a kilogram now, on any order: "1.75 times plain gas", or "cold".
-- **Limited by**, on the same jets: what keeps that from being more: "nothing", "too few heaters", "1 heater off", "too little hot gas" for one on peroxide with ordinary gas in it, "nothing makes hot gas", "no power for the heaters", "not enough power" for its own heater, "a computer pilot".
+- **Limited by**, on the same jets: what keeps that from being more: "nothing", "too few heaters", "1 heater off", "too little hot gas" for one on peroxide with ordinary gas in it, "nothing makes hot gas", "no power for the heaters", "not enough power" for its own heater, "computer is flying".
 - **Mode**, on a Serenade: "stock" or "performance". Its help text gives both factors and what each puts into the room.
 - **Pair**, on a Saetta: "yes, with a Bellandi Saetta S", or "no".
-- **Heater**, on a standing heater: "hot", or "cold" and why: not enough power, no jet for hot gas, a computer pilot.
+- **Heater**, on a standing heater: "hot", or "cold" and why: not enough power, no jet for hot gas, computer flying.
 - **Ship's heaters**, on a standing heater: what all those that are on are rated for, "1,050 kW".
 - **Jets can use**, on a standing heater: what would bring every jet to 1.75, "1,830 kW". Because the gas is one stream, it goes by the jet that has the least heat of its own.
 - **Last burn**, on a standing heater: what it drew the last time the jets fired, or "none yet".
