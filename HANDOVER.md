@@ -51,7 +51,7 @@ A stray `TinkerTailor.dll.new` sits in `BepInEx/plugins`; BepInEx ignores it.
 
 **Flight Plan 0.2.0, the Cruise module** (branch `torchships-yards`, with Torchship 0.24.0; built 27 Dec 2026, installed 28 Dec 2026; **untested in play**). ENGAGE holds the altitude and airspeed of that moment, by thrust alone, and the pilot tunes them afterwards. The author: "it's the atmo equivalent for flight plan." The rulings, what is ours, and how it works: `FlightPlan/docs/CRUISE.md`.
 - **0.2.1, Cruise under RealLift** (same branch; built and installed 28 Dec 2026, untested in play). Cruise asks Ad Aspera 0.23.0 for the air's push in the coming step.
-- **0.3.0, Cruise trims** (same branch; built 28 Dec 2026; **not installed**, untested in play). At speed it turns the nose to the angle where level flight takes the least thrust, and to face the way she goes, by two rulings of 28 Dec 2026 quoted in `FlightPlan/docs/CRUISE.md`. Flight Plan alone: Torchship's code is as in 0.24.0.
+- **0.3.0, Cruise trims** (same branch; built and installed 28 Dec 2026; **untested in play**). At speed it turns the nose to the angle where level flight takes the least thrust, and to face the way she goes, by two rulings of 28 Dec 2026 quoted in `FlightPlan/docs/CRUISE.md`. Flight Plan alone: Torchship's code is as in 0.24.0.
 - *Ours, waiting for the author:* price $380 (damaged $80), the pictures, the panel and its place (lower left, empty on stock ships built for air), 50 m/s of climb, no cap from the slider, no super fast-forward while it is on.
 - *Look at in play:* the panel, never yet drawn by the game; whether the rotors' electricity lasts; how held rotors sound.
 - *Not built:* the split thrust control the author named as a later upgrade.
