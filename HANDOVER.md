@@ -35,6 +35,12 @@ A stray `TinkerTailor.dll.new` sits in `BepInEx/plugins`; BepInEx ignores it.
 
 ## Recent work to watch in play
 
+**Torchship 0.24.1, the Valadares ring reactor** (branch `torchships-ring`, from 0.24.0 at 59689d7, with `torchships-ring-panels` merged in; built 28 Dec 2026; **not installed, never seen in the game**). A third fusion torch: four coils in a tilted cradle, helium-3 with liquid deuterium, a lever that stops anywhere, 35 minutes or more to start, and a field that must be kept cold. Two panels of its own and a manual in its pocket. Where things are, how it uses the game and whose figures are whose: `Torchship/docs/RING.md`. The approved page is the study `studies/ring/approved-28-dec` in the notes repository.
+- *Waiting for the author:* the liquid deuterium tank, which they have **not approved** (the stock 7 by 7 tank under another name, with its picture; all of it in `Torch/Game/Deuterium.cs`), and with it $5.50 a kilogram, 1% a day boiled off and no buying back; all prices and repair bills; the odds in the shop; leave to install.
+- *Sold* at the faction kiosk of Tharsis Landing on Mars, its maker's own station, and nowhere else. Not at K-Leg.
+- *To check in play:* everything on screen (both panels, the lamps on the deck, the nav console's lever); the alarm and its sound; a start through the skip screen; the room's heat with Ad Aspera's coolers and radiators; the manual staying in the pocket when the ring is taken out as four sections and fitted again.
+- *Not built:* the cabinet for high-field coils and the governor chip.
+
 **Ad Aspera 0.23.0, lift from the hull** (branch `adaspera-lift`, from 0.22.1; 27 Dec 2026; untested in play). Installed 28 Dec 2026 from commit 976974d, md5 `ae7526d2a3850f0d9321b7aacb3ed5d1`, with `RealLift` on in the author's own settings for the test. `RealLift`, off as standard until the author has flown it. What it does, the author's rulings and how Cruise gets on with it: `AdAspera/docs/LIFT.md`.
 - *To check in play:* nose up holds height on far less thrust; letting go no longer brakes hard; side on still does; docked ships; hold station beside a Venus cloud city; ships of others near the player in air.
 

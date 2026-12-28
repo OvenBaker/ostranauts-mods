@@ -282,6 +282,10 @@ internal static class AvailabilityRun
             Console.WriteLine("    " + sold + ": " + each.ToString("0.00") + " a restock at Tharsis Landing");
             Check(whole + " is sold only at Tharsis Landing's faction kiosk, and broken nowhere", listsOf(whole).Where(l => l != whole).SequenceEqual(mars) && each > 0.2 && (p[1] == null || listsOf((string)p[1]).Length == 0), string.Join(", ", listsOf(whole)));
         }
+        string[] ringLists = { "ItmTsRingBooked", "ItmTsRingSet" };
+        string[] odd = DataHandler.dictLoot.Values.Where(l => l != null && (l.aLoots ?? new string[0]).Concat(l.aCOs ?? new string[0]).Any(x => x.Split('|').Any(p => p.StartsWith("ItmTsRingLoose=", StringComparison.Ordinal) || p.StartsWith("ItmTsRingBooked=", StringComparison.Ordinal))))
+            .Select(l => l.strName).Where(n => n != "ItmTsRingLoose" && !n.Contains("Damage")).OrderBy(n => n, StringComparer.Ordinal).ToArray();
+        Check("a ring's sections are sold as a whole ring only, never one by itself", odd.SequenceEqual(ringLists), string.Join(", ", odd));
         foreach (object[] pile in new[] { new object[] { counters[0], "ItmTsRailSectionLoose", 0.5, 4 }, new object[] { "ItmTraderSanDiegoPolarisInv", Ours + "Loose", 1.0, 2 }, new object[] { "ItmOKLGSupplyKioskInv", "ItmTsCouplerCrossDmgLoose", 0.2, 2 }, new object[] { "ItmOKLGSupplyKioskInv", "ItmTsPressureValveDmgLoose", 0.2, 2 }, new object[] { "ItmSupplyKioskInv", "ItmTsPeroxideJetLoose", 0.25, 2 } })
         {
             var piles = new int[8];
