@@ -319,7 +319,7 @@ A nav console with one panel that holds more. Not from Polaris, but it takes Pol
 - **Modules are drawn at 80% of their usual size**, so more fit in view at once. A stock console's usual arrangement takes up under two thirds of the panel, and all twenty of the game's modules can be on it together. They work as they always do.
 - **Mount modules the usual way**: put them in the console's inventory, click a corner screw, and drag them from the tray. The console comes without any, and new ones wait in the tray.
 - **28 slots** for modules, where a stock console has 20.
-- **It takes a stock console's place**: the same 3x3 tiles, one seat, the same damage and repairs. It weighs 560 kg and draws 2.2 kW, a tenth more than a stock console's 2.0.
+- **It takes a stock console's place**: the same 3x3 tiles, one seat, the same damage and repairs. A worn one looks rubbed and grimy but whole; only a broken one is torn open. It weighs 560 kg and draws 2.2 kW, a tenth more than a stock console's 2.0.
 - **Sold** at the supply kiosks that sell the Course Plot module, about one restock in four, for a base price of 26,000. Polaris's trader does not sell it, and does not buy it. No shop sells a damaged one.
 - **Settings**, in the `Console` section. `WideModuleSize`: the size modules are drawn at, 80, 90 or 100 percent, if 80 is hard to read on your screen. When you next open the console its modules are arranged again to suit, each where it was beside the others. Drawn larger, fewer fit, and any with no room go to the tray. `WideConsole`: off, it is not sold, and any you have keep working.
 - **Before you remove the mod**, take the modules out and sell the console, as for the two-panel one.

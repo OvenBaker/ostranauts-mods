@@ -27,10 +27,12 @@ namespace Torchship
         internal readonly int Drawn;
         /// <summary>Of Polaris's make, as the stock console is, or another maker's.</summary>
         internal readonly bool Polaris;
+        /// <summary>It has pictures of its wear, which it wears through to while it works; one without wears through to its broken picture.</summary>
+        internal readonly bool HasWorn;
 
-        internal ConsoleKind(string name, string called, string shortly, int panels, int wide, int seats, int rackW, int rackH, double price, double mass, double power, string stock, string desc, int drawn = 100, bool polaris = true)
+        internal ConsoleKind(string name, string called, string shortly, int panels, int wide, int seats, int rackW, int rackH, double price, double mass, double power, string stock, string desc, int drawn = 100, bool polaris = true, bool hasWorn = false)
         {
-            Name = name; Called = called; Short = shortly; Panels = panels; Wide = wide; Seats = seats; RackW = rackW; RackH = rackH; Price = price; Mass = mass; Power = power; Stock = stock; Desc = desc; Drawn = drawn; Polaris = polaris;
+            Name = name; Called = called; Short = shortly; Panels = panels; Wide = wide; Seats = seats; RackW = rackW; RackH = rackH; Price = price; Mass = mass; Power = power; Stock = stock; Desc = desc; Drawn = drawn; Polaris = polaris; HasWorn = hasWorn;
         }
 
         /// <summary>The condition every form of it carries, by which stock jobs leave it alone and the game code knows it.</summary>
@@ -66,7 +68,7 @@ namespace Torchship
                     + "Its rack takes 64 modules. A module is on one panel, or loose in the rack. It comes without modules. New ones wait in the edit tray until they are mounted. "
                     + "Each panel can be given a name, on the plate at the top left, while the tray is open. It draws 4 kW, twice what a standard nav console does."),
             // The author's: "a single panel console that is just... bigger. Zoomed out, you can fit more modules. Not Polaris."
-            new ConsoleKind("TsStationNavWide", "Zhuangzi Wide Nav Console", "Wide Nav", panels: 1, wide: 3, seats: 1, rackW: 7, rackH: 4, price: 26000.0, mass: 560.0, power: 1.1, stock: null, drawn: 80, polaris: false,
+            new ConsoleKind("TsStationNavWide", "Zhuangzi Wide Nav Console", "Wide Nav", panels: 1, wide: 3, seats: 1, rackW: 7, rackH: 4, price: 26000.0, mass: 560.0, power: 1.1, stock: null, drawn: 80, polaris: false, hasWorn: true,
                 desc: "A nav console by Zhuangzi with one wide panel. Modules are drawn on it at four fifths of their usual size, so more of them are in view at once than on a standard nav console. "
                     + "It is Polaris-compatible and takes standard Polaris navigation modules. Its rack takes 28. "
                     + "It comes without modules. New ones wait in the edit tray until they are mounted. It draws 2.2 kW, a tenth more than a standard nav console."),

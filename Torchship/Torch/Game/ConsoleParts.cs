@@ -82,8 +82,9 @@ namespace Torchship
                 JsonItemDef si = fam.LikeItem[f];
                 string shape = (damaged ? "Dmg" : "") + (loose ? "Loose" : "");
                 int more = kind.Wide - si.nCols;
-                JsonCondOwner co = fam.Form(f, kind.Wide, si.aSocketAdds.Length / si.nCols, Picture(b, kind, shape), Picture(b, kind, shape + "n"), Picture(b, kind, loose ? "DmgLoose" : "Dmg"),
+                JsonCondOwner co = fam.Form(f, kind.Wide, si.aSocketAdds.Length / si.nCols, Picture(b, kind, shape), Picture(b, kind, shape + "n"), Under(b, kind, loose),
                     ConsoleModel.Widen(si.aSocketAdds, si.nCols, more), ConsoleModel.Widen(si.aSocketReqs, si.nCols + 2, more), ConsoleModel.Widen(si.aSocketForbids, si.nCols + 2, more));
+                if (kind.HasWorn && !loose && !damaged && Equipment.Art(kind.Def("Wornn") + ".png") != null) Equipment.WornNormal[co.strName] = Picture(b, kind, "Wornn");       // WornNormals: from half worn
                 co.mapPoints = ConsoleModel.Points(co.mapPoints, kind.Seats);
                 if (kind.Seats > 1) co.aInteractions = Uses(co.aInteractions, kind);
                 fam.Items[fam.Items.Count - 1].aLights = Lights(b, kind, si.aLights);
@@ -159,6 +160,13 @@ namespace Torchship
                 if (a != StockUse) does.Add(a);
                 else for (int seat = kind.Seats; seat > 0; seat--) does.Add(kind.UseAction(seat));
             return does.ToArray();
+        }
+
+        /// <summary>What a working form shows through its own picture as it wears: its worn picture if its kind has them, as CoolantParts.Form does it, otherwise the broken one.</summary>
+        private static string Under(FittingParts.Batch b, ConsoleKind kind, bool loose)
+        {
+            string worn = loose ? "WornLoose" : "Worn";
+            return Picture(b, kind, kind.HasWorn && Equipment.Art(kind.Def(worn) + ".png") != null ? worn : loose ? "DmgLoose" : "Dmg");
         }
 
         /// <summary>

@@ -30,7 +30,9 @@ All approved by the author, 28 December 2026, and all in `ConsoleModel.Kinds`. I
 | `Torch/Tests/ConsoleTests.cs`, `Tests/ConsoleTests.cs` | The rules; the definitions against the game's data. |
 | `Tests/WideRun.cs` | The console in use, on the game's own nav screen code. |
 
-**Pictures.** Nine files in `Torchship/res`, each 48 x 48, named as the two-panel console's are, with `Wide` for `2`. The scripts that draw them are in `art/tools/console-wide`: `build.py` writes to `art/out/console-wide`, using `console.py` and `seat.py`; `check.py` checks them against `res` and the game's own pictures. They are apart from `art/tools/console` because they were drawn another way.
+**Pictures.** Twelve files in `Torchship/res`, each 48 x 48, named as the two-panel console's are, with `Wide` for `2`, and three of its wear. The scripts that draw them are in `art/tools/console-wide`: `build.py` writes to `art/out/console-wide`, using `console.py` and `seat.py`; `worn.py`, run after it, draws the three of its wear; `check.py` checks them against `res` and the game's own pictures. They are apart from `art/tools/console` because they were drawn another way.
+
+**Wear.** A working one fades to `ItmTsStationNavWideWorn` as it wears (packed, `...WornLoose`), and a fitted one, on or off, takes the lighting map `...Wornn` above half worn and its own again below 0.4. That is the Great Gong's rule (`Torch/Game/WornNormals.cs`), for the author's reason: "I think a lot of our wear is too similar. It's always a hole or rip." Only a broken one shows the `Dmg` pictures. `hasWorn` in `ConsoleModel.Kinds` says so; the two-panel and tandem consoles have none and still wear through to their broken pictures.
 
 ## How the modules are made smaller
 
@@ -81,6 +83,7 @@ Read in the game's code or its files, and not run:
 Tested outside the game (`tools/torch-tests.sh`, `tools/torchship-tests.sh`):
 
 - The definitions: five forms with the stock console's tiles, points, jobs, damage and power, our figures, and the shops. Every test in the game's data takes it as it takes the stock console, but for the three behind the stock console's jobs and the Polaris trader's.
+- Wear: with the game's own check of damage, the fitted forms, on and off, take the worn lighting map and give it back at the right marks; packed and broken ones, and our other two consoles, never do. The pictures themselves are only checked by name.
 - The sums: sizes, 400 arrangements at random between sizes, and layouts written and read 200 times.
 - In use, on three sizes of screen: the game's own code loads, drags, tests, saves and switches consoles, with our hooks fitted to it. Unity's rectangles are stood in for, by its rules; the modules are a root and a `Container` with nothing working in them. All twenty stock modules are dragged on together from the tray, and each fits by the game's own test. They are the same after 60 more openings and closings. A module dropped on another or over the edge is refused. The size is changed seven times with modules in place. The screen goes between a stock, a two-panel, a tandem and a wide console 24 times, every way. A chip is moved between a wide and a stock console, both ways. A stock console gives the same rectangles, scales and layout with the hooks as without.
 
@@ -108,6 +111,7 @@ Nothing here has been seen in the game.
 11. Change crew member between this console and a stock one, both ways, then a two-panel one and a tandem. Modules are small on this one only.
 12. Take a chip from this console and mount it in a stock one, and back.
 13. Set `WideModuleSize` to 100, and open the console. The modules are full size, in the same order, and any with no room are in the tray. Then 90, and back to 80.
-14. Damage it, repair it, switch it off and on, uninstall and refit it. Every chip and place survives.
-15. The PDA's nav screen, a stock console and the ship editor are as before.
-16. Turn `WideConsole` off and restart. It is not sold, and one you own still works.
+14. Let one wear, or load an old one. It looks used and not torn, the change of lighting at half worn is not a jump, and the glow still lies on its screen and lamps.
+15. Damage it, repair it, switch it off and on, uninstall and refit it. Every chip and place survives.
+16. The PDA's nav screen, a stock console and the ship editor are as before.
+17. Turn `WideConsole` off and restart. It is not sold, and one you own still works.

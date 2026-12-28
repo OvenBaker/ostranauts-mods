@@ -1,4 +1,4 @@
-"""Check the painted pictures in art/out/console-wide without running the painter. Set GAME to the game's folder: they are compared with its own."""
+"""Check the painted pictures in art/out/console-wide without running the painters (build.py, then worn.py). Set GAME to the game's folder: they are compared with its own."""
 import os
 import sys
 from pathlib import Path
@@ -10,7 +10,7 @@ HERE = Path(__file__).resolve()
 OUT, RES = HERE.parents[2]/'out'/'console-wide', HERE.parents[3]/'res'
 STOCK = Path(os.environ['GAME'])/'Ostranauts_Data/StreamingAssets/images'
 NAME, GLOW = 'ItmTsStationNavWide', 'ItmLitTsStationNavWide'
-FORMS = ('', 'Dmg', 'Loose', 'DmgLoose')
+FORMS = ('', 'Dmg', 'Loose', 'DmgLoose', 'Worn', 'WornLoose')
 FLAT = (127, 127, 255)
 
 
@@ -30,7 +30,7 @@ def blocks(a):
 
 
 bad = []
-files = [NAME+f+n for f in FORMS for n in ('', 'n')] + [GLOW]
+files = [NAME+f+n for f in FORMS for n in ('', 'n') if f+n != 'WornLoosen'] + [GLOW]
 out = {f: read(OUT/(f+'.png')) for f in files}
 for f, a in out.items():
     if a.shape != (48, 48, 4):
@@ -40,13 +40,17 @@ for f, a in out.items():
 solid = {f: out[NAME+f][:, :, 3] > 0 for f in FORMS}
 if not np.array_equal(solid['Dmg'], solid['']):
     bad.append('damaged: not the fitted outline')
-if not np.array_equal(solid['DmgLoose'], solid['Loose']):
-    bad.append('the two packed forms differ in outline')
+if not np.array_equal(solid['Worn'], solid['']):
+    bad.append('worn: not the fitted outline')
+if any(not np.array_equal(solid[f], solid['Loose']) for f in ('DmgLoose', 'WornLoose')):
+    bad.append('the packed forms differ in outline')
 if (out[GLOW][:, :, 3] > 0)[~solid['']].any():
     bad.append('light outside the console')
 for f in FORMS:
     if not np.isin(out[NAME+f][:, :, 3], (0, 255)).all():
         bad.append(f'{f}: half-transparent pixels')
+    if f == 'WornLoose':
+        continue        # a packed one keeps its own normal map
     n = out[NAME+f+'n']
     if not (n[:, :, 3] == 255).all() or not (n[~solid[f]][:, :3] == FLAT).all():
         bad.append(f'{f}n: not opaque, or not flat outside')

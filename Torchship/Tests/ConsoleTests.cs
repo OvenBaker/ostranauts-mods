@@ -22,13 +22,15 @@ internal static partial class EquipmentTests
         internal double Price, Mass, Power;
         /// <summary>Not of Polaris's make, so not on its trader's list, nor something it buys.</summary>
         internal bool Zhuangzi;
+        /// <summary>It wears through to pictures of its wear, not to its broken ones.</summary>
+        internal bool HasWorn;
         internal string Nav { get { return "Itm" + Mark; } }
     }
     private static readonly NavKind[] NavKinds =
     {
         new NavKind { Mark = "TsStationNav2", Called = "Two-Panel Nav Console", Says = "2.5 kW", Stock = "1.0x0-2", Setting = "TwoPanel", Wide = 3, Seats = 1, RackW = 8, RackH = 4, Price = 38000.0, Mass = 650.0, Power = 1.25 },
         new NavKind { Mark = "TsStationNavTandem", Called = "Tandem Nav Console", Says = "4 kW", Stock = "1.0x1", Setting = "Tandem", Wide = 5, Seats = 2, RackW = 8, RackH = 8, Price = 72000.0, Mass = 1150.0, Power = 2.0 },
-        new NavKind { Mark = "TsStationNavWide", Called = "Zhuangzi Wide Nav Console", Says = "2.2 kW", Setting = "Wide", Zhuangzi = true, Wide = 3, Seats = 1, RackW = 7, RackH = 4, Price = 26000.0, Mass = 560.0, Power = 1.1 },
+        new NavKind { Mark = "TsStationNavWide", Called = "Zhuangzi Wide Nav Console", Says = "2.2 kW", Setting = "Wide", Zhuangzi = true, HasWorn = true, Wide = 3, Seats = 1, RackW = 7, RackH = 4, Price = 26000.0, Mass = 560.0, Power = 1.1 },
     };
 
     private static Dictionary<string, string> navBefore, navAfter;
@@ -164,8 +166,12 @@ internal static partial class EquipmentTests
             Check(n + ": named and described as itself", co.strNameFriendly.StartsWith(k.Called) && !string.IsNullOrEmpty(co.strNameShort) && co.strDesc != like.strDesc && co.strDesc.Contains("Polaris") == k.Zhuangzi && (!k.Zhuangzi || co.strDesc.Contains("Polaris-compatible") && co.strDesc.Contains("without modules")));
             string shape = (dmg ? "Dmg" : "") + (loose ? "Loose" : "");
             Func<string, string, bool> shows = (pic, s) => pic == (dll.GetManifestResourceNames().Contains(OurNav + s + ".png") ? OurNav : "ItmStationNav01") + s;
-            Check(n + ": our picture where there is one, otherwise the stock one of the same shape", shows(it.strImg, shape) && shows(it.strImgNorm, shape + "n") && shows(co.strPortraitImg, shape) && (string.IsNullOrEmpty(li.strImgDamaged) ? it.strImgDamaged == li.strImgDamaged : shows(it.strImgDamaged, loose ? "DmgLoose" : "Dmg")), it.strImg + " " + it.strImgNorm + " " + it.strImgDamaged);
+            Check(n + ": our picture where there is one, otherwise the stock one of the same shape", shows(it.strImg, shape) && shows(it.strImgNorm, shape + "n") && shows(co.strPortraitImg, shape) && (string.IsNullOrEmpty(li.strImgDamaged) ? it.strImgDamaged == li.strImgDamaged : shows(it.strImgDamaged, k.HasWorn ? (loose ? "WornLoose" : "Worn") : loose ? "DmgLoose" : "Dmg")), it.strImg + " " + it.strImgNorm + " " + it.strImgDamaged);
         }
+
+        Dictionary<string, string> normals = WornNormals(dll);
+        Check(k.HasWorn ? "worn, on or off, it takes the normal map of its worn picture; packed or broken, it keeps its own" : "worn, it wears through to its broken picture, as the stock one does, and keeps its normal map",
+            NavForms.All(f => { string to; bool has = normals.TryGetValue(OurNav + f, out to); return has == (k.HasWorn && (f == "" || f == "Off")) && (!has || to == OurNav + "Wornn"); }), Join(normals.Where(n => n.Key.StartsWith(OurNav, StringComparison.Ordinal)).Select(n => n.Key + " " + n.Value)));
 
         // The glow. The game asks LoadPNG for a light's picture (Item.SetData, DataHandler.GetMaterial), where Equipment.Picture answers for names of ours.
         JsonLight glow, stockGlow = DataHandler.dictLights["StationNav01"];
@@ -294,7 +300,7 @@ internal static partial class EquipmentTests
         const BindingFlags any = BindingFlags.Static | BindingFlags.NonPublic;
         IDictionary art = (IDictionary)equipment.GetField("art", any).GetValue(null);
         string glow = "ItmLit" + k.Mark + ".png";
-        string[] all = new[] { "", "Loose", "Dmg", "DmgLoose" }.SelectMany(s => new[] { OurNav + s + ".png", OurNav + s + "n.png" }).Concat(new[] { glow }).ToArray();
+        string[] all = new[] { "", "Loose", "Dmg", "DmgLoose" }.SelectMany(s => new[] { OurNav + s + ".png", OurNav + s + "n.png" }).Concat(new[] { "Worn", "Wornn", "WornLoose" }.Select(s => OurNav + s + ".png")).Concat(new[] { glow }).ToArray();
         foreach (string[] gone in new[] { all, new[] { glow }, new[] { OurNav + ".png" } })
         {
             foreach (string p in gone) art[p] = null;       // looked for, and not found

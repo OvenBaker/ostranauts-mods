@@ -4641,7 +4641,7 @@
    "form": "damaged",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "Keeps the installed outline; also blended over it as it wears."
+   "notes": "Keeps the installed outline."
   },
   {
    "file": "ItmTsStationNavWideDmgn",
@@ -4696,6 +4696,60 @@
    "placeholder": null,
    "art_priority": 1,
    "notes": "For damaged-loose."
+  },
+  {
+   "file": "ItmTsStationNavWideWorn",
+   "part": "Zhuangzi wide nav console, worn",
+   "milestone": 6,
+   "footprint_tiles": [
+    3,
+    3
+   ],
+   "pixels": [
+    48,
+    48
+   ],
+   "kind": "worn",
+   "form": "worn",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Laid over the fitted picture by the game as it wears. Still working: rubbed and grimed, with nothing broken."
+  },
+  {
+   "file": "ItmTsStationNavWideWornn",
+   "part": "Zhuangzi wide nav console, worn normal map",
+   "milestone": 6,
+   "footprint_tiles": [
+    3,
+    3
+   ],
+   "pixels": [
+    48,
+    48
+   ],
+   "kind": "normal",
+   "form": "worn",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Shown from half worn."
+  },
+  {
+   "file": "ItmTsStationNavWideWornLoose",
+   "part": "Zhuangzi wide nav console, worn and loose",
+   "milestone": 6,
+   "footprint_tiles": [
+    3,
+    3
+   ],
+   "pixels": [
+    48,
+    48
+   ],
+   "kind": "worn",
+   "form": "worn-loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Laid over the packed picture as it wears."
   },
   {
    "file": "ItmLitTsStationNavWide",
