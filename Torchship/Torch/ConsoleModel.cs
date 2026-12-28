@@ -68,10 +68,10 @@ namespace Torchship
                     + "Its rack takes 64 modules. A module is on one panel, or loose in the rack. It comes without modules. New ones wait in the edit tray until they are mounted. "
                     + "Each panel can be given a name, on the plate at the top left, while the tray is open. It draws 4 kW, twice what a standard nav console does."),
             // The author's: "a single panel console that is just... bigger. Zoomed out, you can fit more modules. Not Polaris."
-            new ConsoleKind("TsStationNavWide", "Zhuangzi Wide Nav Console", "Wide Nav", panels: 1, wide: 3, seats: 1, rackW: 7, rackH: 4, price: 26000.0, mass: 560.0, power: 1.1, stock: null, drawn: 80, polaris: false, hasWorn: true,
+            new ConsoleKind("TsStationNavWide", "Zhuangzi Wide Nav Console", "Wide Nav", panels: 1, wide: 3, seats: 1, rackW: 7, rackH: 4, price: 26000.0, mass: 560.0, power: 1.375, stock: null, drawn: 80, polaris: false, hasWorn: true,
                 desc: "A nav console by Zhuangzi with one wide panel. Modules are drawn on it at four fifths of their usual size, so more of them are in view at once than on a standard nav console. "
                     + "It is Polaris-compatible and takes standard Polaris navigation modules. Its rack takes 28. "
-                    + "It comes without modules. New ones wait in the edit tray until they are mounted. It draws 2.2 kW, a tenth more than a standard nav console."),
+                    + "It comes without modules. New ones wait in the edit tray until they are mounted. It draws 2.75 kW, over a third more than a standard nav console."),
         };
 
         internal const string FirstLayout = "NavModConfig";     // the game's own layout map: panel 1

@@ -35,7 +35,7 @@ A stray `TinkerTailor.dll.new` sits in `BepInEx/plugins`; BepInEx ignores it.
 
 ## Recent work to watch in play
 
-**Torchship 0.25.0, the Zhuangzi Wide Nav Console** (branch `torchships-wide-console`, from `torchships-ring` at 0.24.3, with `torchships-yards` (0.24.4) at 6594802 merged in; built 28 Dec 2026; **NOT installed, never seen in the game**). A nav console by another maker with one panel, its modules drawn at 80% so that more fit: 28 slots, a stock console's tiles and seat, 560 kg, 2.2 kW, $26,000, at the supply kiosks that sell the Course Plot module. The name, figures and pictures, those of its wear too, are the author's choice (28 Dec 2026). How the modules are made smaller, what was tested outside the game and what to check in play: `Torchship/docs/WIDE-CONSOLE.md`.
+**Torchship 0.25.0, the Zhuangzi Wide Nav Console** (branch `torchships-wide-console`, from `torchships-ring` at 0.24.3, with `torchships-yards` (0.24.4) at 6594802 merged in; built 28 Dec 2026; **NOT installed, never seen in the game**). A nav console by another maker with one panel, its modules drawn at 80% so that more fit: 28 slots, a stock console's tiles and seat, 560 kg, 2.75 kW, $26,000, at the supply kiosks that sell the Course Plot module. The name, figures and pictures, those of its wear too, are the author's choice (28 Dec 2026). How the modules are made smaller, what was tested outside the game and what to check in play: `Torchship/docs/WIDE-CONSOLE.md`.
 - *Waiting for the author:* leave to install. It carries the ring reactor of 0.24.3 and the info panel rows of 0.24.4, which are not installed either.
 - *Watch first:* whether 80% can be read on the author's screen, and whether the mouse on the map lands where it points.
 

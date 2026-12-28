@@ -14,9 +14,9 @@ The author asked for it: "What we don't have is a single panel console that is j
 | Tiles | 3 x 3 | 3 x 3 | 3 x 3 |
 | Base price | 26,000 | 38,000 | |
 | Mass | 560 kg | 650 kg | 500 kg |
-| Power | 2.2 kW | 2.5 kW | 2.0 kW |
+| Power | 2.75 kW | 2.5 kW | 2.0 kW |
 
-All approved by the author, 28 December 2026, and all in `ConsoleModel.Kinds`. It is sold at the supply kiosks that sell the stock Course Plot module (`Shop.NavModules`), about one restock in four (`Ordinary`), and nowhere else.
+All approved by the author, 28 December 2026, and all in `ConsoleModel.Kinds`. The power is the author's own figure: "It powers a lot more real estate." It is sold at the supply kiosks that sell the stock Course Plot module (`Shop.NavModules`), about one restock in four (`Ordinary`), and nowhere else.
 
 **Its maker.** It carries the game's own mark for a Zhuangzi thing, `IsZhuangzi`, in place of the stock console's `IsPolaris`. One rule in the game's data tells them apart: San Diego's Polaris trader buys only Polaris things, so not this. Every other test takes it as it takes a stock console.
 
