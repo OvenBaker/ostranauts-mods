@@ -12,6 +12,7 @@
 //
 //  - Torch/CruiseModel.cs: its sums: the thrust that holds the ship, the keys, the panel's layout. No game code.
 //  - Torch/Game/Cruise.cs: engaging, letting go, and each tick.
+//  - Torch/Game/AirAhead.cs: the air's push in the step to come, asked of Ad Aspera while its RealLift is on.
 //  - Torch/Game/CruiseChip.cs, CruisePanel.cs: the module as a thing, with its pictures (res/), and its panel.
 //
 // Requires Torchship, whose firing rates the torch steps set (Torchship.TorchLever), and so Ad Aspera, whose orbit work
@@ -32,7 +33,7 @@ namespace FlightPlan
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.flightplan";
-        public const string Version = "0.2.0";
+        public const string Version = "0.2.1";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Shops;

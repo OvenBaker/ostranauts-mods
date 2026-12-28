@@ -33,9 +33,9 @@ u is the velocity through the air, w its part across the hull, n that direction.
 - A ship let go and put out of play loses the push she had; the game would keep it on her for good.
 - Hold station beside a cloud city counts the air's push in advance. The cities go round Venus at 37 m/s and the game's air stands still, so a ship side on beside one meets about half a g (51 t) to 1.7 g (Air Racer).
 
-## With Cruise (Flight Plan 0.2.0, branch `torchships-yards`)
+## With Cruise (Flight Plan 0.2.1, branch `torchships-yards`)
 
-Its whole suite was run with RealLift on, 27 December 2026. It holds height and speed everywhere it did. Five of the 128 dive and climb checks fail on how hard the change of g is for the crew: four at 16x or in air already pulling 21 g, and one climb at 200 m/s at 16x that misses by a hair. A sixth fails because it expects a falling ship not to drift sideways, which with lift it does. A seventh wants a 1.1 t ship on rotors alone, engaged at 60 m/s and sinking, within a metre after half a minute: she is 6 m low then, 1 m at 45 s and exact from 90 s. Not changed here: Cruise belongs to that branch.
+Cruise 0.2.0 gave its order before this mod worked out the push, so it always planned on the last step's air. Seven checks of its suite failed with RealLift on (27 December 2026): five on how hard the change of g is for the crew, a 1.1 t ship 6 m low for a while, and a falling ship drifting sideways. From 0.2.1 it asks `RealLiftAir.Alone` or `Share` for the coming push first. **It finds `On`, `Felt`, `Alone` and `Share` by name: change those, or what they take, and change `FlightPlan/Torch/Game/AirAhead.cs` with them.** Its suite now runs with RealLift off and on and passes both. Two checks were wrong under real lift and were changed: a falling ship does drift sideways, and a 1.1 t ship on rotors alone is given 45 seconds to come back to her height, not 30, for the air can throw her a long way down first (she is still 6 m low at 30). What level flight takes is in `FlightPlan/docs/CRUISE.md`.
 
 ## Known and left
 

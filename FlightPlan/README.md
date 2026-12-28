@@ -2,7 +2,7 @@
 
 Two nav console modules. **Flight Plan** flies a short list of steps by the clock: turn, burn, wait, light the torch. **Cruise** holds a ship's altitude and airspeed in air. Not yet released.
 
-Version 0.2.0, for game version 1.1.0.13. Needs [Torchship](../Torchship/) 0.10.1 and [Ad Aspera Per Ostra](../AdAspera/) 0.14.1 or later.
+Version 0.2.1, for game version 1.1.0.13. Needs [Torchship](../Torchship/) 0.10.1 and [Ad Aspera Per Ostra](../AdAspera/) 0.14.1 or later.
 
 Flight Plan is a manual autopilot. It does not know where the ship is, where it is going or what is in the way, and it corrects nothing. If your ship has taken on cargo, the burn does less. If you were pointing the wrong way, you still are.
 
@@ -86,6 +86,7 @@ Hold a key down and it repeats; after two seconds the - and + go in the larger s
 - **SET and NOW:** what it is holding, and what you are doing. Off, SET is dashes. Both go by the same planet as Target Data. AIRSPEED is the part along the horizon, both what is set and what is so, since that is what it holds. Air Data and Target Data show your whole speed: the same in level flight, more while you climb or descend.
 - **The two bars** show the thrust it is using, forward or back and to the side, out from the middle. At the end of the bar is full thrust. A light ship on big rotors shows only a sliver.
 - **It keeps the ship's angle to the horizon** as it was when you engaged. Any angle will do.
+- **With Ad Aspera's `RealLift` on** the angle matters, because the hull and wings lift only while the nose is above the way you are going. Dead level, the thrust carries all the ship's weight. Pitch up a little before you press ENGAGE and the wings take some of it, and the bars get shorter. How much depends on the ship and the speed: in thick air a small ship with big wings wants about 10 degrees at 60 m/s but only 1 at 200, and past that the wings lift too hard and Cruise has to hold her down. Cruise never pitches the nose for you.
 - **Rotors or gas** as the engine mode on your console says. On gas it burns your tanks to stay up. Rotors need their electricity.
 - **Your throttle** stays where you set it, and does not limit Cruise.
 - **Not enough thrust?** It gives the altitude all it can, and the airspeed what is left. It says nothing about it: NOW does not reach SET. It does not let go either, and keeps trying. In air too thin for your rotors you sink until they bite, and if you get lighter or stronger it takes you back up by itself.

@@ -40,9 +40,12 @@ mono "$T/no-engine.exe" "$T/UnityEngine.CoreModule.dll"
 mono "$T/no-engine.exe" "$T/Unity.TextMeshPro.dll"
 DATA="$GAME/Ostranauts_Data/StreamingAssets/data"
 # Mono grumbles about each Unity routine there is no engine to answer. Each part of Cruise's flying is a run of its own, all at once.
+# Then each again with Ad Aspera's RealLift on; "lift" switches it on and off itself.
 parts=(places keys holding clocks changing weak jets wings company go saved)
+for p in "${parts[@]}"; do parts+=("$p-lift"); done
+parts+=(lift)
 for p in "${parts[@]}"; do
-  ( rc=0; mono "$T/cruise-tests.exe" "$DATA" "$p" > "$T/cruise-$p.log" 2> "$T/cruise-$p.noise" || rc=$?; echo $rc > "$T/cruise-$p.exit" ) &
+  ( rc=0; mono "$T/cruise-tests.exe" "$DATA" ${p/-/ } > "$T/cruise-$p.log" 2> "$T/cruise-$p.noise" || rc=$?; echo $rc > "$T/cruise-$p.exit" ) &
 done
 bad=0
 wait $first || bad=1
@@ -52,6 +55,7 @@ wait
 echo
 echo "Cruise"
 for p in "${parts[@]}"; do
+  case "$p" in *-lift) echo "With RealLift on: ${p%-lift}" ;; esac
   grep -aE '^[A-Z]|^ +(ok|FAIL|panel)|FAILED|all good' "$T/cruise-$p.log" | grep -avE '^(Your mono|The out of sync|When you update|Do not report|If you see)' | if [ "$p" = places ]; then cat; else sed -n '/a full console takes no more/,$p' | sed 1d; fi
   [ "$(cat "$T/cruise-$p.exit")" = 0 ] || { bad=1; grep -aA12 "Unhandled" "$T/cruise-$p.noise" || true; }
 done

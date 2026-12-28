@@ -180,7 +180,7 @@ namespace FlightPlan
             s.Levelling = c.Levelling;
             s.HadX = c.HadX;
             s.HadY = c.HadY;
-            CruiseOrder o = c.Off ? CruiseLaw.Fade(s) : CruiseLaw.Step(c.Set, s);
+            CruiseOrder o = AirAhead.On ? Ahead(c, ref s, body) : Order(c, s);
             c.Levelling = o.Levelling;
             at.vAccRCS = Vector2.zero;
             at.fA = 0f;
@@ -197,6 +197,44 @@ namespace FlightPlan
             Feel(c, s, (o.X * cos - o.Y * sin) * sure, (o.X * sin + o.Y * cos) * sure);
             if (!dead && jets > 0.0 && asked > 0.002) c.Jets += (Math.Max(0.02, Math.Min(5.0, (got / asked - rotors) / jets)) - c.Jets) * dt / (dt + 2.0);
             c.Last = o;
+        }
+
+        private static CruiseOrder Order(Cruising c, CruiseSight s) { return c.Off ? CruiseLaw.Fade(s) : CruiseLaw.Step(c.Set, s); }
+
+        /// <summary>
+        /// The order when the air answers to the thrust: the one that is right for the push it will itself bring about. The push is
+        /// guessed, an order worked out for it, and the guess put right by what that order would really bring, until they agree.
+        /// Each correction is stretched by how far the last one fell short, since in thick air and a long step the push gives way
+        /// almost as much as the thrust changes.
+        /// </summary>
+        private static CruiseOrder Ahead(Cruising c, ref CruiseSight s, BodyOrbit body)
+        {
+            Vector2 pull = CrewSim.system.GetGravAccel(body, c.Ship.objSS);
+            double inX = c.Ship.objSS.vAccIn.x * Metres, inY = c.Ship.objSS.vAccIn.y * Metres, x, y, wasX = 0.0, wasY = 0.0, stretch = 1.0, least = double.PositiveInfinity;
+            double cos = Math.Cos(s.Rot), sin = Math.Sin(s.Rot);
+            CruiseOrder best = Order(c, s);
+            if (!AirAhead.Push(c.Ship, s.Dt, s.HadX, s.HadY, pull, s.Spin, out x, out y)) return best;
+            for (int i = 0; i < 10; i++)
+            {
+                CruiseSight t = s;
+                t.AirX = x + inX;
+                t.AirY = y + inY;
+                t.PullX = pull.x * Metres + t.AirX;
+                t.PullY = pull.y * Metres + t.AirY;
+                CruiseOrder o = Order(c, t);
+                double px, py;
+                if (!AirAhead.Push(c.Ship, s.Dt, (o.X * cos - o.Y * sin) * s.Full, (o.X * sin + o.Y * cos) * s.Full, pull, s.Spin + (o.R + s.Twist) * s.Dt, out px, out py)) return best;
+                double dx = px - x, dy = py - y, off = dx * dx + dy * dy;
+                if (off < least) { least = off; best = o; s = t; }
+                if (off < 1e-6) break;
+                double ex = dx - wasX, ey = dy - wasY, change = ex * ex + ey * ey;
+                if (i > 0 && change > 0.0) stretch = Math.Max(0.1, Math.Min(20.0, -stretch * (wasX * ex + wasY * ey) / change));
+                wasX = dx;
+                wasY = dy;
+                x += stretch * dx;
+                y += stretch * dy;
+            }
+            return best;
         }
 
         /// <summary>Remembers what those aboard feel with this thrust: the sum the game takes for it.</summary>

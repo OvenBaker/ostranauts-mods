@@ -4,6 +4,17 @@ What changed for players in each version, newest first. For game version 1.1.0.1
 
 Nothing has been released yet.
 
+## 0.2.1
+
+Test build. Not released.
+
+**Cruise is ready for Ad Aspera 0.23.0's `RealLift`.** With that setting on, the air's push changes as the ship moves through it, and Cruise was always one step behind. Now it works out the push of the coming step first.
+
+- It is as gentle on the crew as with the setting off.
+- With the nose a few degrees up the wings carry part of the ship, and you see the thrust bars get shorter.
+- The setting can be switched in flight without a jolt.
+- With the setting off, nothing has changed.
+
 ## 0.2.0
 
 Test build. Not released.

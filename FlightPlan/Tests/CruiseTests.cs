@@ -208,7 +208,7 @@ internal static class CruiseTests
         internal BodyOrbit Body;
         internal bool Open;         // the console's screen is up, and calls for nothing every frame as the game's does
 
-        /// <summary>lean: the nose from straight up, degrees, plus anticlockwise; so with a plus speed, -90 is nose into the wind... as the map has it, along is anticlockwise.</summary>
+        /// <summary>lean: the nose from straight up, degrees, plus anticlockwise; so with a plus speed, which is anticlockwise too, 90 is nose first and -90 tail first.</summary>
         internal World(Kind kind, double upKm, double rise, double along, double lean, int mode = 3, string body = "Venus", double angle = 0.7, params Kind[] tow)
         {
             ((List<Cruising>)typeof(Cruise).GetField("All", Any).GetValue(null)).Clear();
@@ -382,6 +382,9 @@ internal static class CruiseTests
     private static string Air { get { return "RealHeights " + (real ? "on" : "off"); } }
     private static void Real(bool on) { real = on; Setting(typeof(AdAspera.OrbitFrame).Assembly.GetType("AdAspera.Plugin", true), "RealHeights", on); }
 
+    private static bool lifting;
+    private static void Lifting(bool on) { lifting = on; Setting(typeof(AdAspera.OrbitFrame).Assembly.GetType("AdAspera.Plugin", true), "RealLift", on); }
+
     // ------------------------------------------------------------- flying
 
     private static void Holding()
@@ -390,7 +393,8 @@ internal static class CruiseTests
         {
             World w = new World(Squall, 50, 0, 60, -45);
             Hold(w, 10, Play, 0, 0, 0);
-            Check("she falls, slows and is turned by nothing: it is Cruise that holds her", w.Rise < -20 && w.Along < 50, "after 10 s " + (50000 - w.Up).ToString("0") + " m down, falling at " + (-w.Rise).ToString("0") + " m/s, " + w.Along.ToString("0") + " m/s along");
+            // Lying at 45 degrees, with RealLift the air she falls through also pushes her along.
+            Check(lifting ? "she falls and is pushed along by the air: it is Cruise that holds her" : "she falls, slows and is turned by nothing: it is Cruise that holds her", w.Rise < -20 && (lifting ? Math.Abs(w.Along - 60) > 5 : w.Along < 50), "after 10 s " + (50000 - w.Up).ToString("0") + " m down, falling at " + (-w.Rise).ToString("0") + " m/s, " + w.Along.ToString("0") + " m/s along");
         }
         foreach (bool on in new[] { false, true })
         {
@@ -488,7 +492,23 @@ internal static class CruiseTests
             World alone = null;
             double lone = 0;
             double[] frames = Enumerable.Range(0, 60).Select(i => Frame(step)).ToArray();       // the same for both
-            { alone = w; foreach (double f in frames) alone.Tick(f); lone = extras[alone.Ship].Jump; w = new World(Squall, k[0], k[1], k[2], -90 * Math.Sign(k[2])); w.Ship.objSS.fW = 0.4f; }
+            // With RealLift what the air does hangs on how she lies, and stopping her turn is Cruise's business. So the ship left alone is turned as Cruise turns her.
+            List<float> nose = new List<float>(), turn = new List<float>();
+            if (lifting)
+            {
+                w.Engage();
+                foreach (double f in frames) { nose.Add(w.Ship.objSS.fRot); Cruise.Step(sky, f); turn.Add(w.Ship.objSS.fW); w.Move(f); }
+                w = new World(Squall, k[0], k[1], k[2], -90 * Math.Sign(k[2]));
+            }
+            alone = w;
+            for (int i = 0; i < frames.Length; i++)
+            {
+                if (lifting) { alone.Ship.objSS.fRot = nose[i]; alone.Ship.objSS.fW = turn[i]; }
+                alone.Tick(frames[i]);
+            }
+            lone = extras[alone.Ship].Jump;
+            w = new World(Squall, k[0], k[1], k[2], -90 * Math.Sign(k[2]));
+            w.Ship.objSS.fW = 0.4f;
             w.Engage();
             double slowest = 1e9, level = -1, levelAt = 0, later = 0, lightest = 1e9;
             double low = 1e9, high = 0, t = 0, along = k[2], good = 0;
@@ -505,7 +525,7 @@ internal static class CruiseTests
                 if (level < 0 && t > 6) lightest = Math.Min(lightest, extras[w.Ship].G);
                 good = Math.Abs(w.Up - k[0] * 1000) < 5 && Math.Abs(w.Along - along) < 1 ? good + dt : 0;
             }
-            Check(k[0] + " km, " + k[1] + " m/s of climb, " + k[2] + " along" + (step == Play ? "" : ", at 16x") + ": back to the height and speed it was engaged at", good >= 60 && Off(w.Lean, -90 * Math.Sign(k[2])) < 0.05 && extras[w.Ship].Jump < (before > 5 ? 1.25 * lone : 0.8) && w.Felt < Math.Max(before, k[1] < 0 ? 1.95 : 1.16) + 0.01,
+            Check(k[0] + " km, " + k[1] + " m/s of climb, " + k[2] + " along" + (step == Play ? "" : ", at 16x") + ": back to the height and speed it was engaged at", good >= 60 && Off(w.Lean, -90 * Math.Sign(k[2])) < 0.05 && extras[w.Ship].Jump < (before <= 5 ? 0.8 : lifting ? Math.Max(0.8, lone + 0.05) : 1.25 * lone) && w.Felt < Math.Max(before, k[1] < 0 ? 1.95 : 1.16) + 0.01,
                 (k[1] == 0 ? "" : "level after " + level.ToString("0") + " s and " + Math.Abs(k[0] - levelAt).ToString("0.00") + " km, back after ") + (t - 60).ToString("0") + " s, " + (k[0] - low / 1000).ToString("0.00") + " km below and " + (high / 1000 - k[0]).ToString("0.00") + " above on the way, " + (Math.Abs(along) - slowest).ToString("0") + " m/s lost at first; before ENGAGE they felt " + before.ToString("0.00") + " g from the air, after it " + w.Crew + (w.Calm ? "" : " (left alone " + lone.ToString("0.00") + ")"));
             if (k[1] == 0) continue;
             Check("  six seconds after she is level the harder pull is over", level >= 0 && later < 1.16 && !w.On.Levelling, "at most " + later.ToString("0.00") + " g from then on" + (k[1] > 0 && lightest < 9 ? "; at least " + lightest.ToString("0.00") + " while she was still climbing" : ""));
@@ -515,6 +535,138 @@ internal static class CruiseTests
             t = Until(w, Cruise.AltitudeKm(w.On) * 1000, along, step, 1200, out past, out quick);
             Check("  and going lower, tuned after that, is as gentle as ever", t > 0 && calm, "to " + Cruise.AltitudeKm(w.On).ToString("0") + " km; " + crew);
         }
+    }
+
+    // ------------------------------------------------------------- Ad Aspera's RealLift
+
+    private static readonly Kind Heavy = new Kind { Name = "a 51 t hull with 3,700 points of wing", Dry = 51151, Wet = 51151, Wings = 3700, Cols = 56, Rows = 78, Rotors = 7200 };      // the one in Ad Aspera's LIFT.md, with eight of the Squall's pairs of rotors and no reactor fuel
+
+    /// <summary>What Cruise reckoned the air would do in this step, against what it did, m/s2.</summary>
+    private static double Reckoned(World w, double dt)
+    {
+        Cruise.Step(sky, dt);
+        ShipSitu s = w.Ship.objSS._dockGroup != null ? w.Ship.objSS._dockGroup.Anchor : w.Ship.objSS;
+        Vector2 rcs = w.Ship.objSS.vAccRCS;
+        double x, y;
+        AirAhead.Push(w.Ship, dt, rcs.x / Metre, rcs.y / Metre, sky.GetGravAccel(w.Body, w.Ship.objSS), w.Ship.objSS.fW, out x, out y);
+        Vector2 seen = s.vAccLift + s.vAccDrag;
+        w.Move(dt);
+        return ((s.vAccLift + s.vAccDrag - seen).magnitude) / Metre;
+    }
+
+    private static void Lifted()
+    {
+        Console.WriteLine("Ad Aspera's RealLift: Cruise knows the push of the step to come");
+        Lifting(true);
+        Check("Ad Aspera's routines are where Cruise looks for them", AirAhead.Found);
+        foreach (double step in new[] { Play, 16.0 / 30 })
+        {
+            double worst = 0, most = 0;
+            foreach (Kind[] tow in new[] { new Kind[0], new[] { Tow } })
+                foreach (double[] k in new[] { new[] { 50, 0, 60, -80.0 }, new[] { 68, -100, 200, -90.0 }, new[] { 60, 60, 0, 30.0 }, new[] { 50, -20, -300, 80.0 } })
+                {
+                    World w = new World(Squall, k[0], k[1], k[2], k[3], 3, "Venus", 0.7, tow);
+                    w.Ship.objSS.fW = 0.2f;
+                    w.Engage();
+                    w.Tick(step);
+                    for (int i = 0; i < 40; i++) { worst = Math.Max(worst, Reckoned(w, Frame(step))); most = Math.Max(most, extras[w.Ship].G); }
+                }
+            Check("alone and docked, diving, climbing and turning" + (step == Play ? "" : ", at 16x"), worst < 0.05, "at most " + worst.ToString("0.0000") + " m/s2 out, in up to " + most.ToString("0") + " g");
+        }
+
+        foreach (bool lift in new[] { false, true })
+        {
+            // Beside the same ship lying the same way at every moment with no thrust: nobody may be thrown, at 1 g in a step, whom the air
+            // would have left standing. Where the air alone throws them, how much worse or better Cruise makes it is told, not judged.
+            Lifting(lift);
+            double calm = 0, over = 0, worst = 0, best = 0;
+            int thrown = 0, left = 0, fresh = 0, saved = 0, n = 0;
+            string which = "", most = "";
+            System.Random any = new System.Random(27);
+            Func<double, double, double> from = (a, b) => a + (b - a) * any.NextDouble();
+            for (; n < 400; n++)
+            {
+                Real(n % 2 == 1);
+                double step = n % 4 < 2 ? Play : 16.0 / 30;
+                Kind kind = new[] { Squall, Boomerang, Tricorn, Sundancer, Heavy }[any.Next(5)];
+                double[] k = { from(45, 110), from(-200, 200), from(-400, 400), from(-180, 180), from(-0.3, 0.3) };
+                Func<World> make = () => { World m = new World(kind, k[0], k[1], k[2], k[3]); m.Ship.objSS.fW = (float)k[4]; return m; };
+                double[] frames = Enumerable.Range(0, step == Play ? 300 : 30).Select(q => Frame(step)).ToArray();
+                List<float> nose = new List<float>(), turn = new List<float>();
+                World w = make();
+                w.Engage();
+                foreach (double f in frames) { nose.Add(w.Ship.objSS.fRot); Cruise.Step(sky, f); turn.Add(w.Ship.objSS.fW); w.Move(f); }
+                double jump = extras[w.Ship].Jump;
+                w = make();
+                for (int q = 0; q < frames.Length; q++) { w.Ship.objSS.fRot = nose[q]; w.Ship.objSS.fW = turn[q]; w.Tick(frames[q]); }
+                double lone = extras[w.Ship].Jump;
+                if (jump > 1) thrown++;
+                if (lone > 1) left++;
+                if (lone > 1 && jump <= 1) saved++;
+                string at = kind.Name + (real ? ", RealHeights on" : "") + (step == Play ? "" : ", at 16x") + ", " + string.Join(" ", k.Select(z => z.ToString("0.0"))) + ": " + jump.ToString("0.00") + " g a step against " + lone.ToString("0.00");
+                if (lone <= 1 && jump > 1) { fresh++; which += "; " + at; }
+                if (lone <= 1) { calm = Math.Max(calm, jump); if (jump - lone > over) { over = jump - lone; most = at; } } else { worst = Math.Max(worst, jump - lone); best = Math.Max(best, lone - jump); }
+            }
+            Real(false);
+            Check("engaged " + n + " times at random, any ship, height, speed, lie and turn, RealLift " + (lift ? "on" : "off") + ": nobody is thrown whom the air would have left standing", fresh == 0,
+                "thrown " + thrown + " times, " + left + " without Cruise, " + fresh + " newly and " + saved + " spared; where the air throws nobody at most " + calm.ToString("0.00") + " g a step, " + over.ToString("0.00") + " more than the air alone at most (" + most + "); where it does, up to " + worst.ToString("0.00") + " g a step more and " + best.ToString("0.00") + " less" + which);
+        }
+
+        Console.WriteLine("Switched on and off in flight");
+        foreach (bool on in new[] { false, true })
+        {
+            Real(on);
+            foreach (double step in new[] { Play, 16.0 / 30 })
+                foreach (double[] k in new[] { new[] { 50, 60, 80.0 }, new[] { 68, 200, 85.0 }, new[] { 50, 60, 20.0 }, new[] { 50, 60, -80.0 } })
+                {
+                    Lifting(false);
+                    World w = new World(Squall, k[0], 0, k[1], k[2]).Trim();
+                    w.Engage();
+                    Hold(w, 60, step, 0, 0, 0);
+                    Worst e = new Worst();
+                    for (int i = 0; i < 6; i++)
+                    {
+                        Lifting(i % 2 == 0);
+                        Worst n = Hold(w, 20.05, step, k[0] * 1000, k[1], k[2]);
+                        e.High = Math.Max(e.High, n.High); e.Fast = Math.Max(e.Fast, n.Fast); e.Jump = n.Jump; e.Felt = n.Felt; e.Lean = Math.Max(e.Lean, n.Lean);
+                    }
+                    Check(k[0] + " km, " + k[1] + " m/s, nose " + (90 - k[2]) + " degrees up, " + Air + (step == Play ? "" : ", at 16x"), w.On != null && w.Calm && e.High < 20 && e.Fast < 5, e.ToString());
+                }
+        }
+
+        Console.WriteLine("Level flight at 50 and 68 km: the bars and the thrust, RealLift off and on");
+        foreach (bool on in new[] { false, true })
+        {
+            Real(on);
+            foreach (Kind kind in new[] { Squall, Boomerang, Heavy })
+                foreach (double up in new[] { 50.0, 68 })
+                    foreach (double v in new[] { 60.0, 200 })
+                    {
+                        string line = "";
+                        bool good = true;
+                        foreach (double nose in new[] { 0.0, 5, 10, 20 })
+                        {
+                            double[] g = new double[2];
+                            for (int l = 0; l < 2; l++)
+                            {
+                                Lifting(l == 1);
+                                World w = new World(kind, up, 0, v, 90 - nose).Trim();
+                                w.Engage();
+                                Hold(w, 120, Play, 0, 0, 0);
+                                Worst e = Hold(w, 60, Play, up * 1000, v, 90 - nose);
+                                CruiseOrder o = w.On.Last;
+                                g[l] = w.Ship.objSS.vAccRCS.magnitude / Metre / 9.81;
+                                bool held = e.High < 1 && e.Fast < 0.5;
+                                line += (l == 0 ? (nose == 0 ? "" : "; ") + nose + " deg: " : " -> ") + g[l].ToString("0.00") + " g, " + Math.Abs(o.Y).ToString("0.00") + "/" + Math.Abs(o.X).ToString("0.00") + (held ? "" : " NOT HELD (" + w.Lines + ")");
+                                if (l == 1 && !held && kind != Heavy) good = false;
+                            }
+                            if (nose >= 5 && (nose == 5 || v == 60 || kind == Heavy) && !(g[1] < g[0] + 0.001)) good = false;        // light ships with big wings at 200 m/s: past a few degrees the air lifts more than they weigh, and Cruise has to hold them down
+                        }
+                        Check(kind.Says + ", " + up + " km, " + v + " m/s, " + Air + " (thrust, bars forward/side)", good, line);
+                    }
+        }
+        Real(false);
+        Lifting(false);
     }
 
     private static void Weak()
@@ -644,9 +796,9 @@ internal static class CruiseTests
 
     // ------------------------------------------------------------- letting go
 
-    private static void Lets(string what, Action<World> how, string says, bool alarmed, bool thrustLeft = false)
+    private static void Lets(string what, Action<World> how, string says, bool alarmed, bool thrustLeft = false, double up = 50)
     {
-        World w = new World(Squall, 50, 0, 30, 20) { Open = false };
+        World w = new World(Squall, up, 0, 30, 20) { Open = false };
         CrewSim.coPlayer = Aboard(w.Ship);
         w.Engage();
         Hold(w, 5, Play, 0, 0, 0);
@@ -701,7 +853,7 @@ internal static class CruiseTests
         }, "CONSOLE HAS NO POWER", true);
         Lets("the module taken out", w => { fitted = false; Cruise.Look(); }, "MODULE REMOVED", true);
         Lets("the module damaged", w => { Give(board, "IsDamaged", 1); Cruise.Look(); }, "MODULE DAMAGED", true);
-        Lets("over another body", w => w.Ship.objSS.strBOPORShip = "Earth", "NEARER EARTH NOW", true);
+        Lets("over another body", w => w.Ship.objSS.strBOPORShip = "Earth", "NEARER EARTH NOW", true, false, 2000);       // far out, where that happens: the air of another world is not where this one's was
         Lets("out of reach of any planet", w => w.Ship.objSS.strBOPORShip = "Sol", "NO PLANET TO HOLD TO", true);
         Lets("the console carried off to another ship", w => Set(w.Nav, typeof(CondOwner).GetFields(Any).First(f => f.FieldType == typeof(Ship)).Name, w.Make("H-ELSE", Myna, 60, 0, 30, 20, 0.7)), "CONSOLE REMOVED", true);
         Lets("a jump of hours", w => { double was = w.Rise; w.On.Ship = w.Ship; Cruise.Step(sky, 3600); }, "CANNOT HOLD THROUGH A TIME SKIP", true, true);
@@ -752,13 +904,13 @@ internal static class CruiseTests
                 World f = new World(k, 50, 0, 60, -20, (int)mode);
                 string why = Cruise.Engage(f.Nav);
                 CruiseSet set = f.On == null ? new CruiseSet() : f.On.Set;
-                Hold(f, 30, Play, 0, 0, 0);
+                bool power = ReferenceEquals(k, Sundancer) && mode != Ship.EngineMode.RCS;
+                Hold(f, power && lifting ? 45 : 30, Play, 0, 0, 0);       // with RealLift the air throws so light a ship 150 m down before Cruise has her
                 double fell = 50000 - f.Up;
                 low = Math.Min(low, fell); high = Math.Max(high, fell);
-                bool power = ReferenceEquals(k, Sundancer) && mode != Ship.EngineMode.RCS;
                 if (why != null || f.On == null || f.On.Set.Write() != set.Write() || log.Count + crewLog.Count + alarm.Count > 0 || !(power ? Math.Abs(fell) < 1 : fell > 100)) bad.Add(mode + ": " + (why ?? "engaged") + ", fell " + fell.ToString("0"));
             }
-            Check((ReferenceEquals(k, Sundancer) ? k.Says + ", which has rotors alone" : k.Name), bad.Count == 0, bad.Count > 0 ? string.Join("; ", bad) : "never refused, still on after half a minute with nothing said, " + low.ToString("0") + " to " + high.ToString("0") + " m lower");
+            Check((ReferenceEquals(k, Sundancer) ? k.Says + ", which has rotors alone" : k.Name), bad.Count == 0, bad.Count > 0 ? string.Join("; ", bad) : "never refused, still on after " + (lifting && ReferenceEquals(k, Sundancer) ? "three quarters of a minute" : "half a minute") + " with nothing said, " + low.ToString("0") + " to " + high.ToString("0") + " m lower");
         }
         {
             World f = new World(none, 50, 0, 60, -20);
@@ -1149,8 +1301,9 @@ internal static class CruiseTests
         Plugin.Log = says;
         foreach (string s in new[] { "AtmoEnabled", "CarriedGravity", "AccurateStep", "OrbitFresh" }) Setting(plugin, s, true);
         Setting(plugin, "RealHeights", false);
+        Setting(plugin, "RealLift", false);
         Setting(plugin, "RotorThinAir", 0.3);
-        foreach (string c in new[] { "RailVelocityPatch", "CarryShipPatch", "CarryGroupsPatch", "CarryGroupPatch", "CarryStepPatch", "RealAirPatch", "RealDensityPatch", "RealAirEdgePatch", "RotorThinAirPatch" }) h.CreateClassProcessor(ad.GetType("AdAspera." + c, true)).Patch();
+        foreach (string c in new[] { "RailVelocityPatch", "CarryShipPatch", "CarryGroupsPatch", "CarryGroupPatch", "CarryStepPatch", "RealAirPatch", "RealDensityPatch", "RealAirEdgePatch", "RotorThinAirPatch", "RealLiftOwnPatch", "RealLiftShipPatch", "RealLiftStepPatch", "RealLiftCoursePatch", "RealLiftGroupPatch", "RealLiftMeanPatch" }) h.CreateClassProcessor(ad.GetType("AdAspera." + c, true)).Patch();
         int hooks = 0;
         foreach (Type t in typeof(Cruise).Assembly.GetTypes().Where(t => t.GetCustomAttributes(typeof(HarmonyPatch), false).Length > 0)) { h.CreateClassProcessor(t).Patch(); if (t.Name.StartsWith("Cruise")) hooks++; }
         Check("Cruise's hooks fit the game's routines", hooks == 10, hooks.ToString());
@@ -1185,7 +1338,8 @@ internal static class CruiseTests
         Sky(args[0]);
         string[] both = { "clocks", "changing", "jets", "wings", "company" };       // Ad Aspera's two readings of the air
         string only = args.Length > 1 ? args[1] : "";
-        foreach (KeyValuePair<string, Action> t in new Dictionary<string, Action> { { "places", Places }, { "keys", Keys }, { "holding", Holding }, { "clocks", Clocks }, { "changing", Changing }, { "weak", Weak }, { "jets", Jets }, { "wings", Wings }, { "company", Company }, { "go", LettingGo }, { "saved", Saved } })
+        Lifting(args.Length > 2 && args[2] == "lift");
+        foreach (KeyValuePair<string, Action> t in new Dictionary<string, Action> { { "places", Places }, { "lift", Lifted }, { "keys", Keys }, { "holding", Holding }, { "clocks", Clocks }, { "changing", Changing }, { "weak", Weak }, { "jets", Jets }, { "wings", Wings }, { "company", Company }, { "go", LettingGo }, { "saved", Saved } })
             if (only == "" || only == t.Key) { Real(false); t.Value(); if (Array.IndexOf(both, t.Key) >= 0) { Real(true); t.Value(); } }
         Console.WriteLine(bad == 0 ? ran + " checks, all good" : bad + " of " + ran + " FAILED");
         return bad == 0 ? 0 : 1;

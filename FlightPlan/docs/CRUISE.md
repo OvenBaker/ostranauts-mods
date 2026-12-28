@@ -6,6 +6,7 @@ A second Polaris module in this mod, new in 0.2.0. It holds a ship at the altitu
 |---|---|
 | `Torch/CruiseModel.cs` | The sums: the thrust that holds her, the keys, the panel's layout. No game code |
 | `Torch/Game/Cruise.cs` | Engaging, letting go, each tick, the save, and the hooks |
+| `Torch/Game/AirAhead.cs` | The air's push in the step to come, under Ad Aspera's RealLift (0.2.1) |
 | `Torch/Game/CruiseChip.cs` | The module as a thing: definition, price, shops, pictures (`res/`) |
 | `Torch/Game/CruisePanel.cs` | The panel, made from Flight Dynamics' plate and Course Plot's keys |
 | `Tests/CruiseTests.cs` | Run by `tools/flightplan-tests.sh` |
@@ -85,6 +86,27 @@ Every tick, just before the game moves the solar system on, it reads what the sh
 - The easing works on what the crew feel, not on the thrust: the sum of thrust, lift and drag that the game itself uses in `Ship.Gravity`. So when the air changes the thrust answers at once.
 - The climb is held to what 20 seconds of the thrust to spare could stop. Without that a ship bobs at its ceiling.
 - The game puts a ship that is not thrusting on rails, where thrust does nothing; `CanFollowOrbit` and `LockToOrbit` are told no while it is on.
+
+### Under Ad Aspera's RealLift (0.2.1)
+
+With `RealLift` on, Ad Aspera works the air's push out as the ship takes the step, from the speed, the lie of the hull and the thrust it was just given. What the ship still carries from the last step is out of date. So before it gives an order, Cruise has Ad Aspera's own routines (`RealLiftAir.Alone`, or `Share` for docked ships) work out the push for the order it has in mind. It then corrects the order until the two agree, in ten rounds at most. The ship is left as she was found: only her lift and drag are written, and the step writes those again.
+
+- The routines are found by name. If Ad Aspera changes them, Cruise goes back to what the ship carries, as with RealLift off, and the check "Ad Aspera's routines are where Cruise looks for them" fails.
+- Its forecast agrees with the step to 0.00 m/s2 at 1x, in up to 17 g, and to 0.03 at 16x, in up to 9 g.
+- Switching the setting in flight costs about 1 mm of height at 1x and 0.2 m at 16x, and nothing is felt.
+- **The rule for the crew, checked with 400 random engagements** (five ships, 45 to 110 km, up to 200 m/s up or down and 400 along, any lie, spinning or not), RealLift off and on. Each is flown beside the same ship turned the same way with no thrust. Nobody is knocked down whom the air would have left standing, and where the air alone knocks nobody down, Cruise adds at most 0.19 g a step.
+- **Stopping a spin in hard air is felt.** In air pulling 21 g, a ship spinning at 23 degrees a second changes by 1.4 g a step once Cruise has stopped the spin, and by 0.4 if she is left tumbling. That is the air on a hull that no longer turns, not the thrust: with no thrust and the same turning it is also 1.4.
+
+**What it does to level flight,** at 60 m/s and 50 km with `RealHeights` off, in g of thrust, RealLift off and then on. No reactor fuel aboard, so dry and wet mass are the same.
+
+| Nose up | Squall, 5.8 t dry and wet | Boomerang, 2.9 t dry and wet | A 51 t hull, 3,700 points of wing |
+|---|---|---|---|
+| 0 degrees | 0.74, 0.88 | 0.48, 0.88 | 0.88, 0.88 |
+| 5 | 0.79, 0.56 | 0.58, 0.41 | 0.88, 0.86 |
+| 10 | 0.90, 0.29 | 0.77, 0.20 | 0.90, 0.82 |
+| 20 | 1.22, 0.48 | 1.24, 0.90 | 0.97, 0.73 |
+
+Nose level it takes more thrust than before, for the game lifts a level nose and RealLift does not. At 200 m/s in the same air the light ships want their nose only a degree or so up: at 10 degrees the Squall is lifted so hard that it takes 6.2 g to hold her down (5.5 with RealLift off). The heavy hull is best at about 12 degrees, 0.5 g for 2.7. In thin air every ship wants more: with `RealHeights` on, at 68 km and 200 m/s, the Squall is best at about 21 degrees. `tools/flightplan-tests.sh` prints the whole table.
 
 On a game update look again at `Ship.Maneuver`, `StarSystem.UpdateShip`, `DockGroup`'s lift and drag, `Ship.Gravity` (the knock-down), `GUIFFWD.GetCollisionInfo` and `SetSlider`.
 
