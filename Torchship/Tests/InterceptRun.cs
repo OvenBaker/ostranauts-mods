@@ -54,6 +54,9 @@ internal static class InterceptRun
     private static double mass, limitG, coast, rcs = 6.7e-12, gas;
     private static bool fitted = true, ring, rail;        // ring, rail: the ship has the Valadares ring reactor or the beamline, not the two lasers and two feeders
     private static UnityEngine.UI.Slider limitSlide;
+    private static bool opened;                                 // the sliders are the engine's own, not stood in for
+    private static int warned;                                  // messages shown at the console
+    private static System.Collections.IEnumerator waiting;      // what the console has asked the engine to do later
 
     private static class Stubs
     {
@@ -62,10 +65,21 @@ internal static class InterceptRun
         internal static bool Yes(ref bool __result) { __result = true; return false; }
         internal static bool Mass(ref double __result) { __result = mass; return false; }
         internal static bool Limit(ref double __result) { __result = limitG; return false; }
-        internal static bool Slide(UnityEngine.UI.Slider __instance, ref float __result) { __result = ReferenceEquals(__instance, limitSlide) ? 0.5f : (float)coast; return false; }
+        internal static bool Slide(UnityEngine.UI.Slider __instance, ref float __result) { if (opened) return true; __result = ReferenceEquals(__instance, limitSlide) ? 0.5f : (float)coast; return false; }
         internal static bool Jets(ref double __result) { __result = rcs; return false; }
         internal static bool Gas(ref double __result) { __result = gas; return false; }
         internal static bool Use(float fMassNeeded, ref float __result) { gas -= fMassNeeded; __result = fMassNeeded; return false; }
+        /// <summary>The engine's Slider.Set without its drawing: kept within the ends, and told of only if it changed.</summary>
+        internal static bool Put(UnityEngine.UI.Slider __instance, float input, bool sendCallback, ref float ___m_Value)
+        {
+            float v = Mathf.Clamp(input, __instance.minValue, __instance.maxValue);
+            if (v == ___m_Value) return false;
+            ___m_Value = v;
+            if (sendCallback) __instance.onValueChanged.Invoke(v);
+            return false;
+        }
+        internal static bool Warned() { warned++; return false; }
+        internal static bool Later(System.Collections.IEnumerator routine) { waiting = routine; return false; }
         internal static bool Unfitted(ref bool __result) { __result = false; return fitted; }
     }
     private static void Stub(Harmony h, Type t, string name, string with, Type[] args = null)
@@ -425,6 +439,83 @@ internal static class InterceptRun
         At(Epoch);
     }
 
+    /// <summary>What the console asked for later, done: half a second's wait and then the plot.</summary>
+    private static void HalfASecond() { System.Collections.IEnumerator w = waiting; waiting = null; while (w != null && w.MoveNext()) { } }
+
+    /// <summary>The nav console opened anew: its sliders at the ends they are made with, and the crosshair on the sun until something is picked.</summary>
+    private static void Open(string limit, string share, string top)
+    {
+        console = Alive<NavModCoursePlot>();
+        Set(console, "COSelf", us.aNavs[0]); Set(console, "_guiOrbitDraw", Alive<GUIOrbitDraw>());
+        Dictionary<string, string> kept = new Dictionary<string, string> { { "fCrsLim", limit }, { "fCrsCoast", share }, { "fCrsLimMax", top } };
+        Set(console, "dictPropMap", kept);
+        MethodInfo moved = AccessTools.Method(typeof(NavModCoursePlot), "OnDriftSliderChanged");
+        NavModCoursePlot plot = console;
+        Func<UnityEngine.UI.Slider> slider = () =>
+        {
+            UnityEngine.UI.Slider s = Alive<UnityEngine.UI.Slider>();
+            Set(s, "m_MinValue", 0f); Set(s, "m_MaxValue", 1f); Set(s, "m_Value", 1f);
+            s.onValueChanged = new UnityEngine.UI.Slider.SliderEvent();
+            s.onValueChanged.AddListener(v => moved.Invoke(plot, new object[] { 0 }));       // as NavModCoursePlot.Awake does
+            return s;
+        };
+        console.slidCrsLim = slider(); Set(console, "slidCrsCoast", slider());
+        GUIOrbitDraw.CrossHairTarget = new NavPOI(0.0, 0.0);
+        opened = true; warned = 0; waiting = null;
+        AccessTools.Method(typeof(NavModCoursePlot), "Init").Invoke(console, null);
+        Set(console, "Modstate", Enum.Parse(Field(typeof(NavModBase), "Modstate").FieldType, "Enabled"));
+    }
+
+    private static void Opened()
+    {
+        Console.WriteLine("The console opened during a course");
+        MethodInfo hears = AccessTools.Method(typeof(NavModCoursePlot), "OnNavModMessage");
+        Action update = () => hears.Invoke(console, new object[] { NavModMessageType.UpdateUI, null });
+        UnityEngine.UI.Slider share = null;
+        try
+        {
+            Scene(Epoch, () => Round("Mars", 400000, 4.0), () => Round("Mars", 60000, 1.0), 119, 10000, 42000, 1.0, 0.8);
+            NavData route = Plot();
+            Check("there is a course to fly", route != null && ReferenceEquals(us.shipScanTarget, them));
+            if (route == null) return;
+            us.objSS.NavData = route;
+            ShipSitu goal = us.shipSituTarget;
+            Func<bool> left = () => ReferenceEquals(console.NavPlan, route) && ReferenceEquals(us.objSS.NavData, route) && ReferenceEquals(us.shipScanTarget, them) && ReferenceEquals(us.shipSituTarget, goal);
+            Func<string> saw = () => (waiting == null ? "" : "a plot is started; ") + (console.NavPlan == null ? "no plan; " : ReferenceEquals(console.NavPlan, route) ? "" : "another plan; ") + (us.shipScanTarget == null ? "no target ship; " : "") + warned + " messages";
+            Action flown = () => { us.shipScanTarget = them; us.shipSituTarget = goal; console.NavPlan = route; warned = 0; };
+
+            Open("0.7", "0.6", "1");
+            share = (UnityEngine.UI.Slider)Field(typeof(NavModCoursePlot), "slidCrsCoast").GetValue(console);
+            bool none = waiting == null;
+            HalfASecond();
+            Check("opening it plots nothing: the course flown is the plan shown, the ship keeps its target, and nothing is said", none && left() && warned == 0, saw());
+            Check("  the sliders are where they were left", console.slidCrsLim.value == 0.7f && share.value == 0.6f);
+
+            Open("0.7", "0.6", "0.5");
+            HalfASecond();
+            flown();
+            update();
+            none = waiting == null;
+            HalfASecond();
+            Check("nor does the torch safety bringing the limiter down at the first update", none && left() && warned == 0 && console.slidCrsLim.value == 0.5f, saw());
+
+            flown();
+            GUIOrbitDraw.CrossHairTarget = Point(them);
+            share = (UnityEngine.UI.Slider)Field(typeof(NavModCoursePlot), "slidCrsCoast").GetValue(console);
+            share.value = 0.9f;
+            none = waiting == null;
+            HalfASecond();
+            NavData made = console.NavPlan;
+            Check("a slider moved by the player plots again, as before", !none && made != null && !ReferenceEquals(made, route) && ReferenceEquals(us.objSS.NavData, route), saw());
+            ((Dictionary<string, string>)Field(typeof(NavModCoursePlot), "dictPropMap").GetValue(console))["fCrsLimMax"] = "0.3";
+            update();
+            none = waiting == null;
+            HalfASecond();
+            Check("  and so does a lower limit on a plan not being flown", !none && console.NavPlan != null && !ReferenceEquals(console.NavPlan, made), saw());
+        }
+        finally { opened = false; waiting = null; }
+    }
+
     // ------------------------------------------------------------- what must not change
 
     private static string Written(NavData route)
@@ -493,8 +584,11 @@ internal static class InterceptRun
         Stub(stubs, typeof(Ship), "get_NavPlayerManned", "Yes"); Stub(stubs, typeof(Ship), "IsStation", "No"); Stub(stubs, typeof(Ship), "get_SkilledPilot", "Yes"); Stub(stubs, typeof(Ship), "get_IsAIShip", "Yes");
         foreach (string s in new[] { "get_Mass", "get_MassWithDockedShips" }) Stub(stubs, typeof(Ship), s, "Mass");
         Stub(stubs, typeof(Ship), "get_RCSAccelMax", "Jets"); Stub(stubs, typeof(Ship), "GetRCSRemain", "Gas"); Stub(stubs, typeof(Ship), "RemoveGasMass", "Use");
-        Stub(stubs, typeof(GUIOrbitDraw), "ClearDebugDraws", "Skip"); Stub(stubs, typeof(GUIOrbitDraw), "CGClampWarning", "Skip", new[] { typeof(string), typeof(bool) });
+        Stub(stubs, typeof(GUIOrbitDraw), "ClearDebugDraws", "Skip"); Stub(stubs, typeof(GUIOrbitDraw), "CGClampWarning", "Warned", new[] { typeof(string), typeof(bool) });
         Stub(stubs, typeof(UnityEngine.UI.Slider), "get_value", "Slide");
+        Stub(stubs, typeof(UnityEngine.UI.Slider), "UpdateVisuals", "Skip");
+        Stub(stubs, typeof(UnityEngine.UI.Slider), "Set", "Put"); Stub(stubs, typeof(MonoBehaviour), "StartCoroutine", "Later", new[] { typeof(System.Collections.IEnumerator) });
+        Stub(stubs, typeof(NavModCoursePlot), "UpdateUI", "Skip");
         Stub(stubs, typeof(TorchLimiter), "PlanG", "Limit"); Stub(stubs, typeof(TorchDrive), "Count", "Skip"); Stub(stubs, typeof(Pilot), "Showing", "Yes");
         CrewSim.bPoolShipUpdates = true;
 
@@ -503,13 +597,14 @@ internal static class InterceptRun
         Pilot.Install(mods);
         Dictionary<string, string> without = Fixed();
         Intercept.Install(mods);
+        CourseOpen.Install(mods);
         Dictionary<string, string> with = Fixed();
         Console.WriteLine("Targets that are not flying free");
         foreach (string k in without.Keys) Check("a course to " + k + " is the one plotted before, to the last figure", without[k] != "none" && with[k] == without[k], without[k] == "none" ? "no course" : "");
         stubs.Patch(AccessTools.Method(typeof(TargetPath), "Moves"), new HarmonyMethod(typeof(Stubs).GetMethod("Unfitted", Any)));
 
         string only = args.Length > 1 ? args[1] : "";
-        foreach (KeyValuePair<string, Action> t in new Dictionary<string, Action> { { "recorded", Recorded }, { "others", Others }, { "course", OnCourse }, { "ring", Ringed }, { "rail", Railed }, { "orbits", Orbits }, { "slider", Slider }, { "jets", Jets }, { "shown", Shown }, { "oddly", Oddly } })
+        foreach (KeyValuePair<string, Action> t in new Dictionary<string, Action> { { "recorded", Recorded }, { "others", Others }, { "course", OnCourse }, { "ring", Ringed }, { "rail", Railed }, { "orbits", Orbits }, { "slider", Slider }, { "jets", Jets }, { "shown", Shown }, { "oddly", Oddly }, { "opened", Opened } })
             if (only == "" || only == t.Key) t.Value();
         Console.WriteLine(bad == 0 ? "All " + ran + " interception checks passed." : bad + " of " + ran + " interception checks FAILED.");
         return bad == 0 ? 0 : 1;

@@ -35,7 +35,7 @@ namespace Torchship
     {
         public const string Guid = "com.badmojo.ostranauts.torchship";
         public const string Title = "Torchship";
-        public const string Version = "0.25.1";
+        public const string Version = "0.25.2";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> TraceTorch, NewTorch, TorchPanelOn, TorchLiner, TorchRates, TorchNoWake;
@@ -160,6 +160,7 @@ namespace Torchship
             TorchSwitch.Install(harmony);
             Pilot.Install(harmony);
             Intercept.Install(harmony);
+            CourseOpen.Install(harmony);
             foreach (Type type in AccessTools.GetTypesFromAssembly(typeof(Plugin).Assembly))
             {
                 if (type.GetCustomAttributes(typeof(HarmonyPatch), false).Length == 0) continue;

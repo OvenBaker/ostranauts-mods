@@ -4,6 +4,12 @@ What changed for players in each version, newest first. For game version 1.1.0.7
 
 Nothing has been released yet.
 
+## 0.25.2
+
+Test build. Not released. Needs Ad Aspera 0.15.0.
+
+- **Opening the nav console during a course no longer plots a new one by itself.** The game took its own sliders being put back where you left them for you moving them, and half a second later plotted to the sun. Usually you were only told there was no valid course, but the autopilot lost its target. If another of your crew was at the console when the course ended, it could set off for the sun. Moving a slider yourself plots again as before.
+
 ## 0.25.1
 
 Test build. Not released. Needs Ad Aspera 0.15.0.
