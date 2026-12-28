@@ -13,7 +13,8 @@ Test build. Not released. Needs Ad Aspera 0.15.0.
 - **It heats its room.** What it takes out of the coils goes into the salt and from there into the air. Give the room wall coolers and radiators to match.
 - **Reactor overheat alarm.** If the room, the salt or the coils get too hot you are warned as you are of a collision, wherever you are on the ship, and time goes back to normal. What to do about it is up to you. No time can be skipped while it is on, and a skip that would run into it stops there. If the coils warm too far, or the power goes, the field is lost and the coils, the banks and the metering block are damaged.
 - **Liquid deuterium**, its second fuel, and a large vacuum flask to keep it in: 6,500 kg, $9,600 empty, no power needed. Refuel kiosks sell the fuel wherever they sell heavy water. A little of it always boils off, 65 kg a day from each tank. Less is lost while the ring runs, because it burns that vapour first. The ring does not burn heavy water, and heavy water cannot be turned into it.
-- Sold only at the faction kiosk at Tharsis Landing on Mars.
+- **Sold only at the faction kiosk at Tharsis Landing on Mars.** About one restock in four brings a whole one: the ring, two circulation pumps, two field banks and the metering block, each to be bought by itself. Spare pumps, banks and metering blocks come separately, and there is always a deuterium tank. The cryo pumps are the game's own, sold where they always were.
+- **The Great Gong comes whole too.** On about one restock in four the faction kiosk at Ceres has a complete seven-section rail: breech, six rail sections, crossing and chamber. Before, you could never find all of it in one visit. The spare parts turn up as often as they did.
 
 ## 0.24.0
 

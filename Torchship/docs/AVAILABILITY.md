@@ -63,7 +63,7 @@ The part is changed in that copy, before anything aboard exists. The item keeps 
 
 Huygens Drydock's two counters (0.22.0) are not in the tables here. Their goods are fixed lists of our own, always in stock: `YARDS.md`.
 
-Every figure is a placeholder for the author, all in `Torch/AvailabilityModel.cs`. In 0.17.0 they follow one scale, the author's (25 December 2026) from the stock game's own chance-based sellers, as the share of restocks with at least one at each of a part's own shops (`Everyday`, `Ordinary`, `Specialist`, `DamagedCommon`, `DamagedRare`):
+Every figure is a placeholder for the author, all in `Torch/AvailabilityModel.cs`, but for the two whole reactors and the deuterium tank, which are the author's (28 December 2026). In 0.17.0 they follow one scale, the author's (25 December 2026) from the stock game's own chance-based sellers, as the share of restocks with at least one at each of a part's own shops (`Everyday`, `Ordinary`, `Specialist`, `DamagedCommon`, `DamagedRare`):
 
 | Kind | Share of restocks | Parts |
 |---|---|---|
@@ -147,9 +147,14 @@ So a player who buys at K-Leg's Scrap Kiosk and the furnishings kiosks, and not 
 | Atmosphere scoop | supply x16, furnishings x8: 13-16% | only at the atmospheric docks: the supply kiosks of Long Beach Terminal, Cloudbreak and Porto do Encantado 18-20%, the Kang trader at the San Diego Mall 20% |
 | Damaged atmosphere scoop | K-Leg scrap 5% | only the Aerostat scrap kiosk (Cloudbreak, Porto do Encantado) 3% |
 | Air Data module (0.23.0; before that Flight Plan sold it) | not made | the 16 supply kiosk lists that sell the stock Course Plot module, and the Polaris trader at the San Diego Mall: 50% |
-| Rail reactor: breech, crossing, chamber (0.18.0) | not made | only the railgun's seller, the CCRE faction kiosk (`ItmFactionKioskBCRSInv`), 27% each, each on a line of its own |
-| Rail section (0.18.0) | not made | the same, 50%, one to four at a time |
+| Rail reactor, whole (0.24.1) | not made | only the railgun's seller, the CCRE faction kiosk (`ItmFactionKioskBCRSInv`), 27%: breech, six sections, crossing and chamber, on one line |
+| Rail reactor, spare breech, crossing, chamber (0.18.0) | not made | the same, 27% each, each on a line of its own |
+| Rail section, spare (0.18.0) | not made | the same, 50%, one to four at a time |
 | Damaged rail reactor parts (0.18.0) | not made | nowhere (the author: "It won't be at OKLG") |
+| Ring reactor, whole (0.24.1) | not made | only its maker's home, the faction kiosk at Tharsis Landing (`ItmFactionKioskMTRSInv`), 27%: the ring as four sections with its manual, two pumps, two banks and the metering block, on one line |
+| Ring reactor, spare pumps and banks; spare metering block (0.24.1) | not made | the same, 50% each, one or two at a time; 27% |
+| Deuterium tank (0.24.1) | not made | the same, always one |
+| Damaged ring reactor parts and deuterium tank (0.24.1) | not made | nowhere |
 | Jiko, the five heaters (0.19.0) | not made | the 13 furnishings kiosk lists with an S-Lift, K-Leg's too: Jiko, Barrel Heater, Heater Module, Compressore 27% each; Kiln, Orochi 12% each |
 | The other jets for hot gas (0.19.0) | not made | the 10 furnishings kiosk lists with a CL-03: Saetta N, Saetta S 27% each; Serenade, Nue, Nue Pro, Shire 12% each |
 | Damaged jets for hot gas and heaters (0.19.0) | not made | K-Leg scrap 10% each of those at 27% and the Cob, 3% of those at 12% |

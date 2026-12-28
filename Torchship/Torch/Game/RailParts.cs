@@ -17,6 +17,7 @@ namespace Torchship
         /// <summary>How far the pumps built into the chamber have got: 0 full of air, 1 nothing left. The chamber's own space, and the rail's bore.</summary>
         internal const string ChamberDrawn = "StatTsRailChamberDrawn", BoreDrawn = "StatTsRailBoreDrawn";
         internal const string Standing = "TIsTsRailStanding";           // a fitted breech, section or crossing, working or not
+        internal const string Plant = "ItmTsRailPlant";                 // a whole one, as its maker sells it: a list
         private const string WellAdds = "TILTsRailWellAdds", CrossAdds = "TILTsRailCrossAdds", Socket = "TILFusionReactorCoreFixtureAdds";
         private const string Core = "IsFusionReactorCore", CoreModule = "IsFusionCoreModule";
 
@@ -71,6 +72,8 @@ namespace Torchship
                 + " in the middle. A longer rail gives a little more thrust from the same fuel. The worst section holds back the rest. It stands on the deck and blocks the way.");
             if (why == null) why = Piece(b, RailFigures.Crossing, CrossingMark, 3, 1, 3, 1, RailFigures.SectionBill,
                 "A length of the rail of the " + RailName.Full + " under a grating that crew can walk over. The rail needs one and only one, and it goes in the middle; a rail with an even number of sections takes it in either of the two middle places. In all else it is a " + RailName.Section + ".");
+            // A whole one of the standard length, as the maker's kiosk sells it.
+            b.Loot[Plant] = new Loot { strName = Plant, strType = "item", aCOs = new string[0], aLoots = new[] { "ItmTsRailBreechLoose=1.0x1", "ItmTsRailSectionLoose=1.0x" + (RailModel.Standard - 1), "ItmTsRailCrossingLoose=1.0x1", "ItmTsRailChamberLoose=1.0x1" } };
             return why;
         }
 

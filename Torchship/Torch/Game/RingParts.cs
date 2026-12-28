@@ -24,7 +24,7 @@ namespace Torchship
         internal const string Standing = "TIsTsRingStanding", PartStanding = "TIsTsRingPartStanding";      // a fitted ring; a fitted pump, bank or metering block. Working or not
         internal const string Idle = "TIsTsRingIdle", Readable = "TIsTsRingBook", Manual = "ItmTsRingManual";
         /// <summary>The working form, the section, and the shops' lists for a new ring and for its section with the manual in it.</summary>
-        internal const string Fitted = "ItmTsRingOff", Loose = "ItmTsRingLoose", NewSet = "ItmTsRingSet", WithBook = "ItmTsRingBooked";
+        internal const string Fitted = "ItmTsRingOff", Loose = "ItmTsRingLoose", NewSet = "ItmTsRingSet", Plant = "ItmTsRingPlant", WithBook = "ItmTsRingBooked";
         internal const string Power = "TsRing";
         private const string GrateAdds = "TILTsRingGrateAdds", WellAdds = "TILTsRingWellAdds", FootAdds = "TILTsRingFootAdds", PartForbids = "TILTsRingPartForbids", Socket = "TILFusionReactorCoreFixtureAdds";
         private const string Core = "IsFusionReactorCore";
@@ -137,6 +137,10 @@ namespace Torchship
             // A new ring: four sections, the manual in the pocket of the first. The game itself puts a nested list's later things into its earlier ones.
             b.Loot[NewSet] = new Loot { strName = NewSet, strType = "item", aCOs = new string[0], aLoots = new[] { WithBook + "=1.0x1", Loose + "=1.0x" + (RingFigures.Sections - 1) } };
             b.Loot[WithBook] = new Loot { strName = WithBook, strType = "item", aCOs = new[] { Loose + "=1.0x1", Manual + "=1.0x1" }, aLoots = new string[0], bNested = true };       // the manual: RingManual.cs, in the same batch
+
+            // And a whole plant, as its maker's kiosk sells it: that ring and what stands round it. The cryo pumps are the game's own and sold elsewhere.
+            b.Loot[Plant] = new Loot { strName = Plant, strType = "item", aCOs = new string[0], aLoots = new[] { NewSet + "=1.0x1",
+                "ItmTsRingPumpLoose=1.0x" + RingLayout.Pump.Places.Length, "ItmTsRingBankLoose=1.0x" + RingLayout.Bank.Places.Length, "ItmTsRingMeterLoose=1.0x1" } };
 
             // It draws only what Ring.cs takes, and gives what Ring.cs has it make to whatever is on its conduits, as a stock core does. The
             // figure is its generator's, in kWh a second.

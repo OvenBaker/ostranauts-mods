@@ -23,7 +23,7 @@ namespace Torchship
         internal const double BoilOff = 0.01 * TankKg / 86400.0;
         /// <summary>$ a kg before the region's factor.</summary>
         internal const double Price = 5.5;
-        /// <summary>The empty tank. Weight, work and toughness are the stock 7 by 7 tank's; the work to mend a broken one is a proposal.</summary>
+        /// <summary>The empty tank. Weight, work and toughness are the stock 7 by 7 tank's. All the author's, 28 December 2026.</summary>
         internal static readonly PartFigures Tank = new PartFigures(Key, "Deuterium Tank", 1500, 9600, 1400, 2800, 40, "the stock 7 by 7 heavy water tank's");
         private const string Stock = "CanisterLH02";
 

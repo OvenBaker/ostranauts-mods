@@ -260,18 +260,23 @@ namespace Torchship
             // reactor counter won't be selling a competitors gear"). Each has a line of its own: a whole one is too much for one
             // shelf. A rail wants six sections, so they come a few at a time. Nothing of it at K-Leg, whole or damaged
             // (the author: "It won't be at OKLG"); damaged ones will come from wrecks of ships that fly it.
+            // First a whole one of seven sections, every part its own thing to buy (the author, 28 December 2026): of the lines for one part
+            // each, no restock ever had a whole seven. These stay as spares.
+            add(Shop.Railguns, "rail", "ItmTsRailPlant=" + Chance(Ordinary) + "x1");
             add(Shop.Railguns, "rail", "ItmTsRailBreechLoose=" + Chance(Ordinary) + "x1");
             add(Shop.Railguns, "rail", "ItmTsRailSectionLoose=" + Chance(Everyday) + "x0-4");
             add(Shop.Railguns, "rail", "ItmTsRailCrossingLoose=" + Chance(Ordinary) + "x1");
             add(Shop.Railguns, "rail", "ItmTsRailChamberLoose=" + Chance(Ordinary) + "x1");
 
             // The ring reactor's parts, only at its maker's home, Tharsis Landing, from the faction kiosk there: the twin of the one at Ceres
-            // that sells the Gong. A new ring comes whole, as its four sections with the manual in one of them. Nothing of it at K-Leg.
-            add(Shop.Tharsis, "ring", "ItmTsRingSet=" + Chance(Ordinary) + "x1");
+            // that sells the Gong. It comes with everything the mod makes for it, each its own thing to buy, and the ring itself always whole, as its
+            // four sections with the manual in one of them. The rest are spares. There is always a tank for its fuel. Nothing of it at K-Leg.
+            // All of this is the author's, 28 December 2026.
+            add(Shop.Tharsis, "ring", "ItmTsRingPlant=" + Chance(Ordinary) + "x1");
             add(Shop.Tharsis, "ring", "ItmTsRingPumpLoose=" + Chance(Everyday) + "x0-2");
             add(Shop.Tharsis, "ring", "ItmTsRingBankLoose=" + Chance(Everyday) + "x0-2");
             add(Shop.Tharsis, "ring", "ItmTsRingMeterLoose=" + Chance(Ordinary) + "x1");
-            add(Shop.Tharsis, "ring", "ItmTsDeuteriumTankLoose=" + Chance(Everyday) + "x1");
+            add(Shop.Tharsis, "ring", "ItmTsDeuteriumTankLoose=1x1");
 
             // The two extractors, where the stock scrubbers are sold; the gas extractor not at Kang's own counter. Damaged, at K-Leg.
             add(Shop.Scrubbers, "oxygen", "ItmTsOxygenOffLoose=" + Chance(Ordinary) + "x0-2");

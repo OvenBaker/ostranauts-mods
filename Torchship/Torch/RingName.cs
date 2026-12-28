@@ -17,7 +17,7 @@ namespace Torchship
     /// <summary>
     /// The four parts' figures and what it takes to mend them. The plant's weight is the author's: 1,962 kg, taken, as the Gong's 800 kg is,
     /// to include the stock parts on it (four cryo pumps, 112 kg), with 500 kg of salt on top. How it splits between the
-    /// parts, and every price, is this mod's proposal, set beside the Gong's ($162,500 with seven sections) and the stock core's ($41,000).
+    /// parts, every price and every repair bill were proposals the author approved on 28 December 2026. The prices were set beside the Gong's ($162,500 with seven sections) and the stock core's ($41,000).
     /// </summary>
     internal static class RingFigures
     {

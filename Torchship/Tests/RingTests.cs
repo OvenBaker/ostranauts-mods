@@ -102,6 +102,7 @@ internal static partial class EquipmentTests
         Check("no form of the ring starts with a manual of its own", all.All(n => cos[n].strLoot == null));
         Check("a new ring is four sections, the manual in the first", Join(loot["ItmTsRingSet"].aLoots) == "[ItmTsRingBooked=1.0x1, ItmTsRingLoose=1.0x3]" && loot["ItmTsRingBooked"].bNested
             && Join(loot["ItmTsRingBooked"].aCOs) == "[ItmTsRingLoose=1.0x1, ItmTsRingManual=1.0x1]" && cos.ContainsKey("ItmTsRingManual"));
+        Check("a whole plant is that ring, two pumps, two banks and a metering block, and so all that stands round it", Join(loot["ItmTsRingPlant"].aLoots) == "[ItmTsRingSet=1.0x1, ItmTsRingPumpLoose=1.0x2, ItmTsRingBankLoose=1.0x2, ItmTsRingMeterLoose=1.0x1]" && (loot["ItmTsRingPlant"].aCOs ?? new string[0]).Length == 0);
         // Its second fuel's tank: in the deck as the stock heavy water tank is, with pictures of its own and a broken form, which that has not.
         foreach (string f in new[] { "", "Loose", "Dmg", "DmgLoose" })
         {

@@ -33,9 +33,13 @@
 
 ## Whose figures
 
-*The author's:* thrust, exhaust and fuel along the lever; 1,962 kg with 500 kg of salt on top; the size and the drawing; 250 kW at NORMAL; 45 to 70 minutes on AUTO; 50 C, 430 C and warming coils for the alarm; collapse at 32 K and its damage (the approved page); the plasma's arcs in the round glass ("Looks great", 28 December 2026); liquid deuterium: the tank, its pictures, its 6,500 kg and $9,600, $5.50 a kilogram at K-Leg with heavy water's regional factors, 1% of a full tank a day boiled off, the vapour burned first by a lit ring, no power, no other source than buying it (settled 28 December 2026); the salt's 21.7 kW at 400 degrees; 2 g.
+*The author's:* thrust, exhaust and fuel along the lever; 1,962 kg with 500 kg of salt on top; the size and the drawing; 250 kW at NORMAL; 45 to 70 minutes on AUTO; 50 C, 430 C and warming coils for the alarm; collapse at 32 K and its damage (the approved page); the plasma's arcs in the round glass ("Looks great", 28 December 2026); liquid deuterium: the tank, its pictures, its 6,500 kg and $9,600, $5.50 a kilogram at K-Leg with heavy water's regional factors, 1% of a full tank a day boiled off, the vapour burned first by a lit ring, no power, no other source than buying it (settled 28 December 2026); every price, weight and repair bill, first proposed here and approved the same day ("Yes except for the broken grate"); with them, that a tank boils off the same however full it is, that a packed one boils off too with nothing to burn it, that a broken one loses all it held and is mended with four scrap steel and two small mechanical parts, and that no kiosk buys deuterium back; what the shop has (below); the salt's 21.7 kW at 400 degrees; 2 g.
 
-*Proposals:* how the weight is split; all prices and repair bills; work to fit and mend; odds in the shop; no buying back of deuterium; that a tank boils off the same however full it is; that a packed tank boils off too, with nothing to burn it; that a broken tank loses all it held, and what mends it (four scrap steel, two small mechanical parts).
+*Proposals:* the work to fit and mend the ring's parts, and their toughness.
+
+## In the shop
+
+Only the faction kiosk at Tharsis Landing (`ItmFactionKioskMTRSInv`), by the author's word of 28 December 2026. One line at 27 in 100 brings the whole plant, a list of our own (`ItmTsRingPlant`): the ring as its four sections with the manual, two pumps, two banks and the metering block, each its own thing to buy. Spare pumps and banks (half the restocks, one or two) and metering blocks (27 in 100) have lines of their own, and there is one deuterium tank at every restock. The cryo pumps are sold where the game sells them. The Gong has the same at Ceres (`ItmTsRailPlant`). A trader destroys what it has no room for, but these kiosks are the game's infinite containers, so a full shelf loses nothing.
 
 ## Not built
 
