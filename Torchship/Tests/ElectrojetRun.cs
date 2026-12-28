@@ -216,7 +216,7 @@ internal static partial class PeroxideRun
             Check("a computer pilot's Chimera: hot with an empty battery, at 1.35, and nothing drawn", Near(thrust, 1.25 * 1.35, 1e-5) && b.GetCondAmount(Stored) == at && Heat(h) == Says(1.35), thrust.ToString());
             CondOwner full2 = Store(full); CondOwner ours = Head(2, full2); Second();
             thrust = Push(1.0);
-            Check("  and a head of ours beside it: cold with a full one", Near(thrust, 1.25 * 1.35 + 1.5, 1e-5) && full2.GetCondAmount(Stored) == full && Heat(ours) == "cold: a computer pilot", thrust + " " + Heat(ours));
+            Check("  and a head of ours beside it: cold with a full one", Near(thrust, 1.25 * 1.35 + 1.5, 1e-5) && full2.GetCondAmount(Stored) == full && Heat(ours) == "cold: computer is flying", thrust + " " + Heat(ours));
             WatchTests.Set(ship, "bAIShip", false); Second(); Second();
             Check("  once it is not, both go by their power", Near(Push(1.0), 1.25 + 1.5 * Hot[2], 1e-5));
         }
@@ -371,7 +371,7 @@ internal static partial class PeroxideRun
             Check("Chimeras and CL-03s with no head of ours: the game's own plain mean", Near(Push(1.0), 9.5 * (2 * 1.35 + 4 * 1.25) / 6, 1e-4));
             Sea(8000.0);
             b = Store(full); h = Fed(); Intake(100.0, true); u = Two(b); ship.strRegID = "TEST"; WatchTests.Set(ship, "bAIShip", true); Second();
-            Check("a computer pilot's: cold, nothing drawn", Near(Push(1.0), 1.0, 1e-5) && b.GetCondAmount(Stored) == full && Heat(h) == "cold: a computer pilot" && Row(u, "Heater") == Heat(h));
+            Check("a computer pilot's: cold, nothing drawn", Near(Push(1.0), 1.0, 1e-5) && b.GetCondAmount(Stored) == full && Heat(h) == "cold: computer is flying" && Row(u, "Heater") == "cold: computer flying");
             Sea(20000.0);
             b = Store(full); Fed(); Fed(); Fed(); Jet("ItmRCSCluster01"); Intake(100.0, true); Heats("Compressore", 100.0, b); Second();
             double gas = ship.GetRCSRemain(), accel = ship.RCSAccelMax;
