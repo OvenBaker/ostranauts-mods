@@ -4,6 +4,7 @@ import sys, os, glob
 import numpy as np, cv2
 
 S, H = 2.0, 616.0
+BOARD = 0.944      # RingBook.Board: the ring's panels are drawn this much smaller than the space the game gives them, at the top of it
 where, res = sys.argv[1:3]
 fonts = sys.argv[3:5]
 sheet = lambda name: cv2.imread(os.path.join(res, name + '.png'), cv2.IMREAD_UNCHANGED).astype(np.float32) / 255.0
@@ -40,10 +41,11 @@ def picture(img, name, x, y, w, h, px, py, lean, u0, v0, u1, v1):
     if p.shape[2] == 3: p = np.dstack([p, np.ones(p.shape[:2], np.float32)])
     if u1 <= 1: u0, u1, v0, v1 = [round(q) for q in (u0 * p.shape[1], u1 * p.shape[1], v0 * p.shape[0], v1 * p.shape[0])]
     p = p[int(v0):int(v1), int(u0):int(u1)]; p[..., :3] *= p[..., 3:]
-    p = cv2.resize(p, (int(round(w * S)), int(round(h * S))), interpolation=cv2.INTER_AREA)
+    s2 = S * BOARD
+    p = cv2.resize(p, (int(round(w * s2)), int(round(h * s2))), interpolation=cv2.INTER_AREA)
     c, s = np.cos(np.radians(lean)), np.sin(np.radians(lean))
-    turn = np.array([[c, -s], [s, c]]); at = np.array([(x + (1280 - 1211) / 2) * S, img.shape[0] - (y + (720 - 616) / 2) * S])
-    m = np.hstack([turn, (at - turn @ np.array([px * w * S, (1 - py) * h * S]))[:, None]])
+    turn = np.array([[c, -s], [s, c]]); at = np.array([1211 * S * (1 - BOARD) / 2 + x * s2, (H - y) * s2])
+    m = np.hstack([turn, (at - turn @ np.array([px * w * s2, (1 - py) * h * s2]))[:, None]])
     p = cv2.warpAffine(p, m, (img.shape[1], img.shape[0]), flags=cv2.INTER_LINEAR)
     img[:] = img * (1 - p[..., 3:]) + p[..., :3]
 
@@ -88,8 +90,10 @@ for path in sorted(glob.glob(os.path.join(where, '*.txt'))):
         if not f: continue
         if f[0] == 'G': glass(img, f[1]); continue
         if f[0] == 'SCREEN':
-            whole = np.full((int(720 * S), int(1280 * S), 3), 0.09, np.float32); y, x = int(52 * S), int(34.5 * S)
-            whole[y:y + img.shape[0], x:x + img.shape[1]] = img; img = whole; continue
+            # the space the game gives a panel, and nothing outside it
+            whole = np.empty_like(img); whole[:] = np.array([28, 24, 21], np.float32) / 255.0
+            small = cv2.resize(img, None, fx=BOARD, fy=BOARD, interpolation=cv2.INTER_AREA); x = (img.shape[1] - small.shape[1]) // 2
+            whole[:small.shape[0], x:x + small.shape[1]] = small; img = whole; continue
         if f[0] == 'B': picture(img, f[1], *map(float, f[2:])); continue
         v = [float(q) for q in f[1:]]
         if f[0] == 'Q': lay(img, [(v[0], v[1]), (v[2], v[3]), (v[4], v[5]), (v[6], v[7])], v[8:12], np.array([v[14], v[13], v[12]], np.float32) / 255.0, v[15])

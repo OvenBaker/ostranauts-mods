@@ -13,6 +13,7 @@ Test build. Not released. Needs Ad Aspera 0.15.0.
 - **The air pumps on both drydocks' refit counters have their picture.** They were magenta: the counters sold the pump the game makes its others from, not the one its own shops sell. A counter's shelf changes at its next restock, once a day.
 - **Filling a suit bottle reads properly in the log.** It said "You are filling [us.his] suit bottle".
 - **Our parts' names read properly in the log.** The game makes the first letter of a name small inside a sentence, so it said "the valadares Ring Reactor" and "the ring Section". Now it says "the Valadares Ring Reactor" and "the ring section", and likewise for every other part of ours.
+- **The ring reactor's manual can be seen and used at its panels.** Tucked away, only a sliver of it showed at the bottom, and open, its Back, Next and Put it back buttons were off the top. The game shows nothing past a panel's own edges. Both panels are now drawn about 5% smaller, with a ledge below where the manual lies with its title showing, and the open manual always keeps its buttons on the screen.
 
 ## 0.28.0
 

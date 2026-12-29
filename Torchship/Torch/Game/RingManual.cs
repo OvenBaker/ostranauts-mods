@@ -160,10 +160,6 @@ namespace Torchship
         private void Show()
         {
             float scale = panel.rect.width / RingFace.W;
-            Canvas canvas = tuck.GetComponent<RawImage>().canvas;
-            Vector2 foot;
-            Camera eye = canvas == null || canvas.renderMode == RenderMode.ScreenSpaceOverlay ? null : canvas.worldCamera;
-            if (RectTransformUtility.ScreenPointToLocalPointInRectangle(panel, new Vector2(Screen.width / 2f, 0f), eye, out foot)) book.ScreenFoot = (foot.y - panel.rect.yMin) / scale;
             Put(tuck, RingBook.TuckX, book.TuckTop(up), strip.Wide, strip.High, RingBook.TuckLean, scale);
             tuck.gameObject.SetActive(up < 1f);
             sheets.gameObject.SetActive(up > 0f);

@@ -158,12 +158,12 @@ internal static partial class TorchTests
         RingBook book = new RingBook();
         float bx = RingBook.TuckX - 100f, by = book.TuckTop(0f) - 10f;
         True("tucked away, only the strip at the lower edge can be taken hold of, clear of every control", book.At(bx, by, 0f) == RingBook.Part.Tuck && book.At(600f, 300f, 0f) == RingBook.Part.None && by < 0f);
-        book.ScreenFoot = 0f;
-        True("where the screen ends at the panel's edge the strip still shows", book.TuckTop(0f) > 25f);
-        book.ScreenFoot = -52f;
+        True("its title, 31 units down the strip, shows on the ledge below the panel, and the strip covers no more of the panel than its lower frame", RingBook.Ledge > 31f - book.TuckTop(0f) && book.TuckTop(0f) + RingBook.TuckW * Math.Sin(RingBook.TuckLean * Math.PI / 180.0) < 11.0);
         book.Raise(RingBook.CoolingLeaf);
         True("pulled up at the cooling panel it opens at that panel's page, Portuguese on the left", book.Raised && book.Leaf == RingBook.CoolingLeaf && RingBook.CoolingLeaf % 2 == 0);
-        float unit = RingBook.LeafW / 650f, l = 605.5f - RingBook.Wide / 2f, t = 308f + RingBook.High / 2f;
+        float unit = RingBook.LeafW / 650f, l = 605.5f - RingBook.Wide / 2f, t = RingFace.H - 2f;
+        float ux, uy, ul; book.Place(1f, out ux, out uy, out ul);
+        True("up, all of it is inside the space the game gives a panel", uy + RingBook.High / 2f <= RingFace.H && uy - RingBook.High / 2f >= -RingBook.Ledge);
         True("its bar has Back, Next and Put it back, and the page can be dragged by the rest", book.At(l + 890f * unit, t - 30f * unit, 1f) == RingBook.Part.Back && book.At(l + 1149f * unit, t - 30f * unit, 1f) == RingBook.Part.On && book.At(l + 1240f * unit, t - 30f * unit, 1f) == RingBook.Part.Shut && book.At(605f, 300f, 1f) == RingBook.Part.Page);
         int turns = 0; while (book.Turn(1)) turns++;
         bool last = book.Leaf == 14 && !book.CanOn; int back = 0; while (book.Turn(-1)) back++;
@@ -177,6 +177,9 @@ internal static partial class TorchTests
         True("pulled up at the other panel it opens at that one's page", other.Leaf == RingBook.RingLeaf);
         other.Move(5000f, -5000f); float x0, y0, lean; other.Place(1f, out x0, out y0, out lean);
         True("dragged as far as it goes there is still some of it to take hold of", x0 - RingBook.Wide / 2f < RingFace.W - 100f && y0 + RingBook.High / 2f > 40f);
+        other.Move(0f, 5000f); other.Place(1f, out x0, out y0, out lean);
+        True("dragged up as far as it goes its bar is still all on the panel", y0 + RingBook.High / 2f <= RingFace.H);
+        other.Move(5000f, -5000f);
         True("dragged aside, the controls beside it are free", other.At(100f, 500f, 1f) == RingBook.Part.None);
         other.Load("nonsense"); RingBook fresh = new RingBook(); fresh.Load(null);
         True("a ring that has never had it up starts with it tucked away at the cover", !fresh.Raised && fresh.Leaf == 0);
