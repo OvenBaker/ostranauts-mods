@@ -14,6 +14,12 @@ Test build. Not released. Needs Ad Aspera 0.15.0.
 - **Drydocks take ships up to a size.** Huygens Drydock takes ships up to Titanmax and Crane Three up to Ceresmax, at the corridor and in the open berth. A larger one is told so over the radio when she picks the berth, and nothing is charged. The setting `BerthSizeLimits`, in the new `Drydocks` section, turns this off at once: then any ship that fits between the walls may berth. A ship already berthed is never affected, even one you have built out past the class.
 - **The Nue Pro is a rare find.** The furnishings kiosks that sold it on one restock in eight now have it on about 3 in 100, one at most. The plain Nue and the damaged Nue Pro at K-Leg's Scrap Kiosk are as they were.
 
+## 0.25.3
+
+Test build. Not released. Needs Ad Aspera 0.15.0.
+
+- **The refitted ships have pictures at the ship brokers.** They were shown as a grey outline. Each now has a lit picture of the whole ship and small ones of its rooms, as stock ships do, with the new parts in them.
+
 ## 0.25.2
 
 Test build. Not released. Needs Ad Aspera 0.15.0.

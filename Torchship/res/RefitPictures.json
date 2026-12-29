@@ -1,0 +1,353 @@
+{
+ "about": "Which pictures a ship broker shows of each refit: ours, or its base ship's own. Written by tools/refit-pictures.py make; 'of' is what they were drawn from.",
+ "refits": [
+  {
+   "name": "LB-77a Shift Refit",
+   "base": "LB-77a",
+   "of": "252cc5ef6801c81f490677bbe8391c02",
+   "pictures": [
+    {
+     "as": "LB-77a Shift Refit",
+     "ours": "Refit-LB-77a-Shift-Refit.png"
+    },
+    {
+     "as": "Airlock",
+     "ours": "Refit-LB-77a-Shift-Refit~Airlock.png"
+    },
+    {
+     "as": "BridgeRoom",
+     "ours": "Refit-LB-77a-Shift-Refit~BridgeRoom.png"
+    }
+   ]
+  },
+  {
+   "name": "LB-77a Prospector Refit",
+   "base": "LB-77a",
+   "of": "5841259cf4aa1acb41696cca9dd5d274",
+   "pictures": [
+    {
+     "as": "LB-77a Prospector Refit",
+     "ours": "Refit-LB-77a-Prospector-Refit.png"
+    },
+    {
+     "as": "Airlock",
+     "base": "Airlock"
+    },
+    {
+     "as": "BridgeRoom",
+     "base": "BridgeRoom"
+    }
+   ]
+  },
+  {
+   "name": "Myna Long-haul Refit",
+   "base": "Myna",
+   "of": "05f2ab2f66302e88addb6795d0c8491d",
+   "pictures": [
+    {
+     "as": "Myna Long-haul Refit",
+     "ours": "Refit-Myna-Long-haul-Refit.png"
+    },
+    {
+     "as": "Airlock",
+     "ours": "Refit-Myna-Long-haul-Refit~Airlock.png"
+    },
+    {
+     "as": "Engineering",
+     "ours": "Refit-Myna-Long-haul-Refit~Engineering.png"
+    },
+    {
+     "as": "Reactor",
+     "ours": "Refit-Myna-Long-haul-Refit~Reactor.png"
+    }
+   ]
+  },
+  {
+   "name": "Halberd Long-haul Refit",
+   "base": "Halberd",
+   "of": "f0203533c90d7f5509695096e144546b",
+   "pictures": [
+    {
+     "as": "Halberd Long-haul Refit",
+     "ours": "Refit-Halberd-Long-haul-Refit.png"
+    },
+    {
+     "as": "Engineering_1",
+     "ours": "Refit-Halberd-Long-haul-Refit~Engineering_1.png"
+    },
+    {
+     "as": "Engineering_2",
+     "ours": "Refit-Halberd-Long-haul-Refit~Engineering_2.png"
+    },
+    {
+     "as": "Airlock",
+     "base": "Airlock"
+    },
+    {
+     "as": "Bathroom",
+     "base": "Bathroom"
+    },
+    {
+     "as": "BridgeRoom",
+     "base": "BridgeRoom"
+    },
+    {
+     "as": "Engineering",
+     "base": "Engineering"
+    },
+    {
+     "as": "Engineering_3",
+     "base": "Engineering_3"
+    },
+    {
+     "as": "Reactor",
+     "base": "Reactor"
+    }
+   ]
+  },
+  {
+   "name": "CR-53b Long-haul Refit",
+   "base": "CR-53b",
+   "of": "b144ece508f0a9946495aef611919506",
+   "pictures": [
+    {
+     "as": "CR-53b Long-haul Refit",
+     "ours": "Refit-CR-53b-Long-haul-Refit.png"
+    },
+    {
+     "as": "Engineering_1",
+     "ours": "Refit-CR-53b-Long-haul-Refit~Engineering_1.png"
+    },
+    {
+     "as": "Reactor",
+     "ours": "Refit-CR-53b-Long-haul-Refit~Reactor.png"
+    },
+    {
+     "as": "Airlock",
+     "base": "Airlock"
+    },
+    {
+     "as": "Bathroom",
+     "base": "Bathroom"
+    },
+    {
+     "as": "BridgeRoom",
+     "base": "BridgeRoom"
+    },
+    {
+     "as": "Engineering",
+     "base": "Engineering"
+    },
+    {
+     "as": "Engineering_2",
+     "base": "Engineering_2"
+    }
+   ]
+  },
+  {
+   "name": "Myna Salvage Refit",
+   "base": "Myna",
+   "of": "9af3dc17fd0f5c45a6bb6c660b6b4a6c",
+   "pictures": [
+    {
+     "as": "Myna Salvage Refit",
+     "ours": "Refit-Myna-Salvage-Refit.png"
+    },
+    {
+     "as": "Airlock",
+     "ours": "Refit-Myna-Salvage-Refit~Airlock.png"
+    },
+    {
+     "as": "Reactor",
+     "ours": "Refit-Myna-Salvage-Refit~Reactor.png"
+    },
+    {
+     "as": "Engineering",
+     "base": "Engineering"
+    }
+   ]
+  },
+  {
+   "name": "Halberd Salvage Refit",
+   "base": "Halberd",
+   "of": "fad47f91c0d9874c6509bd866a1849b1",
+   "pictures": [
+    {
+     "as": "Halberd Salvage Refit",
+     "ours": "Refit-Halberd-Salvage-Refit.png"
+    },
+    {
+     "as": "Airlock",
+     "ours": "Refit-Halberd-Salvage-Refit~Airlock.png"
+    },
+    {
+     "as": "Engineering_1",
+     "ours": "Refit-Halberd-Salvage-Refit~Engineering_1.png"
+    },
+    {
+     "as": "Bathroom",
+     "base": "Bathroom"
+    },
+    {
+     "as": "BridgeRoom",
+     "base": "BridgeRoom"
+    },
+    {
+     "as": "Engineering",
+     "base": "Engineering_1"
+    },
+    {
+     "as": "Engineering_2",
+     "base": "Engineering_3"
+    },
+    {
+     "as": "Reactor",
+     "base": "Reactor"
+    }
+   ]
+  },
+  {
+   "name": "CR-53b Salvage Refit",
+   "base": "CR-53b",
+   "of": "293022fb2bdcd26b16d8525983117ee0",
+   "pictures": [
+    {
+     "as": "CR-53b Salvage Refit",
+     "ours": "Refit-CR-53b-Salvage-Refit.png"
+    },
+    {
+     "as": "Airlock",
+     "ours": "Refit-CR-53b-Salvage-Refit~Airlock.png"
+    },
+    {
+     "as": "Engineering",
+     "ours": "Refit-CR-53b-Salvage-Refit~Engineering.png"
+    },
+    {
+     "as": "Bathroom",
+     "base": "Bathroom"
+    },
+    {
+     "as": "BridgeRoom",
+     "base": "BridgeRoom"
+    },
+    {
+     "as": "Engineering_1",
+     "base": "Engineering_1"
+    },
+    {
+     "as": "Engineering_2",
+     "base": "Engineering_2"
+    },
+    {
+     "as": "Reactor",
+     "base": "Reactor"
+    }
+   ]
+  },
+  {
+   "name": "LB-77a Foreman Refit",
+   "base": "LB-77a",
+   "of": "19e02e486255b5f05f613792c4189328",
+   "pictures": [
+    {
+     "as": "LB-77a Foreman Refit",
+     "ours": "Refit-LB-77a-Foreman-Refit.png"
+    },
+    {
+     "as": "BridgeRoom",
+     "ours": "Refit-LB-77a-Foreman-Refit~BridgeRoom.png"
+    },
+    {
+     "as": "Airlock",
+     "base": "Airlock"
+    }
+   ]
+  },
+  {
+   "name": "Myna Sunward Refit",
+   "base": "Myna",
+   "of": "e8051a3847b9c892c4f941f65af4a34e",
+   "pictures": [
+    {
+     "as": "Myna Sunward Refit",
+     "ours": "Refit-Myna-Sunward-Refit.png"
+    },
+    {
+     "as": "Reactor",
+     "ours": "Refit-Myna-Sunward-Refit~Reactor.png"
+    },
+    {
+     "as": "Airlock",
+     "base": "Airlock"
+    },
+    {
+     "as": "Engineering",
+     "base": "Engineering"
+    }
+   ]
+  },
+  {
+   "name": "Halberd Full-crew Refit",
+   "base": "Halberd",
+   "of": "65a9cd1959e532f56e40653af9b08c02",
+   "pictures": [
+    {
+     "as": "Halberd Full-crew Refit",
+     "ours": "Refit-Halberd-Full-crew-Refit.png"
+    },
+    {
+     "as": "Engineering_3",
+     "ours": "Refit-Halberd-Full-crew-Refit~Engineering_3.png"
+    },
+    {
+     "as": "Airlock",
+     "base": "Airlock"
+    },
+    {
+     "as": "Bathroom",
+     "base": "Bathroom"
+    },
+    {
+     "as": "BridgeRoom",
+     "base": "BridgeRoom"
+    },
+    {
+     "as": "Engineering",
+     "base": "Engineering"
+    },
+    {
+     "as": "Engineering_1",
+     "base": "Engineering_1"
+    },
+    {
+     "as": "Engineering_2",
+     "base": "Engineering_2"
+    },
+    {
+     "as": "Reactor",
+     "base": "Reactor"
+    }
+   ]
+  },
+  {
+   "name": "TU-76a Breaker Refit",
+   "base": "SalvagePodEndurance",
+   "of": "0993505b012393e638c4a886a2d7f7a4",
+   "pictures": [
+    {
+     "as": "TU-76a Breaker Refit",
+     "ours": "Refit-TU-76a-Breaker-Refit.png"
+    },
+    {
+     "as": "BridgeArea",
+     "ours": "Refit-TU-76a-Breaker-Refit~BridgeArea.png"
+    },
+    {
+     "as": "Airlock",
+     "base": "Airlock"
+    }
+   ]
+  }
+ ]
+}
