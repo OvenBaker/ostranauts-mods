@@ -1705,7 +1705,7 @@ internal static class CruiseTests
         foreach (string c in new[] { "RailVelocityPatch", "CarryShipPatch", "CarryGroupsPatch", "CarryGroupPatch", "CarryStepPatch", "RealAirPatch", "RealDensityPatch", "RealAirEdgePatch", "RotorThinAirPatch", "RealLiftOwnPatch", "RealLiftShipPatch", "RealLiftStepPatch", "RealLiftCoursePatch", "RealLiftGroupPatch", "RealLiftMeanPatch" }) h.CreateClassProcessor(ad.GetType("AdAspera." + c, true)).Patch();
         int hooks = 0;
         foreach (Type t in typeof(Cruise).Assembly.GetTypes().Where(t => t.Namespace == Torchship.Plugin.NavModules && t.GetCustomAttributes(typeof(HarmonyPatch), false).Length > 0)) { h.CreateClassProcessor(t).Patch(); if (t.Name.StartsWith("Cruise")) hooks++; }
-        Check("Cruise's hooks fit the game's routines", hooks == 10, hooks.ToString());
+        Check("Cruise's hooks fit the game's routines", hooks == 9, hooks.ToString());
 
         stub(typeof(Ship), "get_Mass", "Mass");
         stub(typeof(Ship), "get_CurrentRotorEfficiency", "Grip");

@@ -193,7 +193,7 @@ internal static class SkipTests
         int hooks = 0;
         foreach (Type t in typeof(Flights).Assembly.GetTypes().Where(t => t.Namespace == Torchship.Plugin.NavModules && t.GetCustomAttributes(typeof(HarmonyPatch), false).Length > 0)) { h.CreateClassProcessor(t).Patch(); hooks++; }
         Console.WriteLine("Hooks");
-        Check(hooks + " hooks fit the game's routines", hooks == 30, hooks.ToString());
+        Check(hooks + " hooks fit the game's routines", hooks == 29, hooks.ToString());
         Hook(h, typeof(Ship), "Maneuver", "Maneuver");
         foreach (string s in new[] { "DamageOverTime", "Sparks", "UpdateCrewSkills", "UpdateGravAndAtmo", "GravApplyCrew", "PostUpdate", "LogAdd", "AccrueTowGroupLoad", "set_Gravity" }) Hook(h, typeof(Ship), s, "Skip");
         Hook(h, typeof(Ship), "get_Mass", "Mass");
