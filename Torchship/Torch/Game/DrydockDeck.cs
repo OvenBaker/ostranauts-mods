@@ -98,6 +98,11 @@ namespace Torchship
             DockModel dock = Array.Find(DockModel.All, d => d.Plan != null && asked == d.Deck + (norm ? "n.png" : ".png"));
             if (dock == null) return null;
             DeckModel plan = dock.Plan;
+            if (plan.Ground != null)
+            {
+                JsonItemDef ground = DataHandler.dictItemDefs[DataHandler.dictCOs[plan.Ground].strItemDef];
+                plan.GroundPicture = ground.strImg; plan.GroundRelief = ground.strImgNorm;
+            }
             Dictionary<string, KeyValuePair<int, byte[]>> read = new Dictionary<string, KeyValuePair<int, byte[]>>(StringComparer.Ordinal);
             byte[] raw = plan.Compose(name =>
             {
@@ -140,9 +145,20 @@ namespace Torchship
         [HarmonyPatch(typeof(Ship), "InitShip")]
         internal static class Spawned
         {
-            private static void Postfix(Ship __instance)
+            private static void Prefix(Ship __instance, out Ship.Loaded __state) { __state = __instance.LoadState; }
+
+            /// <summary>
+            /// The game runs this each time anything asks for the level, brought in by it or standing there already. Moorings are swept only as it is
+            /// brought in: the game asks again in the middle of mooring a ship, when the level's own mooring part holds nothing yet, and it went with the rest.
+            /// </summary>
+            private static void Postfix(Ship __instance, Ship.Loaded __state)
             {
-                try { if (Drydock.Here(__instance) && __instance.LoadState > Ship.Loaded.Shallow && CrewSim.system.GetShipByRegID(__instance.strRegID) == __instance) { OpenBerth.Sweep(__instance); Lay(__instance); } }
+                try
+                {
+                    if (!Drydock.Here(__instance) || __instance.LoadState <= Ship.Loaded.Shallow || CrewSim.system.GetShipByRegID(__instance.strRegID) != __instance) return;
+                    if (__state <= Ship.Loaded.Shallow) OpenBerth.Sweep(__instance);
+                    Lay(__instance);
+                }
                 catch (Exception e) { Report.Once("The drydock's deck could not be laid", e); }
             }
         }

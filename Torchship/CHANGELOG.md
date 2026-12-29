@@ -4,6 +4,13 @@ What changed for players in each version, newest first. For game version 1.1.0.7
 
 Nothing has been released yet.
 
+## 0.28.1
+
+Test build. Not released. Needs Ad Aspera 0.15.0.
+
+- **The open berth at both drydocks works.** A ship cleared for it stayed at the corridor with her airlock joined to the station's. She is now moored out on the deck, 12 tiles clear of the corridor.
+- **The ground at Crane Three has no holes in it.** Beside the building and at the pad's cut corners the planet far below showed through.
+
 ## 0.28.0
 
 Test build. Not released. Needs Ad Aspera 0.15.0.

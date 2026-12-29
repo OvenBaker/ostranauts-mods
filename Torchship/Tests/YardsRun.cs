@@ -93,7 +93,13 @@ internal static partial class YardsRun
             s.vShipPos = new Vector2(s.aTiles[0].tf.position.x, s.aTiles[0].tf.position.y);
             return false;
         }
-        internal static bool Spawns(string __0, ref Ship __result) { if (!real) return true; __result = stars.GetShipByRegID(__0); return false; }
+        internal static bool Spawns(string __0, Ship.Loaded __1, ref Ship __result)
+        {
+            if (!real) return true;
+            __result = stars.GetShipByRegID(__0);
+            if (__result != null && __result.LoadState >= __1) __result.InitShip(false, __1);        // as the game does each time it asks for a ship, near or not: nothing of its own, but every hook on it runs
+            return false;
+        }
         internal static bool Wires(string strDef) { if (recording) Wired.Add(strDef); return !recording; }
         internal static bool Untrimmed() { return !real; }        // section J trims in earnest; here nothing may, there being no way to take a tile away
         internal static bool Saves(Ship __0) { Stored.Add(__0.strRegID); return false; }

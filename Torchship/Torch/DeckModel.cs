@@ -36,6 +36,8 @@ namespace Torchship
         /// <summary>The planet's own ground, laid all round and under the deck: the game's background, and how many tiles one piece of it is wide. Null in space.</summary>
         internal string Ground;
         internal int GroundTiles;
+        /// <summary>That ground's own picture and relief, from the game's data; null until they are known, and in space.</summary>
+        internal string GroundPicture, GroundRelief;
         /// <summary>The corridor: its middle column, its first row and how many rows long it is.</summary>
         internal int BridgeCol, BridgeRow, BridgeLong;
         internal readonly Dictionary<char, Plate> Plates = new Dictionary<char, Plate>();
@@ -80,6 +82,9 @@ namespace Torchship
         {
             int wide = Wide * Px;
             byte[] into = new byte[4 * wide * High * Px];
+            // The game does not show what lies under a clear part of a picture: it shows the sky, which over a planet is the planet far below. So
+            // where there is ground it is in the deck's picture too, the same piece of it that lies there.
+            if (GroundPicture != null) Under(into, wide, pixels(norm ? GroundRelief : GroundPicture));
             for (int r = 0; r < High; r++)
                 for (int c = 0; c < Wide; c++)
                 {
@@ -97,6 +102,16 @@ namespace Torchship
             }
             return into;
         }
+
+        /// <summary>The ground's picture under all of the deck's: the middle one of its pieces lies with its middle at the deck's (Spread).</summary>
+        private void Under(byte[] into, int wide, KeyValuePair<int, byte[]> art)
+        {
+            int w = art.Key, h = art.Value.Length / 4 / w, high = High * Px;
+            for (int y = 0; y < high; y++)
+                for (int x = 0; x < wide; x++)
+                    Array.Copy(art.Value, 4 * (Wrap(y + h / 2 - high / 2, h) * w + Wrap(x + w / 2 - wide / 2, w)), into, 4 * (y * wide + x), 4);
+        }
+        private static int Wrap(int n, int size) { return (n % size + size) % size; }
 
         /// <summary>One picture onto the deck's at x, y, by its own transparency. Half a turn also turns the way a relief leans.</summary>
         private static void Lay(byte[] into, int wide, int x, int y, KeyValuePair<int, byte[]> art, bool turned, bool norm)
