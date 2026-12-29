@@ -57,6 +57,10 @@ internal static partial class AirDataTests
         }
         Check("how wide she passes: " + passes + " courses", worstMiss < 5 && wrongSide == 0, "worst " + worstMiss.ToString("0.00") + " m out, " + wrongSide + " on the wrong side");
         Check("where braking must start, with and without a pull: " + stops + " stops", stops > 200 && worstStop < 0.01, "worst " + (worstStop * 100).ToString("0.00") + "% out; " + cannot + " cannot stop");
+        string eta = string.Join(", ", new[] { 0.4, 59.9, 60, 88, 3599.9, 3600, 86399, 86400, 1.1e6, 365.25 * 86400, 1e10, 6e12, double.NaN }.Select(ApproachModel.Long).ToArray());
+        Check("times as written", eta == "0 S, 59 S, 1M 00S, 1M 28S, 59M 59S, 1H 00M, 23H 59M, 1D 00H, 12D 17H, 1.0 Y, 317 Y, 190129 Y, -", eta);
+        Check("ETA is range over closing speed, however she slides, and a dash if she is not closing", Near(ApproachModel.Read(new ApproachSight { Name = "X", Dy = 1050, Vy = 10, Vx = 40, Contact = 50 }).Eta, 100, 1e-9)
+            && double.IsNaN(ApproachModel.Read(new ApproachSight { Name = "X", Dy = 1050, Vy = -10, Contact = 50 }).Eta) && double.IsNaN(ApproachModel.Read(new ApproachSight { Name = "X", Dy = 1050, Contact = 50 }).Eta));
         ApproachReading hold = ApproachModel.Read(new ApproachSight { Name = "X", Dy = 1000, Contact = 50, Push = 3 });
         Check("lying still: range and bearing, and no track, miss or brake mark", hold.Any && hold.Range == 950 && double.IsNaN(hold.Miss) && double.IsNaN(hold.Brake) && !hold.Wide && !hold.Late);
         ApproachReading weak = ApproachModel.Read(new ApproachSight { Name = "X", Dy = 1000, Vy = 5, Gy = 9, Contact = 50, Push = 3 });
@@ -246,7 +250,7 @@ internal static partial class AirDataTests
         Check("20,000 approaches: every stroke is on the glass", off == 0, off == 0 ? "" : off + " off it, the last " + where);
         Check("  red when she will miss or cannot stop, and never else", reds == 0, reds + " wrong");
         Check("  never more than one mesh can hold", most * 3 * 2 * 8 < 64000, most + " strokes at most");
-        Check("every letter it writes is one the beam knows", "?° NO TARGETRANGECLOSINGCROSSINGBEARINGMISSBRAKE ATHEIGHTCLIMBGROUNDDIVNEVER M KM GM AU M/S-.0123456789".All(TubePen.Knows));
+        Check("every letter it writes is one the beam knows", "?° NO TARGETRANGECLOSINGCROSSINGBEARINGMISSBRAKE ATHEIGHTCLIMBGROUNDDIVNEVERETA H D Y M KM GM AU M/S-.0123456789".All(TubePen.Knows));
         byte[] plate = Equipment.Art("NavModApproachView.png");
         Check("its plate is built in, 512 by 768", plate != null && plate[1] == 'P' && plate[18] == 2 && plate[19] == 0 && plate[22] == 3 && plate[23] == 0);
         new Harmony("approach").CreateClassProcessor(typeof(ApproachPanelPatch)).Patch();

@@ -230,11 +230,13 @@ The Zhuangzi Navigation Approach View Module is a narrow screen for the nav cons
 | BRAKE | Where a full push must start to stop you at the target. Once you are past it, it flashes red behind you. |
 | GROUND | Which way is down. Shown only when the target does not fall with you: a city in Venus's air, a ground station, the planet itself. |
 | DIV | What one mark on the line stands for. |
+| ETA | How long until you are there if you touch nothing: range over closing speed. Target Data divides by the whole speed between you, so its ETA is shorter while you slide sideways. A dash if you are not closing. |
 | RANGE, CROSSING | The same figures as Target Data's RNG and VCRS. |
 | CLOSING | Speed toward the target. Minus is away. |
 | BEARING | Target Data's BRG, but as plus to the right of the nose and minus to the left. |
 | MISS, BRAKE AT | How wide you will pass, and the range at which to brake. Near the ground, HEIGHT and CLIMB take their place. |
 
+- **Keep Target Data.** It alone says who the target is, and the game's Reserves module and flying tutorials read their figures from it.
 - **The full push** is what the console's engine mode gives now: thrusters while they have gas, rotors where the air holds them, less what gravity takes. The torch is not counted.
 - **The line is straight.** It does not bend for gravity, so if you are falling, watch CLIMB.
 - **Sold** at the supply kiosks that sell the stock Course Plot, about one restock in four, and not at the Polaris counter in San Diego, which does not buy it either. $1,187 before the shop's own prices ($249 damaged). The figures are placeholders.

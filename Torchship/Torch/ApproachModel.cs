@@ -28,6 +28,7 @@ namespace Torchship
         internal double Closing;            // m/s toward it, minus away
         internal double Crossing;           // m/s, plus to the right as seen looking at it: Target Data's VCRS
         internal double Bearing;            // degrees off the nose, plus to the right
+        internal double Eta;                // s, range over closing speed: until she is there, or level with it, if nothing is touched
         internal double Miss;               // m, skin to skin, how wide she passes if nothing is touched. Nought: she will touch it
         internal double Pass;               // m, middle to middle and plus to the right: the same, for the picture
         internal double Slope;              // m to the right for each metre nearer
@@ -45,7 +46,7 @@ namespace Torchship
 
         internal static ApproachReading Read(ApproachSight s)
         {
-            ApproachReading r = new ApproachReading { Miss = double.NaN, Brake = double.NaN, HeightKm = double.NaN, Climb = double.NaN };
+            ApproachReading r = new ApproachReading { Eta = double.NaN, Miss = double.NaN, Brake = double.NaN, HeightKm = double.NaN, Climb = double.NaN };
             double far = Math.Sqrt(s.Dx * s.Dx + s.Dy * s.Dy);
             if (s.Name == null || !(far > 0.0) || double.IsInfinity(far)) return r;
             r.Any = true;
@@ -59,6 +60,7 @@ namespace Torchship
             double speed = Math.Sqrt(r.Closing * r.Closing + r.Crossing * r.Crossing), pull = Math.Sqrt(s.Gx * s.Gx + s.Gy * s.Gy);
             if (r.Closing > Still)
             {
+                r.Eta = r.Range / r.Closing;
                 r.Pass = far * r.Crossing / speed;
                 r.Slope = r.Crossing / r.Closing;
                 r.Miss = Math.Max(0.0, Math.Abs(r.Pass) - s.Contact);
@@ -110,6 +112,19 @@ namespace Torchship
             return a < 999.5 ? N(v, a < 99.95 ? 1 : 0) + " M/S" : N(v / 1e3, a < 99.95e3 ? 2 : 0) + " KM/S";
         }
 
+        /// <summary>A length of time, in its two largest parts.</summary>
+        internal static string Long(double s)
+        {
+            if (double.IsNaN(s) || double.IsInfinity(s)) return "-";
+            const double Day = 86400.0, Year = 365.25 * Day;
+            if (s >= Year) return N(s / Year, s < 9.95 * Year ? 1 : 0) + " Y";
+            int t = (int)s;
+            if (t < 60) return t + " S";
+            if (t < 3600) return t / 60 + "M " + (t % 60).ToString("00") + "S";
+            if (t < 86400) return t / 3600 + "H " + (t / 60 % 60).ToString("00") + "M";
+            return t / 86400 + "D " + (t / 3600 % 24).ToString("00") + "H";
+        }
+
         internal static string Aside(double degrees) { return N(degrees, Math.Abs(degrees) < 99.95 ? 1 : 0) + "°"; }
 
         private static string N(double v, int places)
@@ -159,10 +174,12 @@ namespace Torchship
             }
 
             // The track goes on one side. What has to be read goes on the other.
-            bool right = r.Crossing >= 0.0;
+            // Lined up, there is no side to it: the left, so that what is read does not jump about as she trims.
+            bool right = !r.Wide || r.Crossing >= 0.0;
             Track(fair, bad, r, right, per);
-            Drift(fair, bad, r, right);
+            Drift(fair, bad, r, r.Crossing >= 0.0);
             if (!double.IsNaN(r.Brake)) Brake(fair, bad, r, right, per, blink);
+            fair.Text("ETA " + ApproachModel.Long(r.Eta), right ? Side : Wide - Side, Head + 0.5, 12.0, right ? -1 : 1, 1.0, 1.4);
             if (r.Ground) Down(fair, r.Down, right ? 38.0 : Wide - 38.0, 122.0);
 
             Figures(fair, bad, new[]
