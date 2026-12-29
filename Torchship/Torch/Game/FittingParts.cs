@@ -209,7 +209,7 @@ namespace Torchship
             Act(b, panel, RegulatorRemove, "Remove Regulator Valve", "[us] [is] taking the pressure valve off [them].", "Takes the regulator valve off, at the setting it has.", "TIsTsRegulatorFitted");
             Act(b, panel, IntakeFit, "Fit Pressure Valve to Intake", "[us] [is] fitting a pressure valve to [them].", "Fits the pressure valve in hand to the intake: the pump draws only while its intake is at the setting or more. It senses total pressure, not oxygen.", "TIsTsIntakeFree");
             Act(b, panel, IntakeRemove, "Remove Intake Valve", "[us] [is] taking the pressure valve off [them].", "Takes the intake valve off, at the setting it has.", "TIsTsIntakeFitted");
-            Act(b, panel, RefillAction, "Fill O2 Bottle", "[us] [is] filling [us.his] suit bottle from [them].", "Tops up the worn suit's bottle from the oxygen canister under the refiller, while the canister is at a higher pressure, up to the bottle's 20.7 MPa rating.", "TIsTsRefillable");
+            Act(b, panel, RefillAction, "Fill O2 Bottle", "[us] [is] filling [us-pos] suit bottle from [them].", "Tops up the worn suit's bottle from the oxygen canister under the refiller, while the canister is at a higher pressure, up to the bottle's 20.7 MPa rating.", "TIsTsRefillable");
             foreach (string ia in b.Ias.Keys) if (ias.ContainsKey(ia)) return "the action " + ia + " is already in the game's data";
 
             // The floor fittings, from the stock N2 canister.

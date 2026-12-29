@@ -11,6 +11,7 @@ Test build. Not released. Needs Ad Aspera 0.15.0.
 - **The open berth at both drydocks works.** A ship cleared for it stayed at the corridor with her airlock joined to the station's. She is now moored out on the deck, 12 tiles clear of the corridor.
 - **The ground at Crane Three has no holes in it.** Beside the building and at the pad's cut corners the planet far below showed through.
 - **The air pumps on both drydocks' refit counters have their picture.** They were magenta: the counters sold the pump the game makes its others from, not the one its own shops sell. A counter's shelf changes at its next restock, once a day.
+- **Filling a suit bottle reads properly in the log.** It said "You are filling [us.his] suit bottle".
 
 ## 0.28.0
 
