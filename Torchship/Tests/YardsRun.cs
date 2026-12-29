@@ -1311,9 +1311,8 @@ internal static partial class YardsRun
                 && book.strItemDef == like.strItemDef && marked("ItmBookFusionManual01", "IsSulaiman"), null);
         }
         // The drydock's own fittings stay where they are; a valve is clipped on from its menu; a core that runs is shut down first, as the game's is.
-        string[] rightly = { "ItmTsBridge uninstall", "ItmTsBridgeFloor uninstall", "ItmTsBridgeWall uninstall", "ItmTsDeck uninstall", "ItmTsDeckCorner uninstall", "ItmTsDeckLamp uninstall", "ItmTsDeliveryBay uninstall",
+        string[] rightly = { "ItmTsBridge uninstall", "ItmTsBridgeFloor uninstall", "ItmTsBridgeWall uninstall", "ItmTsDeck uninstall", "ItmTsDeckCorner uninstall", "ItmTsDeckLamp uninstall", "ItmTsDeckMars uninstall", "ItmTsDeliveryBay uninstall",
             "ItmTsPressureValveDmgLoose install", "ItmTsPressureValveOffLoose install", "ItmTsRailChamberBatt uninstall", "ItmTsRailChamberIgnition uninstall" };
-        if (DataHandler.dictCOs.ContainsKey("ItmTsDeckMars")) rightly = rightly.Concat(new[] { "ItmTsDeckMars uninstall" }).OrderBy(x => x, StringComparer.Ordinal).ToArray();      // the yard at Port Yangshan, once it is in play
         Check("none of our " + parts.Count + " forms is without a job it should have (" + rightly.Length + " are so by design)", none.SequenceEqual(rightly), string.Join(", ", none.Except(rightly).Concat(rightly.Except(none).Select(x => "not " + x)).ToArray()));
 
         // Quartermaster's finishwork ends a job by the step the game ends it with: it must know the job, and the part must have that step.
@@ -1431,7 +1430,9 @@ internal static partial class YardsRun
         foreach (string n in new[] { "SHIPUnDock", "SHIPUndockAllow", "SHIPUndockDenyUnpaidFee", "SHIPMultiDockSelectAllow", "SHIPMultiDockSelect", "SHIPDock", "SHIPDockWithShipDenyDoesNotFit" }) typeof(DataHandler).GetMethod("PrepareInflectedString", Any, null, new[] { typeof(object), typeof(string) }, null).Invoke(null, new object[] { DataHandler.dictInteractions[n], DataHandler.dictInteractions[n].strDesc });
         // In the order Equipment.Define has them, and twice, as a reload of the data would.
         torch.GetType("Torchship.Airlocks", true).GetMethod("Ready", Any).Invoke(null, null);
-        foreach (string t in new[] { "Availability", "Yards", "Drydock", "Yards", "Drydock" }) torch.GetType("Torchship." + t, true).GetMethod("Define", Any).Invoke(null, null);
+        torch.GetType("Torchship.Availability", true).GetMethod("Define", Any).Invoke(null, null);
+        Drawn();
+        Define();
 
         Harmony h = new Harmony("test.stubs");
         Action<Type, MethodBase, string> put = (from, m, name) => { if (m == null) throw new Exception("no such routine for " + name); h.Patch(m, new HarmonyMethod(from.GetMethod(name, Any)) { priority = Priority.Last }); };

@@ -291,6 +291,66 @@ namespace Torchship
                 DockModel dock = At(dockingTarget);
                 if (dock == null || CrewSim.coPlayer == null || CrewSim.coPlayer.ship != __instance) return;
                 Owe(dock, __instance, dock.BerthCharge, dock.ChargeLine);
+                if (dock.HourlyCharge > 0 && !Running().Any(l => l.strObjId == __instance.strRegID))
+                    Ledger.AddLI(new LedgerLI(Account(dock), CrewSim.coPlayer.strID, dock.HourlyCharge, HourlyLine(dock), __instance.strRegID, LedgerLI.Frequency.Hourly));
+            }
+        }
+
+        // The hourly charge is a line of the game's own among its repeating ones, so the game saves it, lists it and bills the first hour as it is added.
+
+        private static string HourlyLine(DockModel dock) { return dock.HourlyLine(DataHandler.GetString("GUI_REFUEL_SERVICE_FACILITIES")); }
+        private static DockModel Hourly(LedgerLI li) { return li.Repeats != LedgerLI.Frequency.Hourly ? null : Array.Find(DockModel.All, d => li.strDesc == HourlyLine(d)); }
+
+        /// <summary>The player's hourly charges at drydocks that are running now.</summary>
+        private static List<LedgerLI> Running()
+        {
+            return CrewSim.coPlayer == null ? new List<LedgerLI>() : Ledger.GetUnpaidLIs(null, CrewSim.coPlayer.strID, null, true).FindAll(l => Hourly(l) != null);
+        }
+
+        /// <summary>
+        /// Ends every hourly charge whose ship is no longer the player's ship at that berth: gone, lost, or sold where she lies. The game ends its own only
+        /// as a ship undocks, and only if she is the player's then. What has fallen due stays owed.
+        /// </summary>
+        private static void EndHourly()
+        {
+            foreach (LedgerLI li in Running())
+            {
+                Ship ship = CrewSim.system.GetShipByRegID(li.strObjId);
+                if (ship == null || ship.bDestroyed || !ship.IsDockedWith(Hourly(li).Id) || CrewSim.coPlayer.ship != ship && CrewSim.system.GetShipOwner(li.strObjId) != CrewSim.coPlayer.strID) Ledger.RemoveLI(li);
+            }
+        }
+
+        [HarmonyPatch(typeof(Ship), "RemoveDockingFees")]
+        internal static class Leaves
+        {
+            private static void Postfix() { EndHourly(); }
+        }
+
+        /// <summary>
+        /// The game adds up its hourly charges only over time skipped, for each whole hour of the skip; an hour that passes in play costs nothing. Ours is told
+        /// as so much an hour, so it is billed for those too. The line's own time is the start of the last hour billed: the game saves it, and so nothing is billed twice.
+        /// </summary>
+        [HarmonyPatch(typeof(Ledger), "ProcessRepeating")]
+        internal static class EachHour
+        {
+            private const double Hour = 3600.0;
+            private static void Prefix() { if (!CrewSim.bShipEdit) EndHourly(); }
+            private static void Postfix(double fTimeDelta)
+            {
+                if (CrewSim.bShipEdit) return;
+                foreach (LedgerLI li in Running())
+                {
+                    for (double t = StarSystem.fEpoch - fTimeDelta + Hour; t <= StarSystem.fEpoch; t += Hour) li.fTime += Hour;       // those the game has just billed, counted as it counts them
+                    while (StarSystem.fEpoch - li.fTime > Hour - 0.01)
+                    {
+                        li.fTime += Hour;
+                        LedgerLI due = li.Clone();
+                        due.Repeats = LedgerLI.Frequency.OneTime;
+                        due.fTime = StarSystem.fEpoch;
+                        due.strDesc += " (" + MathUtils.GetUTCFromS(li.fTime) + ")";
+                        Ledger.AddLI(due);
+                    }
+                }
             }
         }
 

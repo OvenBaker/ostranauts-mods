@@ -2,7 +2,7 @@
 
 A fusion drive for Ostranauts that runs at four fixed firing rates and reads its performance from the parts fitted. Fuel has weight. Not yet released.
 
-Version 0.25.2, for game version 1.1.0.7 (also runs on 1.1.0.4). The new gas tanks, fittings, L-pump, hoses, coolers, radiators, peroxide generator, peroxide intake, electrojets, gas heaters, atmosphere scoop, oxygen extractor, gas extractor, Great Gong reactor, Valadares ring reactor, two-panel, tandem and wide nav consoles, refitted ships and Huygens Drydock were built and checked against 1.1.0.13; on 1.1.0.4 the game's data lacks parts of the stock canister they are copied from, so they are all left out, the refitted ships and the drydock with them, and the rest of the mod runs as before.
+Version 0.26.0, for game version 1.1.0.7 (also runs on 1.1.0.4). The new gas tanks, fittings, L-pump, hoses, coolers, radiators, peroxide generator, peroxide intake, electrojets, gas heaters, atmosphere scoop, oxygen extractor, gas extractor, Great Gong reactor, Valadares ring reactor, two-panel, tandem and wide nav consoles, refitted ships and the two drydocks were built and checked against 1.1.0.13; on 1.1.0.4 the game's data lacks parts of the stock canister they are copied from, so they are all left out, the refitted ships and the drydocks with them, and the rest of the mod runs as before.
 
 The nav console's course limiter is a lever with a scale engraved in g (marks at 1, 1.5, 2, 3, 4, 5, 6 and 8 as standard, evenly spaced; the setting `LimiterPositions` takes 2 to 10 values from 0.1 to 20 g). It moves smoothly and stays wherever it is put; between two marks the limit runs straight from one to the next, so halfway from 6 to 8 is 7 g. A course is plotted to stay within the limit it stands at, and the torch safety holds it to 2 g (3 g on a ship with a Great Gong reactor) whatever the lever says. With the reactor off, for an RCS course, the game's own slider is shown instead. `ThrottleTopG` now only sets the continuous drive's throttle (FixedRates off) and carries limiter settings from before 0.1.6 over to the lever.
 
@@ -179,7 +179,7 @@ Thrust is an S-Lift's being 1, at full thrust in one direction. "On its own" is 
 - **A course plotted on the jets** counts on the heat you had when you plotted it. If the power or the peroxide runs out on the way, the course ends with the autopilot alarm.
 - **Computer pilots** always get a Chimera's 1.35, and only cold thrust from the others.
 - **Info panel.** What a jet gets out of a kilogram now, and what keeps that from being more; on a Saetta whether it is paired; on a gas heater what it last drew, what all those aboard are rated for and what your jets need.
-- **Sold** at the furnishings kiosks: the Jiko and the gas heaters where the S-Lift is, the other jets where the CL-03 is. The Cob is at the supply kiosks, with the peroxide parts. Damaged ones of all are at K-Leg's Scrap Kiosk. Masses, prices, work and shop chances are placeholders for tuning.
+- **Sold** at the furnishings kiosks: the Jiko and the gas heaters where the S-Lift is, the other jets where the CL-03 is, the Nue Pro only as a rare find, about 3 restocks in 100. The Cob is at the supply kiosks, with the peroxide parts. Damaged ones of all are at K-Leg's Scrap Kiosk. Masses, prices, work and shop chances are placeholders for tuning.
 
 ## Atmosphere Scoop
 
@@ -416,4 +416,21 @@ A new level of Cassini Spaceport at Titan, with a berth of its own: a working be
 - **Loose hull walls now pile in fives,** like floors: every maker's plain metal or plastic wall, everywhere in the game. Aerodynamic walls stay single. Fitted walls are as before.
 - **If you take the mod out**, leave the drydock first. Its counters and bay are gone from the save with what is in them. Install any loose primary airlock first. Walls you have in piles stay in them until you take them apart.
 
-The layout, stock lists, prices and reasons: `docs/YARDS.md`.
+## Crane Three Drydock
+
+A small civilian yard on the ground at Port Yangshan on Mars, a level of the port, with a crew floor: eight bunks with lockers, two washrooms, a mess and a lounge. You and your crew can live there while your ship is refitted. New games and old saves both have it, and no setting turns it off. It works as Huygens Drydock does, both berths, the bay, the zones and old equipment included. What differs:
+
+- **Getting there.** Ask Port Yangshan for a dock and pick Crane Three from its list, or take the train from Tharsis Landing. The lifts do not go there, so from Heifei District take the lift to Tharsis Landing first.
+- **Fees.** $3,500 each time you dock and $250 an hour for the berth and the crew quarters, the first hour on docking, on top of Port Yangshan's usual charges. The hours are counted in play and over skipped time alike, whichever berth you take. The list and the yard's answer say both before you commit. All of it is paid at the fuel kiosk there or at the port's, and you cannot undock until it is. The hourly charge stops as the ship leaves.
+- **How large a ship.** Up to Ceresmax. The same setting, `BerthSizeLimits`, turns the limit off.
+- **On the ground.** Your ship stands on a pad on open Martian ground. Aboard and outside there is Mars's weight, about 0.37 g, and the air is too thin to breathe, so outside takes a suit, as in space. The pad is 71 tiles wide and 104 deep, and you can walk and build beyond it.
+- **Hull counter.** Enough plain Testudo plate for a 20x30 hull at every restock, plates and floors by Minsheng, doors, hatches, windows, exterior airlocks, vents, alarms, lights, and the game's two dollies.
+- **Refit counter.** Jets and heat for a small ship: eight Jikos, four Nues and gas heaters, with intakes, canisters, nitrogen tanks, couplers, hoses, coolers, radiators and batteries. Also spare pumps and field banks for a Valadares ring reactor and a deuterium tank, but no whole reactor. It takes old equipment for an eighth of its worth.
+- **Signs.** Both counters and the kiosk look like the game's own supply kiosks for now.
+- **Look out for the cold.** By our sums the loading hall falls below freezing within two days, and the reception not long after. Its air goes stale if people stay in there with the doors shut. The bunks and the lounge stay warm, but the second washroom and the equipment room get very hot, and the two gas canisters in the equipment room may burst after some hours. Do not leave anybody in there.
+
+## Moving your transponder
+
+At either drydock harbour control will take the lock off your transponder. Ask for it on the page where you ask to undock. It then comes out whole every time and can be fitted anywhere aboard. Have your own back in place before you ask to leave: with none fitted you get no clearance, and with another ship's you are fined $15,000 as well. If yours is lost or broken, harbour control sells a new one with your ship's ID for $29,000.
+
+The layouts, stock lists, prices and reasons: `docs/YARDS.md`.

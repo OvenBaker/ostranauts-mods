@@ -35,6 +35,8 @@ namespace Torchship
 
         /// <summary>Charged once on docking, over what the port charges any ship. A placeholder, the author's to change.</summary>
         internal int BerthCharge;
+        /// <summary>Charged for every hour at the berth, the first on docking. For a yard with quarters for the crew; none at one without. A placeholder too.</summary>
+        internal int HourlyCharge;
         /// <summary>On a planet's surface: there is weight, thin air, and ground beyond the deck. A ship berthed there stands on it.</summary>
         internal bool Ground;
         /// <summary>What there is to breathe on the way in to the open berth.</summary>
@@ -57,12 +59,12 @@ namespace Torchship
 
         /// <summary>
         /// The civilian yard on the ground at Port Yangshan on Mars. Its name may still change: it stands here and nowhere else in the mod.
-        /// It is out on the open ground, level with the port, so the port's train goes there and its lifts do not. Not made in play until the author says so.
+        /// It is out on the open ground, level with the port, so the port's train goes there and its lifts do not.
         /// </summary>
         internal static readonly DockModel Mars = new DockModel
         {
             Name = "Crane Three Drydock", Port = "MTRS", Id = "MTRS|Drydock", Yard = "MTRS_SUB", PortName = "Port Yangshan",
-            File = "Station_TsMars", DeckFile = "TsMarsDeck.txt", Deck = "ItmTsDeckMars", BerthCharge = 3500, Ground = true, Train = true,
+            File = "Station_TsMars", DeckFile = "TsMarsDeck.txt", Deck = "ItmTsDeckMars", BerthCharge = 3500, HourlyCharge = 250, Ground = true, Train = true, InPlay = true,
             Outside = " You will be set down out on the pad, clear of the corridor. The air out there is too thin to breathe, so everyone needs a suit.",
         };
 
@@ -89,12 +91,18 @@ namespace Torchship
         internal string ChargeText { get { return Money(BerthCharge); } }
         internal string ChargeLine { get { return Name + ": berth charge"; } }
         /// <summary>
+        /// The hourly charge's line in the books. The game stops an hourly charge as a ship undocks if its line has the game's own words for one
+        /// ("Facilities Fee (/hr)"). With them in it, the game stops ours too, even with the mod taken out.
+        /// </summary>
+        internal string HourlyLine(string fee) { return Name + " " + fee + ": berth and crew quarters"; }
+        /// <summary>
         /// The two ways to lie here, as the docking list has them. A line of that list holds some 44 letters, or 17 when the list runs to a second
         /// column, so the two differ by the seventeenth. A long name goes without its last word there.
         /// </summary>
         private string Listed { get { return Name.Length > 15 && Name.EndsWith(" Drydock", StringComparison.Ordinal) ? Name.Substring(0, Name.Length - 8) : Name; } }
-        internal string Corridor { get { return Listed + " corridor, " + ChargeText; } }
-        internal string OpenOffer { get { return Listed + " open berth, suits, " + ChargeText; } }
+        private string ListedCharge { get { return HourlyCharge == 0 ? ChargeText : ChargeText + "+" + Money(HourlyCharge) + "/h"; } }
+        internal string Corridor { get { return Listed + " corridor, " + ListedCharge; } }
+        internal string OpenOffer { get { return Listed + " open berth, suits, " + ListedCharge; } }
         /// <summary>Tiles between the corridor's end and the bow of a ship in the open berth: as far as she can be built forward.</summary>
         internal const int Clear = 12;
         /// <summary>The open berth's name among the docking ports, and its mark on the port's own name in a clearance.</summary>
@@ -103,7 +111,7 @@ namespace Torchship
         /// <summary>Added to what the drydock answers when it is picked, before a docking port is chosen.</summary>
         internal string Warning(bool open)
         {
-            return (open ? Outside : "") + " We take ships up to " + Plan.Class + ". The berth charge is " + ChargeText + ", on top of " + PortName + "'s docking fees.";
+            return (open ? Outside : "") + " We take ships up to " + Plan.Class + ". The berth charge is " + ChargeText + (HourlyCharge == 0 ? "" : " and " + Money(HourlyCharge) + " an hour") + ", on top of " + PortName + "'s docking fees.";
         }
 
         // ---------------------------------------------------------------- how large a ship it takes

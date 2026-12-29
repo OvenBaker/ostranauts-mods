@@ -37,7 +37,7 @@ A level of Cassini Spaceport, as Titan Shipyards and the homes are, with the reg
 ## 3. Fees
 
 - **$5,000 berth charge,** once, when a ship docks with the player aboard. Its own line in the books: "Huygens Drydock: berth charge". The figure is `DockModel.BerthCharge`.
-- **Cassini's charges on top,** as at Cassini: about $170 to connect, then by the hour and the ship's size **[tested]**.
+- **Cassini's charges on top,** as at Cassini: about $170 to connect, then by the hour and the ship's size **[tested]**. The game counts those hours only in time skipped (section 15).
 - All of it is owed to Cassini's port, so any kiosk of theirs takes the money. Undocking is refused while it is unpaid, by the game's own rule **[tested]**.
 - Not charged again by a save and a load, nor to anybody who comes by the lift **[tested]**.
 - **The fuel kiosk** by the lift sells what Cassini's does, at Cassini's prices, on the same bill **[tested]**.
@@ -330,9 +330,9 @@ The rule and the words are in `Torch/TransponderModel.cs`, the game side in `Tor
 
 To try in play: ask for the release, let a crew member take it out and fit it elsewhere, and leave. Do the two new lines fit the radio page, and does the button to take it out show no other warning?
 
-## 15. Crane Three Drydock, on the ground at Port Yangshan (not in play yet)
+## 15. Crane Three Drydock, on the ground at Port Yangshan (in play since 0.26.0)
 
-A small civilian yard on Mars, a level of Port Yangshan (`MTRS|Drydock`), with a crew floor: eight bunks, two washrooms, a mess. The layout is the author's, approved 29 December 2026. It is `ships/mars-drydock.plan`; move nothing in it without asking. `DockModel.Mars.InPlay` is false, so nothing of it is in the game **[tested]**; the tests also pass with it true.
+A small civilian yard on Mars, a level of Port Yangshan (`MTRS|Drydock`), with a crew floor: eight bunks, two washrooms, a mess. The layout is the author's, approved 29 December 2026. It is `ships/mars-drydock.plan`; move nothing in it without asking. Asked on 29 December 2026 whether to install it with the game's own signs, a $3,500 berth charge and the jet prices below, the author said "Yes". So it is in play since 0.26.0. A yard still being drawn has `DockModel.InPlay` false and leaves nothing in anybody's game; the tests keep that true with this one standing in **[tested]**.
 
 "Crane Three Drydock" is the author's name for it for now, and stands in one place, `DockModel.Mars.Name`. The docking list says "Crane Three corridor" and "Crane Three open berth": with the whole name the two would read the same where that list runs to two columns.
 
@@ -343,8 +343,20 @@ A small civilian yard on Mars, a level of Port Yangshan (`MTRS|Drydock`), with a
 - A food kiosk. The plan keeps its place free, 16.5,22.5.
 - Whether meals come with the berth charge.
 - Whether a ring reactor is always in stock. If so it goes at the head of `YardModel.MarsRefit`.
-- The style of signs and counters. Until then both counters bear the game's own supply kiosk's name and sign.
+- Whether $250 an hour is right (Fees, below).
+- A style of its own for signs and counters. Until then both counters bear the game's own supply kiosk's name and sign, as the author approved.
 - The heat and the air, below.
+
+### Fees
+
+The author, on being told of the berth charge: "Yes, but how much does this berth charge per hour? It's a luxury berth, with overnight crew accommodation."
+
+- **$3,500 on docking,** as at Huygens (section 3), and **$250 an hour** (`DockModel.HourlyCharge`, our figure, not yet the author's). Huygens has no crew floor and no hourly charge of its own. A night of eight hours is $2,000, a day of 24 hours $6,000.
+- **Said before you commit,** in the docking list ("Crane Three corridor, $3,500+$250/h") and in the yard's answer: "The berth charge is $3,500 and $250 an hour, on top of Port Yangshan's docking fees." **[tested]**
+- **In the books** it is one of the game's own repeating lines, "Crane Three Drydock Facilities Fee (/hr): berth and crew quarters". The first hour falls due on docking, the next ones as the clock's hour turns. Each is owed to Port Yangshan, so the fuel kiosk takes it and she is held until it is paid **[tested]**.
+- **Every hour counts,** in play and in skipped time **[tested]**. The game's own dockage does not: it bills the first hour, and after that only the whole hours of a skip, never one that passes in play **[code, tested]**. That is left as it is.
+- **It stops** when she undocks. It also stops at the next hour if she has been sold, lost or destroyed where she lies. What fell due before stays owed. A save and a load, twice over, bill nothing again and start no second line, and neither does the game counting a docking twice **[tested]**. A refused ship never gets one **[tested]**.
+- **With the mod taken out** it would stop as she undocks all the same: the game ends an hourly charge by the words "Facilities Fee (/hr)", and they are in ours **[code]**.
 
 ### The place
 
@@ -398,6 +410,8 @@ No open way leads from them to the scrubber, and nowhere in the yard is there a 
 
 ### What the counters sell
 
+No Nue Pro since the author's word of 29 December 2026: "Nue Pro's are not common gear." It is a rare find elsewhere (`AVAILABILITY.md`).
+
 Goods without a side, by makers Titan does not deal with: Obuya, Tsukuyo, and Valadares for the ring's spares. Nothing by Great Gong, which stays at its own kiosk, nor by Halcyon-Reyes, Osei-Brandt or Langdon-Phillips. New goods cost what they cost at Huygens **[tested]**. The refit counter buys old equipment at an eighth of its worth.
 
 | Hull counter | Count | Paid for one |
@@ -437,7 +451,6 @@ Both dollies are the game's own, so they need no other mod. No trader in the gam
 | Deuterium tank | 1 | $14,400 to $15,600 |
 | Jiko jet | 8 | $6,000 to $6,500 |
 | Nue jet | 4 | $28,500 to $30,875 |
-| Nue Pro jet | 4 | $48,000 to $52,000 |
 | Heater Module | 2 | $15,000 to $16,250 |
 | Kiln heater | 2 | $16,500 to $17,875 |
 | Orochi heater | 1 | $63,000 to $68,250 |

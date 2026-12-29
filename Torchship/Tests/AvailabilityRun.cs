@@ -366,8 +366,8 @@ internal static class AvailabilityRun
         for (int i = 0; i < 8000; i++) { var got = DataHandler.GetLoot(ten[0]).GetLootNames().GroupBy(n => n).ToDictionary(g => g.Key, g => g.Count()); foreach (var c in counted) { int n; got.TryGetValue(c.Key, out n); c.Value[Math.Min(7, n)]++; } }
         foreach (string k in small.Concat(strong).Concat(warm))
         {
-            int most = twos.Contains(k) ? 2 : 1; double each = (usual.Contains(k) ? 0.27 : 0.12) / most; int[] n = counted["ItmTs" + k + "Loose"];
-            Check("  " + k + ": " + (most == 2 ? "one or two, each as often" : "one") + ", on " + Math.Round(100 * each * most) + "% of restocks", n.Skip(1).Take(most).All(x => Math.Abs(x / 8000.0 - each) < 0.02) && n.Skip(1 + most).Sum() == 0, string.Join(", ", n.Select(x => x.ToString()).ToArray()));
+            int most = twos.Contains(k) ? 2 : 1; double each = (usual.Contains(k) ? 0.27 : k == "NuePro" ? 0.03 : 0.12) / most; int[] n = counted["ItmTs" + k + "Loose"];
+            Check("  " + k + ": " + (most == 2 ? "one or two, each as often" : "one") + ", on " + Math.Round(100 * each * most) + "% of restocks", n.Skip(1).Take(most).All(x => Math.Abs(x / 8000.0 - each) < (each < 0.1 ? 0.008 : 0.02)) && n.Skip(1 + most).Sum() == 0, string.Join(", ", n.Select(x => x.ToString()).ToArray()));
         }
         // The two extractors: where the stock scrubbers are sold; the gas extractor not at Kang's own counter, which sells Kang's things.
         string[] scrubs = DataHandler.dictLoot.Values.Where(l => l != null && l.strName != null && l.strName.EndsWith("Inv", StringComparison.Ordinal) && (l.aLoots ?? new string[0]).Any(x => x.Split('|').Any(p => p.StartsWith("ItmAtmoScrubber01OffLoose=", StringComparison.Ordinal) || p.StartsWith("ItmAtmoScrubber02OffLoose=", StringComparison.Ordinal)))).Select(l => l.strName).OrderBy(n => n, StringComparer.Ordinal).ToArray();

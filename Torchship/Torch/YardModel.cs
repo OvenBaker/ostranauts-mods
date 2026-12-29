@@ -140,13 +140,14 @@ namespace Torchship
         /// <summary>
         /// Jets, heat and spares for a small ship, by the makers Titan does not deal with: Obuya, Tsukuyo, and Valadares for the ring. Nothing by
         /// Great Gong, which stays at its own kiosk by the author's ruling, nor by Titan's friends Halcyon-Reyes and Osei-Brandt.
+        /// No Nue Pro: that one is a rare find, never on a yard's shelf (AvailabilityModel.RareFind).
         /// OPEN, the author's to settle: whether a ring reactor is always in stock. If so its plant (the list ItmTsRingPlant, as a Goods with
         /// module true) and the four cryo pumps it needs (ItmFusionCryoPump01Loose) go at the head of this list.
         /// </summary>
         internal static readonly Counter MarsRefit = new Counter(DockModel.Mars, "Refit", null, null, true, new[]
             {
                 Of("ItmTsRingPumpLoose", 2), Of("ItmTsRingBankLoose", 2), Of("ItmTsDeuteriumTankLoose", 1),
-                Of("ItmTsJikoLoose", 8), Of("ItmTsNueLoose", 4), Of("ItmTsNueProLoose", 4),
+                Of("ItmTsJikoLoose", 8), Of("ItmTsNueLoose", 4),
                 Of("ItmTsHeaterModuleLoose", 2), Of("ItmTsHeaterKilnLoose", 2), Of("ItmTsHeaterOrochiLoose", 1),
                 Of("ItmRCSDistro02Loose", 4), Of("ItmRCSDistro01Loose", 1), Of("ItmRTAN2Loose", 4),
                 Of("ItmTsTank1x2N2Loose", 2), Of("ItmTsTank1x3N2Loose", 2), Of("ItmTsTank2x2N2Loose", 1), Of("ItmTsTank3x5N2Loose", 1), Of("ItmTsTank4x4N2Loose", 1),

@@ -103,7 +103,7 @@ namespace Torchship
                 NueShape, new[] { 2, 2 }, new[] { 3, 3 }, 1.5, 1.5, 0.006, 80, 19000, AvailabilityModel.Specialist, 1),
             new Head("NuePro", "RCSCluster03", "Tsukuyo Nue Pro",
                 "The Nue with a better nozzle, for owners who want the most out of every kilogram: {0} times what an S-Lift gets. It wants the same cut corner with two tiles of straight wall each way and {1} kW while it fires; without the power only the nozzle's tenth is left.",
-                NueShape, new[] { 2, 2 }, new[] { 3, 3 }, 1.5, 1.5, 0.006, 85, 32000, AvailabilityModel.Specialist, 1, gain: 1.1),
+                NueShape, new[] { 2, 2 }, new[] { 3, 3 }, 1.5, 1.5, 0.006, 85, 32000, AvailabilityModel.RareFind, 1, gain: 1.1),
             new Head("Shire", "RCSCluster03", "Osei-Brandt Shire",
                 "A tug's jet, with the push of four and a half S-Lifts before its heater adds a little more: {0} times as much out of a kilogram. It wants three tiles of straight wall, room three deep and {1} kW while it fires, and is a plain gas jet without the power.",
                 "ooo/www/rrr/r../rrr", new[] { 2, 4 }, new[] { 2, 5 }, 4.5, 1.35, 0.0033, 180, 38000, AvailabilityModel.Specialist, 1, packed: 3),

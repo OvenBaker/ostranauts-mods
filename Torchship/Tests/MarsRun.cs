@@ -50,18 +50,40 @@ internal static partial class YardsRun
 
     private static void Books() { AccessTools.Method(typeof(Ledger), "Init").Invoke(null, AccessTools.Method(typeof(Ledger), "Init").GetParameters().Select(x => (object)null).ToArray()); }
 
+    private static readonly string[] MarsKiosks = { "ItmTsKioskHull", "ItmTsKioskRefit" }, MarsLists = { "ItmTsYardHull", "ItmTsYardRefit" };
+
+    /// <summary>Whether anything of the yard on the ground is in the game's lists: its level, its deck, its stop, its counters.</summary>
+    private static bool Traces()
+    {
+        return DataHandler.dictShips.ContainsKey("Station_TsMars") || DataHandler.dictCOs.ContainsKey("ItmTsDeckMars") || DataHandler.dictItemDefs.ContainsKey("ItmTsDeckMars") || DataHandler.dictTransit != null && DataHandler.dictTransit.ContainsKey("MTRS|")
+            || MarsKiosks.Any(DataHandler.dictCOOverlays.ContainsKey) || MarsLists.Any(DataHandler.dictLoot.ContainsKey) || DataHandler.dictGUIPropMaps.ContainsKey("TraderTsYardHull");
+    }
+
+    private static void Define() { foreach (string t in new[] { "Yards", "Drydock" }) torch.GetType("Torchship." + t, true).GetMethod("Define", Any).Invoke(null, null); }
+
+    /// <summary>A yard still being drawn leaves no trace in anybody's game. Both are in play now, so this one stands in for the next, before anything of it is made.</summary>
+    private static void Drawn()
+    {
+        Type model = torch.GetType("Torchship.DockModel", true);
+        object mars = model.GetField("Mars", Any).GetValue(null);
+        Check("both yards are in play", ((Array)model.GetField("All", Any).GetValue(null)).Cast<object>().All(d => (bool)model.GetField("InPlay", Any).GetValue(d)));
+        WatchTests.Set(mars, "InPlay", false);
+        Dictionary<string, JsonTransit> table = DataHandler.dictTransit;
+        DataHandler.dictTransit = new Dictionary<string, JsonTransit>(); EquipmentTests.Read(new[] { roots0 }, "transit", DataHandler.dictTransit);
+        Define();
+        Check("one that is not leaves nothing in the game's lists: no level, no deck, no stop, no counter", !Traces() && DataHandler.dictShips.ContainsKey("Station_TsHuygens"));
+        WatchTests.Set(mars, "InPlay", true);
+        Define();
+        Check("and in play it has them all", MarsKiosks.All(DataHandler.dictCOOverlays.ContainsKey) && MarsLists.All(DataHandler.dictLoot.ContainsKey) && DataHandler.dictShips.ContainsKey("Station_TsMars") && DataHandler.dictCOs.ContainsKey("ItmTsDeckMars") && DataHandler.dictTransit.ContainsKey("MTRS|"));
+        DataHandler.dictTransit = table;
+    }
+
     private static void Ground()
     {
         Console.WriteLine("N. The yard on the ground at Port Yangshan (the game's own weight, air, docking, replies and trains)");
         Type model = torch.GetType("Torchship.DockModel", true), yard_ = torch.GetType("Torchship.Drydock", true), berth = torch.GetType("Torchship.OpenBerth", true), deckOf = torch.GetType("Torchship.DrydockDeck", true);
         object mars = model.GetField("Mars", Any).GetValue(null);
-        bool inPlay = (bool)model.GetField("InPlay", Any).GetValue(mars);
-        string[] ours = { "ItmTsKioskHull", "ItmTsKioskRefit" }, lists = { "ItmTsYardHull", "ItmTsYardRefit" };
-        Check("not in play, it leaves nothing in the game's lists: no level, no deck, no stop, no counter", inPlay || !DataHandler.dictShips.ContainsKey("Station_TsMars") && !DataHandler.dictCOs.ContainsKey("ItmTsDeckMars") && !DataHandler.dictItemDefs.ContainsKey("ItmTsDeckMars") && !DataHandler.dictTransit.ContainsKey("MTRS|")
-            && !ours.Any(DataHandler.dictCOOverlays.ContainsKey) && !lists.Any(DataHandler.dictLoot.ContainsKey) && !DataHandler.dictGUIPropMaps.ContainsKey("TraderTsYardHull"));
-        WatchTests.Set(mars, "InPlay", true);
-        torch.GetType("Torchship.Yards", true).GetMethod("Define", Any).Invoke(null, null);
-        yard_.GetMethod("Define", Any).Invoke(null, null);
+        yard_.GetMethod("Define", Any).Invoke(null, null);        // its stop: the game's timetable is read in only now
         Id = "MTRS|Drydock"; File = "Station_TsMars";
         real = true;
         JsonShip js = DataHandler.dictShips[File];
@@ -71,6 +93,7 @@ internal static partial class YardsRun
         Check("its ship file is read by the game's own reader, and every part in it is one the game or the mod has, or one of Able Spacer's two", js.aItems.Length > 1000 && js.aZones.Length == 3 && unknown.OrderBy(x => x).SequenceEqual(spacer), List(unknown));
         Func<string, int> of = k => js.aItems.Count(i => i.strName == k);
         Check("eight bunks, four toilets, four sinks, a fridge, coffee and a locker for each bunk", of("ItmBed01") == 8 && of("ItmToilet01") == 4 && of("ItmSink01Station") == 4 && of("ItmFridge01") == 1 && of("ItmVendingMachineCoffee") == 1 && of("ItmStorageBin2x101") == 8);
+        string[] ours = MarsKiosks, lists = MarsLists;
         Check("one kiosk for the trains, none for the lifts, and one of each counter", js.aItems.Count(i => i.strName.StartsWith("ItmKioskTransit", StringComparison.Ordinal)) == 1 && of("ItmKioskTransit02") == 1 && ours.All(k => of(k) == 1));
         Stocked(ours, lists);
 
@@ -129,12 +152,12 @@ internal static partial class YardsRun
         reply.aInverse = reply.aInverse.Where(x => x.Contains("|")).ToArray();
         List<string> offers = ((List<Interaction>)AccessTools.Method(typeof(MFDComms), "BuildInvIas").Invoke(page, new object[] { reply, mtrs.ShipCO })).Select(i => i.strTitle).ToList();
         Console.WriteLine("    Port Yangshan's reply offers: " + string.Join("; ", offers.ToArray()));
-        Check("asked for a dock, Port Yangshan offers itself and the yard's two ways to lie", offers.Count == 3 && offers.Contains("Crane Three corridor, $3,500") && offers.Contains("Crane Three open berth, suits, $3,500"), List(offers));
+        Check("asked for a dock, Port Yangshan offers itself and the yard's two ways to lie", offers.Count == 3 && offers.Contains("Crane Three corridor, $3,500+$250/h") && offers.Contains("Crane Three open berth, suits, $3,500+$250/h") && offers.All(o => o.Length <= 44), List(offers));
         WatchTests.Set(stars, "_messagesEnRoute", new Dictionary<string, ShipMessage>());
         Interaction yes = DataHandler.GetInteraction("SHIPMultiDockSelectAllow"); yes.objUs = dock.ShipCO; yes.objThem = hers.ShipCO;
         string words = dock.Comms.SendMessage(yes, "").MessageText;
         Console.WriteLine("    and the yard answers: " + words);
-        Check("the answer gives its class, its charge and whose fees come on top", words.EndsWith("We take ships up to Ceresmax. The berth charge is $3,500, on top of Port Yangshan's docking fees.", StringComparison.Ordinal));
+        Check("the answer gives its class, both its charges and whose fees come on top", words.EndsWith("We take ships up to Ceresmax. The berth charge is $3,500 and $250 an hour, on top of Port Yangshan's docking fees.", StringComparison.Ordinal));
         Check("the nearest station is the port, never the yard, and computer ships are not given it to fly to", stars.GetNearestStation(dock.objSS.vPosx, dock.objSS.vPosy).strRegID == "MTRS" && !stars.GetStations().Contains(dock) && stars.GetStations().Contains(mtrs));
 
         // Docking, either way, with weight and ground.
@@ -297,6 +320,7 @@ internal static partial class YardsRun
     {
         Radio(hers, "MTRS", "corridor", "berth-1");
         Sizes(mtrs, "Crane Three Drydock", "Ceresmax", 46, 50, 46, 49);
+        Hours();
         Id = "SVIR|Huygens"; File = "Station_TsHuygens";
         hers = Moorable(out stands, out primary); mine = hers;
         stars.dictShips = new[] { cassini, yard, dock, hers }.ToDictionary(x => x.strRegID);
@@ -304,6 +328,126 @@ internal static partial class YardsRun
         AccessTools.Field(typeof(CrewSim), "aLoadedShips").SetValue(null, new List<Ship> { hers, dock });
         Radio(hers, "SVIR", "open berth", "berth-1~open");
         Sizes(cassini, "Huygens Drydock", "Titanmax", 50, 60, 50, 59);
+    }
+
+    // ---------------------------------------------------------------- so much an hour
+
+    /// <summary>The hourly charge at the yard with a crew floor, through the game's own account books, clock, docking, saving and kiosk sums.</summary>
+    private static void Hours()
+    {
+        Console.WriteLine("Q. $250 an hour at Crane Three Drydock");
+        if (DataHandler.dictSettings == null) DataHandler.dictSettings = new Dictionary<string, JsonUserSettings>();
+        if (!DataHandler.dictSettings.ContainsKey("UserSettings")) DataHandler.dictSettings["UserSettings"] = new JsonUserSettings { strDateFormat = "YYYY_MM_DD" };        // the game writes the hour by the player's own date format
+        const string line = "Crane Three Drydock GUI_REFUEL_SERVICE_FACILITIES: berth and crew quarters", fixedLine = "Crane Three Drydock: berth charge";        // the game's words by their key, as this stand-in gives them
+        string account = "MTRS" + DataHandler.GetString("GUI_REFUEL_PORT_SUFFIX"), yards = Id + DataHandler.GetString("GUI_REFUEL_PORT_SUFFIX");
+        CondOwner stands, primary; Ship hers = null;
+        Func<List<LedgerLI>> all = () => Ledger.GetUnpaidLIs(null, "player", null, true);
+        Func<List<LedgerLI>> running = () => all().Where(l => l.Repeats == LedgerLI.Frequency.Hourly && l.strDesc == line).ToList();
+        Func<List<LedgerLI>> due = () => all().Where(l => l.Repeats == LedgerLI.Frequency.OneTime && l.strDesc.StartsWith(line, StringComparison.Ordinal)).ToList();
+        Func<int> stock = () => all().Count(l => l.Repeats == LedgerLI.Frequency.OneTime && l.strDesc.StartsWith("GUI_REFUEL_SERVICE_DOCK", StringComparison.Ordinal));
+        Dictionary<string, string> owners = (Dictionary<string, string>)AccessTools.Field(typeof(StarSystem), "dictShipOwners").GetValue(stars);
+        Action<bool> come = open =>
+        {
+            hers = Moorable(out stands, out primary); mine = hers;
+            stars.dictShips["MINE"] = hers; stars.dictShips[Id] = dock; owners["MINE"] = "player";
+            dock.objSS.bIsBO = true; WatchTests.Set(player, "_objShip", hers);
+            AccessTools.Field(typeof(CrewSim), "aLoadedShips").SetValue(null, new List<Ship> { hers, dock });
+            foreach (Ship s in new[] { hers, dock })
+            {
+                s.objSS.vPosx = mtrs.objSS.vPosx; s.objSS.vPosy = mtrs.objSS.vPosy;
+                FieldInfo path = AccessTools.Field(typeof(ShipSitu), "aPathRecent"); path.SetValue(s.objSS, Activator.CreateInstance(path.FieldType));
+            }
+            Books();
+            hers.Comms.Clearance = new Clearance { TargetRegId = Id, DockID = open ? "berth-1~open" : "berth-1" };
+            CrewSim.DockShip(hers, Id, null, null, hers.Comms.Clearance);
+        };
+        // As StarSystem.Update: the clock goes on, and when the hour, shift, day, month or year has changed the books are told of the last step alone.
+        Action<double, double> clock = (seconds, step) =>
+        {
+            for (double t = 0; t < seconds; t += step)
+            {
+                double was = StarSystem.fEpoch; StarSystem.fEpoch += step;
+                Func<Func<double, int>, bool> turned = f => f(was) != f(StarSystem.fEpoch);
+                LedgerLI.Frequency? f_ = turned(MathUtils.GetYearFromS) ? LedgerLI.Frequency.Yearly : turned(MathUtils.GetMonthFromS) ? LedgerLI.Frequency.Monthly : turned(MathUtils.GetDayOfYearFromS) ? LedgerLI.Frequency.Daily : turned(MathUtils.GetShiftFromS) ? LedgerLI.Frequency.Shiftly : turned(MathUtils.GetHourFromS) ? LedgerLI.Frequency.Hourly : (LedgerLI.Frequency?)null;
+                if (f_ != null) Ledger.ProcessRepeating(step, f_.Value);
+            }
+        };
+        double start = StarSystem.fEpoch;
+        foreach (bool open in new[] { false, true })
+        {
+            string where = open ? "in the open berth" : "at the corridor";
+            StarSystem.fEpoch = start;
+            come(open);
+            Check(where + ": docked, one line runs by the hour, and $3,500 and the first $250 are due to Port Yangshan", running().Count == 1 && running()[0].fAmount == 250f && running()[0].strPayee == account && due().Count == 1 && due()[0].fAmount == 250f && due()[0].strPayee == account && all().Count(l => l.strDesc == fixedLine) == 1, running().Count + " " + due().Count);
+            int before = stock();
+            clock(3500, 1); int early = due().Count;
+            clock(5 * 3600, 0.5);
+            Check("  five hours and more of play: $250 for each hour begun, six in all", early == 1 && due().Count == 6 && due().All(l => l.fAmount == 250f) && due().Select(l => l.strDesc).Distinct().Count() == 6, early + " then " + due().Count);
+            if (!open) Console.WriteLine("    the game's own hourly dockage over the same time: " + (stock() - before) + " more lines; it bills only hours that are skipped");
+            clock(7 * 3600, 7 * 3600);
+            Check("  seven hours skipped at once: seven more, and seven more of the game's own", due().Count == 13 && stock() == before + 7, due().Count + " " + (stock() - before));
+            clock(5400, 5400); clock(5400, 5400);
+            Check("  twice an hour and a half skipped is three more, none lost between", due().Count == 16, due().Count.ToString());
+            clock(87658.125 * 2, 30);
+            Check("  two days and nights of play, across the odd last hour of each: one for each hour begun", due().Count == 1 + (int)((StarSystem.fEpoch - start) / 3600), due().Count + " in " + ((StarSystem.fEpoch - start) / 3600));
+
+            // Saved and loaded, twice, with the game's own records, and docked again as it does on loading.
+            int owed = due().Count; double sum = all().Where(l => l.Repeats == LedgerLI.Frequency.OneTime).Sum(l => l.fAmount);
+            for (int i = 0; i < 2; i++)
+            {
+                // As CrewSim.LoadGame has it: the ships are made and joined while there is no player yet, and the books are read in last.
+                JsonLedgerLI[] kept = Ledger.GetJSONSave(); CondOwner who = CrewSim.coPlayer;
+                CrewSim.coPlayer = null; Books();
+                foreach (Ship x in new[] { hers, dock }) { WatchTests.Set(x, "aDocked", new Dictionary<string, Ship>()); x.ResetDockedCache(); x.objSS._dockGroup = null; }
+                (i == 0 ? hers : dock).InitDocking(Ship.Loaded.Full);
+                CrewSim.coPlayer = who;
+                AccessTools.Method(typeof(Ledger), "Init").Invoke(null, new object[] { kept });
+            }
+            Check("  saved and loaded twice: still one line, nothing billed again", running().Count == 1 && due().Count == owed && Math.Abs(all().Where(l => l.Repeats == LedgerLI.Frequency.OneTime).Sum(l => l.fAmount) - sum) < 0.01, running().Count + " " + due().Count + " of " + owed);
+            clock(3600, 1);
+            Check("  and it runs on, one an hour", due().Count == owed + 1, due().Count + " after " + owed);
+            AccessTools.Method(typeof(Ship), "AddDockingFees").Invoke(hers, new object[] { dock });
+            Check("  a docking the game counts twice starts no second line", running().Count == 1);
+
+            // The kiosk, by the sum and the list it goes by, and the hold on the ship.
+            Check("  the kiosk at the yard finds all of it, on the ship's bill", Ledger.GetUnpaidLIs(yards, "player", null, false, "MINE").Count(l => l.strDesc.StartsWith(line, StringComparison.Ordinal)) == due().Count && due().Count > 0);
+            foreach (LedgerLI l in Ledger.GetUnpaidLIs(yards, "player", null, false, "MINE")) if (!l.strDesc.StartsWith(line, StringComparison.Ordinal)) Ledger.PayLI(l);
+            bool held = Ledger.HasUnpaidDockingFees(Id, player);
+            foreach (LedgerLI l in Ledger.GetUnpaidLIs(yards, "player", null, false, "MINE")) Ledger.PayLI(l);
+            Check("  with everything else paid it holds her, and paid it does not", held && !Ledger.HasUnpaidDockingFees(Id, player) && running().Count == 1);
+            clock(3600, 1);
+            Check("  stay another hour and there is $250 more to pay", due().Count == 1 && Ledger.HasUnpaidDockingFees(Id, player));
+
+            CrewSim.UndockShip(hers, dock, false);
+            clock(3600 * 3, 1); clock(3600 * 9, 3600 * 9);
+            Check("  undocked, the line is gone and nothing more falls due; the hour owed is still owed", running().Count == 0 && due().Count == 1 && !all().Any(l => l.Repeats != LedgerLI.Frequency.OneTime), running().Count + " " + due().Count);
+        }
+
+        // The ways out that are no departure.
+        come(false); int first = due().Count;
+        owners["MINE"] = "somebody"; WatchTests.Set(player, "_objShip", dock);
+        clock(3600 * 2, 1);
+        Check("sold where she lies, the hours after it are not the player's", running().Count == 0 && due().Count == first);
+        come(false); WatchTests.Set(player, "_objShip", dock);
+        clock(3600 * 2, 1);
+        Check("theirs, with the player out on the level, she is charged for", running().Count == 1 && due().Count == 2);
+        hers.bDestroyed = true;
+        clock(3600 * 2, 3600 * 2);
+        Check("lost at the berth, no more", running().Count == 0 && due().Count == 2);
+        come(false); stars.dictShips.Remove("MINE");
+        clock(3600 * 2, 1);
+        Check("and gone from the game's list of ships, the same", running().Count == 0 && due().Count == 1);
+        stars.dictShips["MINE"] = hers;
+        come(true); CrewSim.UndockShip(hers, dock, false); int once = due().Count;
+        StarSystem.fEpoch += 60; hers.Comms.Clearance = new Clearance { TargetRegId = Id, DockID = "berth-1" };
+        CrewSim.DockShip(hers, Id, null, null, hers.Comms.Clearance);
+        Check("back again, one line runs, and a first hour is due for each visit", running().Count == 1 && once == 1 && due().Count == 2);
+        CrewSim.UndockShip(hers, dock, false);
+        // With the mod taken out: the line's own words are what the game looks for as a ship undocks.
+        string words = (string)AccessTools.Method(torch.GetType("Torchship.DockModel", true), "HourlyLine").Invoke(torch.GetType("Torchship.DockModel", true).GetField("Mars", Any).GetValue(null), new object[] { "Facilities Fee (/hr)" });
+        Console.WriteLine("    its line in the books: " + words);
+        Check("its line has the words by which the game itself ends an hourly charge, so it would end without the mod", words == "Crane Three Drydock Facilities Fee (/hr): berth and crew quarters");
+        StarSystem.fEpoch = start;
     }
 
     // ---------------------------------------------------------------- how large a ship a yard takes

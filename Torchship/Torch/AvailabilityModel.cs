@@ -107,6 +107,8 @@ namespace Torchship
         // the specialist ones 10 to 15; damaged, the common ones 10 to 25 and the rare ones 1 to 5. Each part has a line of
         // its own where its line would otherwise add to more than 1.
         internal const double Everyday = 0.5, Ordinary = 0.27, Specialist = 0.12, DamagedCommon = 0.15, DamagedRare = 0.03;
+        /// <summary>A rare find, for the Nue Pro alone (the author, 29 December 2026: "I think they are rare finds"): 3 in 100.</summary>
+        internal const double RareFind = 0.03;
 
         /// <summary>
         /// Tanks where canisters (small) or the big N2 tank (big) are sold: for each size, the chance of each designation,

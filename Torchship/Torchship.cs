@@ -35,7 +35,7 @@ namespace Torchship
     {
         public const string Guid = "com.badmojo.ostranauts.torchship";
         public const string Title = "Torchship";
-        public const string Version = "0.25.2";
+        public const string Version = "0.26.0";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> TraceTorch, NewTorch, TorchPanelOn, TorchLiner, TorchRates, TorchNoWake;
@@ -124,7 +124,7 @@ namespace Torchship
                 new AcceptableValueList<int>(ConsoleModel.Sizes)));
 
             BerthLimits = Flag("Drydocks", "BerthSizeLimits", true,
-                "A drydock refuses a ship of a larger class than it is built for: Huygens Drydock at Cassini takes ships up to Titanmax, Crane Three Drydock at Port Yangshan up to Ceresmax. Off = any ship that fits between the walls may berth. A ship already berthed is never affected. Takes effect at once.");
+                "A drydock refuses a ship of a larger class than it is built for: " + DockModel.Huygens.Name + " takes ships up to Titanmax, " + DockModel.Mars.Name + " up to Ceresmax. Off = any ship that fits between the walls may berth. A ship already berthed is never affected. Takes effect at once.");
 
             PilotEntry = Flag("Pilot", "EntryPoints", true,
                 "With a qualified pilot at the nav console (Spaceship Operations), a torch ship's nav map shows an entry point straight above every station that lies inside a planet's air, outside the no-wake zones: plot to it, arrive at rest above the station, and drop in from there. Without a pilot it is not shown.");
