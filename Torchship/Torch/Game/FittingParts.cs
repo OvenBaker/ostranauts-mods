@@ -724,7 +724,7 @@ namespace Torchship
         /// </summary>
         /// <summary>
         /// Does this list sell a working loose air pump? The stock lists that do (the supply kiosks, the Kang trader at
-        /// San Diego) name an older pump (ItmAirPump03OffLoose) that this game version no longer defines, so any
+        /// San Diego) name ItmAirPump03OffLoose, the pump with a picture, and not ItmAirPump02OffLoose, which it is made from. Any
         /// ItmAirPump...OffLoose name counts: the L-pump is sold where the game means to sell air pumps.
         /// </summary>
         private static bool GivesPump(Dictionary<string, Loot> loot, Loot list, int depth)

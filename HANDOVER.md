@@ -38,6 +38,7 @@ A stray `TinkerTailor.dll.new` sits in `BepInEx/plugins`; BepInEx ignores it.
 **Torchship 0.28.1, the open berth and the ground at Crane Three** (branch `torchships-0.28`, on 0.28.0; 29 Dec 2026; **not installed yet, untested in play**). Both seen by the author at Crane Three, the first time either was tried in the game.
 - *Open berth:* she stayed at the corridor. `CrewSim.MoorShip` asks for the level again (`SpawnShip`, so `Ship.InitShip`), and our hook there swept the level's new mooring part before it held anything. Swept now only as the level is brought in. The stand-in for `SpawnShip` in `YardsRun.cs` left the hooks out; it runs them now, and fails without the mend.
 - *Ground:* the sky showed at the pad's clear tiles, although ground lies under them. The pad's picture has that ground in it now. That the game shows the sky under a clear part of a background is read off the author's screenshot, not in code.
+- *Air pump:* the refit counters stocked `ItmAirPump02OffLoose`, whose picture is a magenta stand-in; now `ItmAirPump03OffLoose`, as stock's shops do. The tests refuse any stand-in on the shelves.
 - *A save made while stuck* keeps her at the corridor: undock and ask again.
 - *To check in play:* the open berth, then save and load there; the strip beside the building and the pad's cut corners.
 

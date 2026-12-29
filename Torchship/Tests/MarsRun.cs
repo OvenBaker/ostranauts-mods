@@ -314,6 +314,7 @@ internal static partial class YardsRun
             List<string> theirs = n.Keys.Where(p => never.Any(words(p).Contains) || p.StartsWith("ItmTsRail", StringComparison.Ordinal)).ToList();
             Check(name + " has nothing of Great Gong, Langdon-Phillips, Halcyon-Reyes, Osei-Brandt or Bellandi", theirs.Count == 0, List(theirs));
         }
+        Check("everything on both has a picture of its own, not one of the game's stand-ins", StandIns(lists[0]).Concat(StandIns(lists[1])).Count() == 0, List(StandIns(lists[0]).Concat(StandIns(lists[1])).ToList()));
         Dictionary<string, int> hull = Counts(lists[0]), refit = Counts(lists[1]);
         Check("both of the game's dollies are at the hull counter", hull["ItmDolly01"] == 2 && hull["ItmDolly02"] == 1);
         Check("enough there for the smallest 20x30 hull in plain plate, or in Minsheng's: 51 walls, 185 floors, 67 conduits", hull[PlainWall] >= 51 && hull[PlainFloor] >= 185 && hull[Conduit] >= 67

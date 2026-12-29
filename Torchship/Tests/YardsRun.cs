@@ -280,6 +280,17 @@ internal static partial class YardsRun
         return l.aCOs.Concat(l.aLoots).ToDictionary(x => x.Substring(0, x.IndexOf('=')), x => int.Parse(x.Substring(x.LastIndexOf('x') + 1)));
     }
 
+    /// <summary>The goods on a list that the game draws with one of its own stand-in pictures: a part others are made from, never meant to be seen.</summary>
+    private static List<string> StandIns(string list)
+    {
+        return Counts(list).Keys.Where(k =>
+        {
+            JsonCOOverlay over;
+            string img = !DataHandler.dictCOs.ContainsKey(k) && DataHandler.dictCOOverlays.TryGetValue(k, out over) && !string.IsNullOrEmpty(over.strImg) ? over.strImg : Base(k) == null ? "" : DataHandler.dictItemDefs[Base(k).strItemDef].strImg;
+            return img.IndexOf("Debug", StringComparison.OrdinalIgnoreCase) >= 0;
+        }).ToList();
+    }
+
     private static string Id = "SVIR|Huygens", File = "Station_TsHuygens";      // the yard under test: MarsRun.cs changes to the other
     private const string Bay = "ItmTsDeliveryBay", Fuel = "ItmKiosk01", Lift = "ItmKioskTransit03b";
 
@@ -362,6 +373,7 @@ internal static partial class YardsRun
             int pieces = n.Values.Sum();
             Check(name + " holds " + pieces + " pieces of " + n.Count + " kinds, about the 1,150 of stock's Testudo kiosk at the mall or fewer", pieces <= 1200);
         }
+        Check("everything on both has a picture of its own, not one of the game's stand-ins", StandIns(HullList).Concat(StandIns(RefitList)).Count() == 0, List(StandIns(HullList).Concat(StandIns(RefitList)).ToList()));
         Dictionary<string, int> h = Counts(HullList);
         Check("one visit is the largest 20x30 hull in Testudo's plain plate: 120 walls, 333 floors, 123 conduits", h[PlainWall] >= 120 && h[PlainFloor] >= 333 && h[Conduit] >= 123);
         Check("and the smallest one's 51 walls and 185 floors in Langdon-Phillips' own", h[Wall] >= 51 && h.Where(p => p.Key.StartsWith("ItmFloorLDPH", StringComparison.Ordinal)).Sum(p => p.Value) >= 185);
