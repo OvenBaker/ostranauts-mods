@@ -370,6 +370,7 @@ namespace Torchship
                 ShipVariations.Define();
                 Availability.Define();
                 Yards.Define();
+                RingShop.Define();
                 Drydock.Define();
             }
             catch (Exception e) { Report.Once("Making Torchship's tanks failed", e); }

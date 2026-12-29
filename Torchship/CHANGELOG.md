@@ -4,6 +4,13 @@ What changed for players in each version, newest first. For game version 1.1.0.7
 
 Nothing has been released yet.
 
+## 0.26.1
+
+Test build. Not released. Needs Ad Aspera 0.15.0.
+
+- **Valadares has shops of its own.** The ring reactor is sold at a Valadares counter at the Labyrinth on Mars, its maker's home, and at a second one at Porto Nuevo. They take dollars and buy nothing. The Labyrinth always has a whole ring with all its parts, a deuterium tank and spares. Porto Nuevo has a whole ring on about one restock in four, always a tank, and spares now and then, and charges more. In a save already under way each counter is there the first time you come to its station.
+- **The faction kiosk at Tharsis Landing no longer sells it.** What it still has on its shelf is gone at its next restock. A ring you already own is not touched.
+
 ## 0.25.2
 
 Test build. Not released. Needs Ad Aspera 0.15.0.

@@ -39,7 +39,29 @@
 
 ## In the shop
 
-Only the faction kiosk at Tharsis Landing (`ItmFactionKioskMTRSInv`), by the author's word of 28 December 2026. One line at 27 in 100 brings the whole plant, a list of our own (`ItmTsRingPlant`): the ring as its four sections with the manual, two pumps, two banks and the metering block, each its own thing to buy. Spare pumps and banks (half the restocks, one or two) and metering blocks (27 in 100) have lines of their own, and there is one deuterium tank at every restock. The cryo pumps are sold where the game sells them. The Gong has the same at Ceres (`ItmTsRailPlant`). A trader destroys what it has no room for, but these kiosks are the game's infinite containers, so a full shelf loses nothing.
+Valadares has two counters of its own and is sold nowhere else, by the author's word of 29 December 2026: "Portuguese reactor from former prisoners turned technology pioneers doesn't fit with 100-year-plan central government and CCRE faction vendor"; "Actually, the Labyrinth works. At game start, it has been independant for 35 years."; "It can have a secondary presence at Porto Nuevo?"; and, there being no shop there, "We can add a vendor kiosk." The figures are in `RingShopModel.cs`, the counters in `Game/RingShop.cs`. They are kiosks as those at Huygens Drydock are: the stock supply kiosk with another sign, name, stock list and prices, five tiles wide. They take dollars, buy nothing, hold any number of things and restock once a day.
+
+**Proposals, waiting for the author:** the odds, the prices and the places below, and the counters' description.
+
+| | The Labyrinth (`Station_MLAB`), home | Porto Nuevo (`Station_JPTN`) |
+|---|---|---|
+| Whole plant (`ItmTsRingPlant`) | always one | 27 restocks in 100 |
+| Deuterium tank | always one | always one |
+| Spare pumps; spare banks | always one or two of each | on half the restocks, one or two |
+| Spare metering block | always one | 27 restocks in 100 |
+| Charges, times a thing's own price | 1.2 to 1.3, as a stock supply kiosk | 1.3 to 1.5 |
+| The whole plant, new | $354,000 to $383,500 | $383,500 to $442,500 |
+| The tank, new | $14,400 to $15,600 | $15,600 to $18,000 |
+| Stands at, in the station's file | -14, -10, unturned, in the hall north of the refuel kiosks | -9, 30, turned 90, on the west side of the cargo hall |
+| If that is taken | -15, -2, turned 180, in the next hall north | -7, 48, unturned, in the north-west corner of the lounge |
+
+The plant is the ring as its four sections with the manual, two pumps, two banks and the metering block, each its own thing to buy. The game prices new goods a quarter higher, which the figures include; the plant lists at $236,000 and the tank at $9,600. The manual in one section adds $1,500 to $1,900. A station's market does not move these prices: the game sorts goods into its markets before this mod makes its parts [code]. The cryo pumps are sold where the game sells them. The Gong comes whole in the same way at Ceres (`ItmTsRailPlant`).
+
+- **A restock clears the shelf first**, as at every stock kiosk (`Trader.RemoveCurrentItems`). So a week without a sale leaves one day's goods and no more [tested].
+- **Standing them** (`RingShop.GoOver`, from `Migration.Tick`): when one of the two stations has been spawned whole, once for each spawn, and its counter is not there. That covers a new game, a save under way and a station the game has made anew. The places are told from the station's lift kiosk and its turn, because the game turns whole stations to dock with them and the Labyrinth lies half round from its file afterwards. The game's own fit check decides whether a place is free. With both taken, it is tried again at the next spawn. A placing that fails is undone whole. From then on the counter is saved with the station [tested with the game's own record of an item; a real save is untested].
+- **No stock reactor parts:** the game may put one stock part on a trader's shelf for a player who lacks only that (`Trader.BonusReactorPart`). These counters have the game's own mark against it, `IsNotTradingReactorParts`.
+- **Tharsis Landing:** its faction kiosk no longer lists anything of the ring. What lies on its shelf in a save goes at that kiosk's next restock, unless it is bought first [code].
+- **If the mod is taken out,** the game leaves out the counter it does not know, and what was on it, with a warning in its log. The tiles are clear, and with the mod back a new counter stands there [code].
 
 ## Not built
 
@@ -47,4 +69,4 @@ The coil cabinet with the high-field coils, and the governor chip. The place for
 
 ## Tests
 
-`tools/torch-tests.sh`: the sums against the page, the drive's sums, courses. `tools/torchship-tests.sh`, part "ring" (`Tests/RingRun.cs`): placing with the game's own fit check turned four ways; start-up, thrust, saving, collapse, alarm, skips, deuterium and the pocket, in the game's own reactor routine; the game's change of form is stood in for there. Part "equipment" (`Tests/RingTests.cs`): the parts as made. Part "availability": the shop.
+`tools/torch-tests.sh`: the sums against the page, the drive's sums, courses. `tools/torchship-tests.sh`, part "ring" (`Tests/RingRun.cs`): placing with the game's own fit check turned four ways; start-up, thrust, saving, collapse, alarm, skips, deuterium and the pocket, in the game's own reactor routine; the game's change of form is stood in for there. Part "equipment" (`Tests/RingTests.cs`): the parts as made. Part "ring-shop" (`Tests/RingShopRun.cs`): the two counters, on the stations as the game's files have them: their places, saving, restocks, prices and a purchase. Part "availability": that nothing else sells it.

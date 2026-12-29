@@ -46,6 +46,9 @@ namespace Torchship
             if (ships == null || ships.Count == 0) return;
             try { Drydock.Open(); }        // in every save, whichever drive it flies on, like the rest of the equipment
             catch (Exception e) { Report.Once(DockModel.Name + " could not be made", e); }
+            foreach (Ship ship in ships)
+                try { RingShop.GoOver(ship); }
+                catch (Exception e) { Plugin.Log.LogError(RingShopModel.Name + "'s counter on " + ship.strRegID + " could not be gone over: " + e); }
             if (!TorchSwitch.On || CoolantParts.Made == 0) return;
             List<string> own = CrewSim.system.GetShipsForOwner(CrewSim.coPlayer.strID);
             int swapped = 0, left = 0;

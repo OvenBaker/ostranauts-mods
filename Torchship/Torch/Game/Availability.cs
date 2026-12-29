@@ -225,7 +225,6 @@ namespace Torchship
                 case Shop.Polaris: return new[] { "ItmTraderSanDiegoPolarisInv" };
                 case Shop.NavModules: return Kiosks("ItmNavModCoursePlot");
                 case Shop.Railguns: return new[] { "ItmFactionKioskBCRSInv" };
-                case Shop.Tharsis: return new[] { "ItmFactionKioskMTRSInv" };
                 default: return new string[0];
             }
         }
@@ -284,8 +283,6 @@ namespace Torchship
                     foreach (KeyValuePair<string, string> l in NamedShops("scoop")) if (!Add(l)) missing.Add(l.Key);
                 if (RailParts.Made > 0)
                     foreach (KeyValuePair<string, string> l in NamedShops("rail")) if (!Add(l)) missing.Add(l.Key);
-                if (RingParts.Made > 0)
-                    foreach (KeyValuePair<string, string> l in NamedShops("ring")) if (!Add(l)) missing.Add(l.Key);
                 foreach (KeyValuePair<string, string> l in AvailabilityModel.FindIn) if (!Add(l)) missing.Add(l.Key);
                 if (ConsoleParts.Selling(ConsoleModel.Kinds[0]))
                     foreach (KeyValuePair<string, string> l in NamedShops("console")) if (!Add(l)) missing.Add(l.Key);

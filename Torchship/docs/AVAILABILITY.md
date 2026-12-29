@@ -151,9 +151,9 @@ So a player who buys at K-Leg's Scrap Kiosk and the furnishings kiosks, and not 
 | Rail reactor, spare breech, crossing, chamber (0.18.0) | not made | the same, 27% each, each on a line of its own |
 | Rail section, spare (0.18.0) | not made | the same, 50%, one to four at a time |
 | Damaged rail reactor parts (0.18.0) | not made | nowhere (the author: "It won't be at OKLG") |
-| Ring reactor, whole (0.24.3) | not made | only its maker's home, the faction kiosk at Tharsis Landing (`ItmFactionKioskMTRSInv`), 27%: the ring as four sections with its manual, two pumps, two banks and the metering block, on one line |
-| Ring reactor, spare pumps and banks; spare metering block (0.24.3) | not made | the same, 50% each, one or two at a time; 27% |
-| Deuterium tank (0.24.3) | not made | the same, always one |
+| Ring reactor, whole (0.26.1) | not made | only its maker's own counters ([RING.md](RING.md), "In the shop"; odds waiting for the author): the Labyrinth always, Porto Nuevo 27%: the ring as four sections with its manual, two pumps, two banks and the metering block, on one line |
+| Ring reactor, spare pumps and banks; spare metering block (0.26.1) | not made | the same two: the Labyrinth always, one or two and one; Porto Nuevo 50% each, one or two at a time, and 27% |
+| Deuterium tank (0.26.1) | not made | the same two, always one |
 | Damaged ring reactor parts and deuterium tank (0.24.3) | not made | nowhere |
 | Jiko, the five heaters (0.19.0) | not made | the 13 furnishings kiosk lists with an S-Lift, K-Leg's too: Jiko, Barrel Heater, Heater Module, Compressore 27% each; Kiln, Orochi 12% each |
 | The other jets for hot gas (0.19.0) | not made | the 10 furnishings kiosk lists with a CL-03: Saetta N, Saetta S 27% each; Serenade, Nue, Nue Pro, Shire 12% each |
