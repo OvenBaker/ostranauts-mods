@@ -313,11 +313,13 @@ internal static class RingShopRun
     {
         Console.WriteLine("A. What the two counters are");
         Dictionary<string, string> testudo = DataHandler.dictGUIPropMaps[DataHandler.dictCOOverlays["ItmKioskTestudo01SVIR"].mapGUIPropMaps.Last()];
+        string sign = torch.GetManifestResourceInfo(KioskOf + ".png") != null ? KioskOf : "ItmKioskSupplies01";
+        Console.WriteLine("    the sign: " + (sign == KioskOf ? "the maker's own" : "the stock supply kiosk's, until the maker's own is in res/"));
         foreach (string st in Stations)
         {
             JsonCOOverlay o = DataHandler.dictCOOverlays[KioskOf + st];
             Dictionary<string, string> map = DataHandler.dictGUIPropMaps[o.mapGUIPropMaps.Last()];
-            Check(Called(st) + ": the stock supply kiosk with its own sign, restocked, buying and selling as a stock Testudo kiosk", o.strCOBase == "ItmKioskSupplies01" && o.strImg == KioskOf && o.strNameFriendly == "Valadares"
+            Check(Called(st) + ": the stock supply kiosk under its own name, with that sign, restocked, buying and selling as a stock Testudo kiosk", o.strCOBase == "ItmKioskSupplies01" && o.strImg == sign && o.strPortraitImg == sign && o.strNameFriendly == "Valadares"
                 && map["strLoot"] == ListOf(st) && new[] { "strRestockCond", "strTicker", "strLootCTsBuy", "strLootCTsSell" }.All(x => map[x] == testudo[x]), string.Join(" ", map.Select(p => p.Key + "=" + p.Value).ToArray()));
             Check("  dollars, not a faction's money", !map.ContainsKey("strCurrency") && !map.ContainsKey("strFaction"));
             Check("  five tiles wide, and it holds any number of things", Shape(Base(o.strName).strItemDef).nWidthInTiles == 5 && Thing(o.strName).HasCond("IsInfiniteContainer"));

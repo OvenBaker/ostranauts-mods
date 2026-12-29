@@ -14,7 +14,7 @@ namespace Torchship
     /// </summary>
     internal static class RingShop
     {
-        private const string Like = "ItmKioskSupplies01", Sign = "ItmTsKioskValadares", Bump = "ItmKioskFurnishings01n", Marks = "CONDTsValadaresMarks";
+        private const string Like = "ItmKioskSupplies01", Sign = "ItmTsKioskValadares", Marks = "CONDTsValadaresMarks";
         /// <summary>What a stock Testudo kiosk has for these: a restock a day, and it buys nothing.</summary>
         private static readonly string[] AsTestudo =
         {
@@ -26,6 +26,9 @@ namespace Torchship
         internal static void Define()
         {
             if (RingParts.Made == 0 || DataHandler.dictCOOverlays == null || DataHandler.dictGUIPropMaps == null || !DataHandler.dictCOs.ContainsKey(Like)) return;
+            // The maker's own sign once its picture is in res/, and the stock kiosk's until then.
+            bool drawn = Equipment.Art(Sign + ".png") != null;
+            string sign = drawn ? Sign : Like, bump = drawn ? "ItmKioskFurnishings01n" : "ItmKioskHealth01n";
             // The game lets any trader that sells reactor parts find a player the one stock part they still lack. This maker has none to find.
             DataHandler.dictLoot[Marks] = new Loot { strName = Marks, strType = "condition", aCOs = new[] { "IsNotTradingReactorParts=1.0x1" }, aLoots = new string[0] };
             foreach (RingShopModel.Counter c in RingShopModel.Counters)
@@ -39,7 +42,7 @@ namespace Torchship
                 DataHandler.dictCOOverlays[c.Kiosk] = new JsonCOOverlay
                 {
                     strName = c.Kiosk, strNameShort = "Kiosk", strNameFriendly = RingShopModel.Name, strDesc = RingShopModel.Desc, strCOBase = Like,
-                    strImg = Sign, strPortraitImg = Sign, strImgNorm = Bump, strCondLoot = Marks,
+                    strImg = sign, strPortraitImg = sign, strImgNorm = bump, strCondLoot = Marks,
                     mapGUIPropMaps = new[] { "Panel A", "Trade", "Trade", "Trade", "Trader", c.Map },
                 };
             }

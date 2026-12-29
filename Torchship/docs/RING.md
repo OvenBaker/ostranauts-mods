@@ -39,7 +39,7 @@
 
 ## In the shop
 
-Valadares has two counters of its own and is sold nowhere else, by the author's word of 29 December 2026: "Portuguese reactor from former prisoners turned technology pioneers doesn't fit with 100-year-plan central government and CCRE faction vendor"; "Actually, the Labyrinth works. At game start, it has been independant for 35 years."; "It can have a secondary presence at Porto Nuevo?"; and, there being no shop there, "We can add a vendor kiosk." The figures are in `RingShopModel.cs`, the counters in `Game/RingShop.cs`. They are kiosks as those at Huygens Drydock are: the stock supply kiosk with another sign, name, stock list and prices, five tiles wide. They take dollars, buy nothing, hold any number of things and restock once a day.
+Valadares has two counters of its own and is sold nowhere else, by the author's word of 29 December 2026: "Portuguese reactor from former prisoners turned technology pioneers doesn't fit with 100-year-plan central government and CCRE faction vendor"; "Actually, the Labyrinth works. At game start, it has been independant for 35 years."; "It can have a secondary presence at Porto Nuevo?"; and, there being no shop there, "We can add a vendor kiosk." The figures are in `RingShopModel.cs`, the counters in `Game/RingShop.cs`. They are kiosks as those at Huygens Drydock are: the stock supply kiosk with another name, stock list and prices, five tiles wide. They show its sign too until the maker's own is approved; putting that picture at `res/ItmTsKioskValadares.png` is all the change it takes. They take dollars, buy nothing, hold any number of things and restock once a day.
 
 **Proposals, waiting for the author:** the odds, the prices and the places below, and the counters' description.
 

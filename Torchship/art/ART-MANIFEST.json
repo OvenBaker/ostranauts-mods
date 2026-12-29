@@ -9627,7 +9627,7 @@
    "form": "installed",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "One picture for both counters. Uses the stock kiosks' own normal map (ItmKioskFurnishings01n). Drawn by studies/ring/kiosk on the design site (29 Dec 2026), as drawn; the author has not seen it in the game."
+   "notes": "One picture for both counters. Not in the build: drawn by studies/ring/kiosk on the design site and waiting for the author's approval. Until res/ItmTsKioskValadares.png is there the counters show the stock supply kiosk's sign. Uses the stock kiosks' own normal map (ItmKioskFurnishings01n)."
   }
  ]
 }
