@@ -53,7 +53,7 @@ namespace Torchship
         /// </summary>
         internal static readonly DockModel Mars = new DockModel
         {
-            Name = "Three Crane Drydock", Port = "MTRS", Id = "MTRS|Drydock", Yard = "MTRS_SUB", PortName = "Port Yangshan",
+            Name = "Crane Three Drydock", Port = "MTRS", Id = "MTRS|Drydock", Yard = "MTRS_SUB", PortName = "Port Yangshan",
             File = "Station_TsMars", DeckFile = "TsMarsDeck.txt", Deck = "ItmTsDeckMars", BerthCharge = 3500, Ground = true,
             Outside = " You will be set down out on the pad, clear of the corridor. The air out there is too thin to breathe, so everyone needs a suit.",
         };
