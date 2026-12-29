@@ -522,7 +522,7 @@ internal static class AvailabilityRun
                 string n = pick.Substring(0, pick.IndexOf('=')), c = pick.Substring(pick.IndexOf('=') + 1);
                 sum += double.Parse(c.Substring(0, c.IndexOf('x')), System.Globalization.CultureInfo.InvariantCulture);
                 if ((n == "ItmTsRingPlant" || n == "ItmTsRailPlant") && DataHandler.dictLoot.ContainsKey(n)) continue;      // a whole reactor, a list of its own: Whole
-                if (n == "ItmNavModAirData") continue;      // a nav module, not one of the parts made here: AirDataTests
+                if (n == "ItmNavModAirData" || n == "ItmNavModApproachView") continue;      // a nav module, not one of the parts made here: AirDataTests
                 if (!DataHandler.dictCOs.ContainsKey(n) || !shop.StartsWith("StockCooler", StringComparison.Ordinal) && !DataHandler.dictLoot.ContainsKey(n)) bad.Add(n);
             }
             if (sum > 1.0 + 1e-9) bad.Add(shop + " line adding to " + sum);

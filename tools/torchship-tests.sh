@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds and runs Torchship's checks on its stage A equipment (milestone 1: the tanks, their designations, station fill
 # marks, shop stock and regional lookups; milestone 2: the gas fittings and the pressure valve; the L-pump; milestone 4:
-# the ship variations and K-Leg's counter; the nav consoles, and the wide one in use; the movable primary airlock; the Air Data module; courses to other ships, plotted and flown): the game's own data files, read with the game's own loader, the parts and
+# the ship variations and K-Leg's counter; the nav consoles, and the wide one in use; the movable primary airlock; the Air Data and Approach View modules; courses to other ships, plotted and flown): the game's own data files, read with the game's own loader, the parts and
 # the variations made from them by the built DLL, and the game's own wiring of jobs into actions. Then
 # tools/ship-variations.py builds every variation again on its own and checks what the mod cannot check at load
 # (placing, rooms, doors, power, reach, what each fitting feeds, what cools each room), compares it with the mod's build and draws it, and
@@ -73,7 +73,7 @@ start build-ring compile ring-run -main:RingRun -nowarn:0618,0436 "${refs[@]}" -
 start build-wide compile wide-run -main:WideRun -nowarn:0618 "${refs[@]}" -r:"$B/BepInEx.dll" -r:"$B/0Harmony.dll" Torchship/Tests/WideRun.cs Torchship/Tests/WatchTests.cs "${PARTS[@]}" "${MODELS[@]}"
 start build-availability compile availability-run -main:AvailabilityRun -nowarn:0618 "${refs[@]}" -r:"$B/BepInEx.dll" -r:"$B/0Harmony.dll" Torchship/Tests/AvailabilityRun.cs Torchship/Tests/WatchTests.cs "${PARTS[@]}" "${MODELS[@]}"
 start build-yards compile yards-run -main:YardsRun -nowarn:0618 "${refs[@]}" -r:"$B/BepInEx.dll" -r:"$B/0Harmony.dll" Torchship/Tests/YardsRun.cs Torchship/Tests/WatchTests.cs "${PARTS[@]}" "${MODELS[@]}"
-start build-air-data compile air-data-tests -main:AirDataTests -nowarn:0618 "${refs[@]}" $(for f in Torchship/res/ItmNavModAirData*; do echo "-res:$f,$(basename "$f")"; done) -r:out/AdAspera.dll -r:"$B/BepInEx.dll" -r:"$B/0Harmony.dll" Torchship/Tests/AirDataTests.cs Torchship/Torchship.cs Torchship/Torch/*.cs Torchship/Torch/Game/*.cs
+start build-air-data compile air-data-tests -main:AirDataTests -nowarn:0618 "${refs[@]}" $(for f in Torchship/res/ItmNavModAirData* Torchship/res/*NavModApproachView*; do echo "-res:$f,$(basename "$f")"; done) -r:out/AdAspera.dll -r:"$B/BepInEx.dll" -r:"$B/0Harmony.dll" Torchship/Tests/AirDataTests.cs Torchship/Tests/ApproachTests.cs Torchship/Torchship.cs Torchship/Torch/*.cs Torchship/Torch/Game/*.cs
 start build-intercept compile intercept-run -main:InterceptRun -nowarn:0618,0649 "${refs[@]}" -r:out/AdAspera.dll -r:"$B/BepInEx.dll" -r:"$B/0Harmony.dll" Torchship/Tests/InterceptRun.cs Torchship/Torchship.cs Torchship/Torch/*.cs Torchship/Torch/Game/*.cs
 start build-airlock compile airlock-tests "${ENGINE[@]}" Torchship/Tests/AirlockTests.cs
 start build-no-engine compile no-engine "${SYS[@]}" -r:"$B/Mono.Cecil.dll" Torchship/Tests/NoEngine.cs

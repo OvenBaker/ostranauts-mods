@@ -4,6 +4,12 @@ What changed for players in each version, newest first. For game version 1.1.0.7
 
 Nothing has been released yet.
 
+## 0.27.0
+
+Test build. Not released. Needs Ad Aspera 0.15.0.
+
+- **A new nav console module: Approach View, by Zhuangzi.** A small screen that draws the way in from your ship to whatever is under the crosshair: how far it is, how fast you close on it, how fast you slide across, how wide you will pass, and the mark by which you must start to brake. Red is wrong: you will miss, or you can no longer stop in time. Over a planet it shows which way the ground is, your height and your climb. It works no controls. Sold where Course Plot is sold, on about a quarter of restocks, but not by Polaris.
+
 ## 0.25.2
 
 Test build. Not released. Needs Ad Aspera 0.15.0.

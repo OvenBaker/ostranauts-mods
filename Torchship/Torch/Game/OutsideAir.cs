@@ -34,6 +34,14 @@ namespace Torchship
             return nearest ?? strongest;
         }
 
+        /// <summary>The body that pulls hardest on a ship here, and its pull, AU/s2.</summary>
+        internal static BodyOrbit Puller(ShipSitu at, out Vector2 pull)
+        {
+            pull = Vector2.zero;
+            BodyOrbit nearest = null;
+            return Fast != null ? Fast(CrewSim.system, at, ref pull, ref nearest) : CrewSim.system.GetGreatestGravBO(at, StarSystem.fEpoch, ref pull, ref nearest);
+        }
+
         /// <summary>Fixed to a station, the ground or an orbit.</summary>
         internal static bool Held(ShipSitu s) { return s != null && (s.bIsBO || s.bBOLocked || s.bOrbitLocked); }
 

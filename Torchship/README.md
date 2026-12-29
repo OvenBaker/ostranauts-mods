@@ -2,7 +2,7 @@
 
 A fusion drive for Ostranauts that runs at four fixed firing rates and reads its performance from the parts fitted. Fuel has weight. Not yet released.
 
-Version 0.25.2, for game version 1.1.0.7 (also runs on 1.1.0.4). The new gas tanks, fittings, L-pump, hoses, coolers, radiators, peroxide generator, peroxide intake, electrojets, gas heaters, atmosphere scoop, oxygen extractor, gas extractor, Great Gong reactor, Valadares ring reactor, two-panel, tandem and wide nav consoles, refitted ships and Huygens Drydock were built and checked against 1.1.0.13; on 1.1.0.4 the game's data lacks parts of the stock canister they are copied from, so they are all left out, the refitted ships and the drydock with them, and the rest of the mod runs as before.
+Version 0.27.0, for game version 1.1.0.7 (also runs on 1.1.0.4). The new gas tanks, fittings, L-pump, hoses, coolers, radiators, peroxide generator, peroxide intake, electrojets, gas heaters, atmosphere scoop, oxygen extractor, gas extractor, Great Gong reactor, Valadares ring reactor, two-panel, tandem and wide nav consoles, refitted ships and Huygens Drydock were built and checked against 1.1.0.13; on 1.1.0.4 the game's data lacks parts of the stock canister they are copied from, so they are all left out, the refitted ships and the drydock with them, and the rest of the mod runs as before.
 
 The nav console's course limiter is a lever with a scale engraved in g (marks at 1, 1.5, 2, 3, 4, 5, 6 and 8 as standard, evenly spaced; the setting `LimiterPositions` takes 2 to 10 values from 0.1 to 20 g). It moves smoothly and stays wherever it is put; between two marks the limit runs straight from one to the next, so halfway from 6 to 8 is 7 g. A course is plotted to stay within the limit it stands at, and the torch safety holds it to 2 g (3 g on a ship with a Great Gong reactor) whatever the lever says. With the reactor off, for an RCS course, the game's own slider is shown instead. `ThrottleTopG` now only sets the continuous drive's throttle (FixedRates off) and carries limiter settings from before 0.1.6 over to the lever.
 
@@ -217,6 +217,27 @@ The Polaris Navigation Air Data Module is an instrument for dives, to go with th
 - **Where the air is read.** The game takes a ship's outside air the ship's size further up than its middle, and so does this module. The pressure, the temperatures, the mix and ABOVE AIR are therefore for a point twice the ship's size above the ALTITUDE shown: 40 m for each tile of its length, so 1.2 km for a ship of 30 tiles. Flight Dynamics reads its pressure at the ship's middle, so it shows a little more.
 - **Damaged,** it shows nothing until it is repaired.
 - **Sold** on every other restock at the supply kiosks that have the Course Plot module, and by San Diego's Polaris trader. So it is at every station that sells the scoop. $280 on top of a bare module board.
+
+## Approach View module
+
+The Zhuangzi Navigation Approach View Module is a narrow screen for the nav console that shows the way in to the target under the crosshair. Your ship is always at the foot of it and the target always at the head. It works no controls. Its panel is as tall as Target Data's and half as wide again, and goes to the left of that one, over part of Course Plot. Test build: untested in play.
+
+| On the screen | What it says |
+|---|---|
+| The ship at the foot | Turned as your nose is, against the line to the target. |
+| The dashed line | Where you are going if you touch nothing. Red, and ending beside the target, if you will pass it by. |
+| The arrow by the ship | Which way you slide across the line, longer when faster. |
+| BRAKE | Where a full push must start to stop you at the target. Once you are past it, it flashes red behind you. |
+| GROUND | Which way is down. Shown only when the target does not fall with you: a city in Venus's air, a ground station, the planet itself. |
+| DIV | What one mark on the line stands for. |
+| RANGE, CROSSING | The same figures as Target Data's RNG and VCRS. |
+| CLOSING | Speed toward the target. Minus is away. |
+| BEARING | Target Data's BRG, but as plus to the right of the nose and minus to the left. |
+| MISS, BRAKE AT | How wide you will pass, and the range at which to brake. Near the ground, HEIGHT and CLIMB take their place. |
+
+- **The full push** is what the console's engine mode gives now: thrusters while they have gas, rotors where the air holds them, less what gravity takes. The torch is not counted.
+- **The line is straight.** It does not bend for gravity, so if you are falling, watch CLIMB.
+- **Sold** at the supply kiosks that sell the stock Course Plot, about one restock in four, and not at the Polaris counter in San Diego, which does not buy it either. $1,187 before the shop's own prices ($249 damaged). The figures are placeholders.
 
 ## What your jets burn
 
