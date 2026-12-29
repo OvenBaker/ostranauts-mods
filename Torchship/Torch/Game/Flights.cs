@@ -15,7 +15,7 @@ using HarmonyLib;
 using SolarSystem;
 using UnityEngine;
 
-namespace FlightPlan
+namespace Torchship.NavMods
 {
     internal sealed class Flight
     {
@@ -43,10 +43,10 @@ namespace FlightPlan
 
         internal double Lever()
         {
-            return Torchship.TorchLever.Get(Ship);
+            return RateLever.Get(Ship);
         }
 
-        internal void SetLever(double v) { Torchship.TorchLever.Set(Ship, v); }
+        internal void SetLever(double v) { RateLever.Set(Ship, v); }
 
         /// <summary>Why the plan must stop now, or null. The lever at 0 during a torch step is a safety or the pilot shutting it down: the step runs out its time.</summary>
         internal string Trouble()

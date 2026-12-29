@@ -15,7 +15,7 @@ namespace Torchship
         private const string Stock = "ItmNavModFlightDynamics", StockPanel = "NavModFlightDynamics", Mobo = "ItmNavModMobo", Console = "ItmNavStationModsAll";
         private const string Words = "A hot-swappable control module for the Polaris \"Standard Navigation Console\" (PSNC).\n\n"
             + "Reads altitude, climb rate, airspeed, outside pressure and temperature, what the air is made of, and how far the ship is above or below the edge of the air. "
-            + "A dash means there is nothing out there to measure. Its ram temperature turns amber just before the air is too hot for an atmosphere scoop. Polaris recommends reading it before the dive.";
+            + "A dash means there is nothing out there to measure. Its ram temperature turns amber just before the air is too hot for an atmosphere scoop. NASA recommends reading it before the dive.";
 
         private static readonly MethodInfo Register = typeof(DataHandler).GetMethod("BuildDataCO", BindingFlags.Static | BindingFlags.NonPublic);
 
@@ -41,8 +41,8 @@ namespace Torchship
             if (!DataHandler.dictCOs.ContainsKey(good.strCOBase) || !DataHandler.dictCOs.ContainsKey(bad.strCOBase)) return "the module board is not in this version of the game";
             if (Register == null) return "the traders' register is not as it was in this version of the game";
             DataHandler.dictGUIPropMaps[Panel] = new Dictionary<string, string>(panel) { ["strGUIPrefab"] = Panel, ["strGUIPrefabDmg"] = Panel + Dmg };
-            Copy(good, "", "Polaris Navigation Air Data Module", "Air Data", 280);
-            Copy(bad, Dmg, "Polaris Navigation Air Data Module (Damaged)", "Air Data (Dmg)", 60);
+            Copy(good, "", "NASA Navigation Air Data Module", "Air Data", 280);
+            Copy(bad, Dmg, "NASA Navigation Air Data Module (Damaged)", "Air Data (Dmg)", 60);
             // The ship editor's console has one of everything.
             if (DataHandler.dictLoot.TryGetValue(Console, out every) && every != null)
             {
@@ -70,7 +70,8 @@ namespace Torchship
             c.strImg = c.strPortraitImg = Folder + c.strName;
             c.strImgNorm = c.strImg + "n";
             DataHandler.dictCOOverlays[c.strName] = c;
-            DataHandler.dictLoot[c.strCondLoot] = new Loot { strName = c.strCondLoot, strType = "condition", aCOs = new[] { "StatBasePrice=1.0x" + price }, aLoots = new string[0] };
+            // NASA's, as the game's own sensors are. The bare board carries Polaris's mark.
+            DataHandler.dictLoot[c.strCondLoot] = new Loot { strName = c.strCondLoot, strType = "condition", aCOs = new[] { "-IsPolaris=1.0x1.0", "IsNASA=1.0x1.0", "StatBasePrice=1.0x" + price }, aLoots = new string[0] };
             DataHandler.dictLoot[c.strName] = new Loot { strName = c.strName, strType = "item", aCOs = new[] { c.strName + "=1.0x1" }, aLoots = new string[0] };
             // The traders' register, filled by the game's own step for it. Not GetDataCO, which files a module it does not know under its board's name.
             Register.Invoke(null, new object[] { c.strName, c, null });

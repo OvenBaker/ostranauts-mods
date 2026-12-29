@@ -13,7 +13,7 @@ using Ostranauts.ShipGUIs.Utilities;
 using UnityEngine;
 using Vectrosity;
 
-namespace FlightPlan
+namespace Torchship.NavMods
 {
     internal static class MapPath
     {
@@ -43,7 +43,7 @@ namespace FlightPlan
         private static VectorLine line;
         private static GUIOrbitDraw on;
 
-        internal static bool Showing { get { return Torchship.NavPanels.InView("NavModMap") && Torchship.NavPanels.InView(Chip.Panel); } }
+        internal static bool Showing { get { return NavPanels.InView("NavModMap") && NavPanels.InView(Chip.Panel); } }
 
         /// <summary>Seconds from now to the end of a step, if the path on the map was made from this plan; else -1.</summary>
         internal static double EndOf(string plan, int step)

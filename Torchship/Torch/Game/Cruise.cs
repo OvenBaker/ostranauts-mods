@@ -16,7 +16,7 @@ using HarmonyLib;
 using SolarSystem;
 using UnityEngine;
 
-namespace FlightPlan
+namespace Torchship.NavMods
 {
     internal sealed class Cruising
     {

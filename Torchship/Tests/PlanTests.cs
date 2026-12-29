@@ -2,7 +2,7 @@
 // (Ship.Maneuver, then ShipSitu.TimeAdvance, copied step for step in floats where the game uses floats).
 using System;
 using System.Collections.Generic;
-using FlightPlan;
+using Torchship.NavMods;
 
 internal static class PlanTests
 {

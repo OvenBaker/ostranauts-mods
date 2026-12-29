@@ -12,7 +12,8 @@ using System.Linq;
 using System.Reflection;
 using System.Runtime.Serialization;
 using BepInEx.Configuration;
-using FlightPlan;
+using Torchship;
+using Torchship.NavMods;
 using HarmonyLib;
 using SolarSystem;
 using UnityEngine;
@@ -190,7 +191,7 @@ internal static class SkipTests
         foreach (string c in new[] { "RailVelocityPatch", "CarryShipPatch", "CarryGroupsPatch", "CarryGroupPatch", "CarryStepPatch" }) h.CreateClassProcessor(ad.GetType("AdAspera." + c, true)).Patch();
         // Every hook of ours: a routine that is missing or changed shape stops here. The panel's and the skip screen's too.
         int hooks = 0;
-        foreach (Type t in typeof(Flights).Assembly.GetTypes().Where(t => t.GetCustomAttributes(typeof(HarmonyPatch), false).Length > 0)) { h.CreateClassProcessor(t).Patch(); hooks++; }
+        foreach (Type t in typeof(Flights).Assembly.GetTypes().Where(t => t.Namespace == Torchship.Plugin.NavModules && t.GetCustomAttributes(typeof(HarmonyPatch), false).Length > 0)) { h.CreateClassProcessor(t).Patch(); hooks++; }
         Console.WriteLine("Hooks");
         Check(hooks + " hooks fit the game's routines", hooks == 30, hooks.ToString());
         Hook(h, typeof(Ship), "Maneuver", "Maneuver");
@@ -464,17 +465,18 @@ internal static class SkipTests
         string stockWas = string.Join(",", DataHandler.dictCOOverlays["ItmNavModCoursePlot"].mapModeSwitches);
         int kiosks = DataHandler.dictLoot.Values.Count(l => l.strName.StartsWith("ItmSupplyKiosk") && (l.aCOs ?? new string[0]).Concat(l.aLoots ?? new string[0]).Any(s => s.StartsWith("ItmNavModCoursePlot=")));
         int sold;
-        string why = Chip.Make(true, out sold);
+        string why = Chip.Make(out sold);
         Check("it is made", why == null, why ?? "");
-        Check("every kiosk that stocks Course Plot may stock it", sold == kiosks && sold > 10, sold + " of " + kiosks);
+        Check("every kiosk that stocks Course Plot may stock it, and Polaris's own counter", sold == kiosks + 1 && sold > 10 && DataHandler.dictLoot["ItmTraderSanDiegoPolarisInv"].aLoots.Contains(Chip.Item + "=0.5x1"), sold + " of " + kiosks + " and one");
         JsonCOOverlay c = DataHandler.dictCOOverlays[Chip.Item], d = DataHandler.dictCOOverlays[Chip.Item + "Dmg"];
         Check("its damaged form and its board name it, not Course Plot", !(string.Join(",", c.mapModeSwitches) + string.Join(",", d.mapModeSwitches)).Contains("CoursePlot") && c.GetModeSwitch("ItmNavModMobo") == Chip.Item && c.GetModeSwitch("ItmNavModMoboDmg") == Chip.Item + "Dmg");
         Check("Course Plot itself is unchanged", string.Join(",", DataHandler.dictCOOverlays["ItmNavModCoursePlot"].mapModeSwitches) == stockWas && DataHandler.dictGUIPropMaps["NavModCoursePlot"]["strGUIPrefab"] == "NavModCoursePlot");
         Check("its panel goes where Course Plot's would", DataHandler.dictGUIPropMaps[Chip.Panel]["strGUIPrefab"] == Chip.Panel && DataHandler.dictGUIPropMaps[Chip.Panel]["strDefaultPos"] == DataHandler.dictGUIPropMaps["NavModCoursePlot"]["strDefaultPos"]);
         Check("it has a price", DataHandler.dictLoot[c.strCondLoot].aCOs[0] == "StatBasePrice=1.0x340");
         Check("the traders' register has it", DataHandler.dictDataCOs.ContainsKey(Chip.Item) && !DataHandler.dictDataCOs.ContainsKey("ItmNavModMobo"));
-        int lines = DataHandler.dictLoot["ItmSupplyKioskInv"].aCOs.Length;
-        Chip.Make(true, out sold);
-        Check("made twice, sold once", DataHandler.dictLoot["ItmSupplyKioskInv"].aCOs.Length == lines);
+        Func<int> count = () => DataHandler.dictLoot["ItmSupplyKioskInv"].aCOs.Length + DataHandler.dictLoot["ItmSupplyKioskInv"].aLoots.Length;
+        int lines = count();
+        Chip.Make(out sold);
+        Check("made twice, sold once", count() == lines);
     }
 }

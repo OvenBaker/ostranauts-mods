@@ -13,7 +13,7 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
-namespace FlightPlan
+namespace Torchship.NavMods
 {
     internal static class CruisePanels
     {

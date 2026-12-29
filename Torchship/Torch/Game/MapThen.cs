@@ -22,7 +22,7 @@ using Ostranauts.Utils.Models;
 using SolarSystem;
 using UnityEngine;
 
-namespace FlightPlan
+namespace Torchship.NavMods
 {
     internal static class MapThen
     {

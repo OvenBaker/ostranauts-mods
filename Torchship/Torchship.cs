@@ -22,7 +22,8 @@ namespace Torchship
     /// generator with its tank and recovery condenser, (0.13.0) the peroxide intake for jets,
     /// and (0.15.0) the electrojets, the stock Chimera among them. The two-panel nav console (0.9.0)
     /// and the tandem one, with two seats (0.10.0), are made the same way, from the stock console. The Air Data module
-    /// (0.23.0, until then in Flight Plan) is a nav console module that shows the air the scoop works in.
+    /// (0.23.0, until then in Flight Plan) is a nav console module that shows the air the scoop works in; Approach
+    /// View (0.27.0) one that draws the way to the target; Flight Plan and Cruise (0.28.0, until then a mod of their own) fly.
     ///
     /// It needs Ad Aspera Per Ostra (the author, 22 Dec 2026: "AdAspera is a dependency"): its tanks' weights are set
     /// beside those Ad Aspera gives the stock gas vessels, and its wall coolers and hull radiators (stage B) are run by
@@ -35,7 +36,9 @@ namespace Torchship
     {
         public const string Guid = "com.badmojo.ostranauts.torchship";
         public const string Title = "Torchship";
-        public const string Version = "0.27.0";
+        public const string Version = "0.28.0";
+
+        internal const string NavModules = "Torchship.NavMods";       // the namespace of the nav modules that were Flight Plan's
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> TraceTorch, NewTorch, TorchPanelOn, TorchLiner, TorchRates, TorchNoWake;
@@ -163,8 +166,19 @@ namespace Torchship
             CourseOpen.Install(harmony);
             foreach (Type type in AccessTools.GetTypesFromAssembly(typeof(Plugin).Assembly))
             {
-                if (type.GetCustomAttributes(typeof(HarmonyPatch), false).Length == 0) continue;
+                if (type.Namespace == NavModules || type.GetCustomAttributes(typeof(HarmonyPatch), false).Length == 0) continue;
                 try { harmony.CreateClassProcessor(type).Patch(); }
+                catch (Exception e) { Log.LogError("Part unavailable (" + type.Name + "): the game has changed under it. " + e.Message); }
+            }
+            // Flight Plan's and Cruise's go on after all of ours, as they did when they were a mod that loaded after this one.
+            Harmony later = new Harmony(Guid + ".navmodules");
+            List<NavMods.TorchRate> rates = new List<NavMods.TorchRate>();
+            foreach (KeyValuePair<string, double> r in RateLever.Rates()) rates.Add(new NavMods.TorchRate(r.Key, r.Value));
+            if (rates.Count > 0) NavMods.Plan.TorchRates = rates.ToArray();
+            foreach (Type type in AccessTools.GetTypesFromAssembly(typeof(Plugin).Assembly))
+            {
+                if (type.Namespace != NavModules || type.GetCustomAttributes(typeof(HarmonyPatch), false).Length == 0) continue;
+                try { later.CreateClassProcessor(type).Patch(); }
                 catch (Exception e) { Log.LogError("Part unavailable (" + type.Name + "): the game has changed under it. " + e.Message); }
             }
             KeptList.Watch();

@@ -5,7 +5,7 @@
 // something of both. What the air does at an angle is asked of whoever works it out in the game, never reckoned here.
 using System;
 
-namespace FlightPlan
+namespace Torchship.NavMods
 {
     /// <summary>What the air would do to her at this angle and these speeds: up, and along the horizon anticlockwise. False if there is no saying.</summary>
     internal delegate bool AirAt(double lean, double along, double rise, out double up, out double on);

@@ -5,7 +5,7 @@ using System.Collections.Generic;
 using System.Reflection;
 using HarmonyLib;
 
-namespace FlightPlan
+namespace Torchship.NavMods
 {
     internal static class Chip
     {
@@ -16,7 +16,7 @@ namespace FlightPlan
             + "It does not know where the ship is, where it is going, or what is in the way. Polaris accepts no liability for arithmetic.";
 
         /// <summary>Makes the module. Null, or why it could not be. Plain code with no Unity in it, so the tests can run it on the game's own data.</summary>
-        internal static string Make(bool shops, out int sold)
+        internal static string Make(out int sold)
         {
             sold = 0;
             Dictionary<string, JsonCOOverlay> all = DataHandler.dictCOOverlays;
@@ -34,7 +34,7 @@ namespace FlightPlan
             DataHandler.dictGUIPropMaps[Panel] = mine;
             Copy(good, "", "Polaris Navigation Flight Plan Module", "Flight Plan", 340);
             Copy(bad, Dmg, "Polaris Navigation Flight Plan Module (Damaged)", "Flight Plan (Dmg)", 70);
-            if (shops) sold = Sell(loot, Item);
+            foreach (KeyValuePair<string, string> l in Availability.NamedShops("flightplan")) if (Availability.Add(l)) sold++;
             // The ship editor's console has one of everything.
             Loot every;
             if (loot.TryGetValue("ItmNavStationModsAll", out every)) every.aCOs = With(every.aCOs, Item + "=1.0x1");
@@ -61,28 +61,6 @@ namespace FlightPlan
             DataHandler.dictLoot[c.strName] = new Loot { strName = c.strName, strType = "item", aCOs = new[] { c.strName + "=1.0x1" }, aLoots = new string[0] };
             // The traders' register, filled by the game's own step for it. Not GetDataCO, which files a module it does not know under its board's name.
             Register.Invoke(null, new object[] { c.strName, c, null });
-        }
-
-        /// <summary>Half the visits to any kiosk that stocks the Course Plot module.</summary>
-        internal static int Sell(Dictionary<string, Loot> loot, string item)
-        {
-            int sold = 0;
-            foreach (KeyValuePair<string, Loot> l in loot)
-            {
-                if (l.Value == null || !l.Key.StartsWith("ItmSupplyKiosk", StringComparison.Ordinal) || !l.Key.EndsWith("Inv", StringComparison.Ordinal)) continue;
-                bool co = Lists(l.Value.aCOs), sub = !co && Lists(l.Value.aLoots);
-                if (co) l.Value.aCOs = With(l.Value.aCOs, item + "=0.5x1");
-                else if (sub) l.Value.aLoots = With(l.Value.aLoots, item + "=0.5x1");
-                else continue;
-                sold++;
-            }
-            return sold;
-        }
-
-        private static bool Lists(string[] lines)
-        {
-            if (lines != null) foreach (string s in lines) if (s != null && s.StartsWith(Stock + "=", StringComparison.Ordinal)) return true;
-            return false;
         }
 
         internal static string[] With(string[] lines, string more)
@@ -119,9 +97,9 @@ namespace FlightPlan
             try
             {
                 int sold;
-                string why = Chip.Make(Plugin.Shops.Value, out sold);
+                string why = Chip.Make(out sold);
                 if (why != null) Plugin.Log.LogWarning("The Flight Plan module is unavailable: " + why + ".");
-                else Plugin.Log.LogInfo("Flight Plan module made; sold at " + sold + " kiosks.");
+                else Plugin.Log.LogInfo("Flight Plan module made; sold by " + sold + " traders.");
             }
             catch (Exception e) { Report.Once("Making the Flight Plan module failed", e); }
         }

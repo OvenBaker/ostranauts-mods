@@ -12,7 +12,6 @@ Three BepInEx mods for [Ostranauts](https://store.steampowered.com/app/1022980/O
 | [Fender](Fender/) | 0.4.1, partly tested | Ship collisions done properly: tested on hull outlines, not circles; damage where the hulls met, by closing speed; grace for ships undocking from you; results held to the ships' masses. Not on the Workshop yet. |
 | [Ad Aspera Per Ostra](AdAspera/) | 0.23.0 | Realistic gas, heat and sunlight: room-to-room air flow, compression heating, hull heat loss, sunlight with shadows and eclipses, heaters and coolers that obey physics, equipment that warms its room, antennas that use only the power they need, and batteries that can overheat. |
 | [Torchship](Torchship/) | 0.1.0, not released | A fusion drive with four fixed firing rates whose thrust and economy come from the feeders, laser heads and cooling pumps fitted. Fuel has weight. Split out of Ad Aspera in December 2026. Not on the Workshop yet. |
-| [Flight Plan](FlightPlan/) | 0.3.0, not released | Two nav console modules. Flight Plan flies up to ten written steps by the clock: turns, thruster burns, waits and torch burns. It corrects nothing. Cruise holds a ship's altitude and airspeed in air, and trims her nose for the least thrust. Needs Torchship. Not on the Workshop yet. |
 
 All are code only and safe to add to or remove from an existing save, with one exception: Torchship adds parts of its own, and a loose form of the Primary Exterior Airlock (Quartermaster's, in versions 0.4.10 to 0.6.3), so install any loose one before removing that mod.
 
@@ -39,7 +38,7 @@ Some of what these mods do is put right a fault in the game, or in another mod. 
 
 | Fix | In | Fault seen in | How to recheck |
 |---|---|---|---|
-| Tracking Mode loses its target when the nav map looks ahead in time | Flight Plan 0.4.0 (Logbook until 0.2.4), which draws the whole map at that time | Game 1.1.0.4; still there in 1.1.0.7 | Without Flight Plan, track a ship or station, run the map forward. If it stays centred, the game has fixed it |
+| Tracking Mode loses its target when the nav map looks ahead in time | Torchship 0.28.0 (Flight Plan 0.4.0 before it, Logbook until 0.2.4), which draws the whole map at that time | Game 1.1.0.4; still there in 1.1.0.7 | Without Torchship, track a ship or station, run the map forward. If it stays centred, the game has fixed it |
 | The DUHRT tomographer module throws (`NavModDuhrt.UpdateUI`, NullReferenceException) when a distant wreck or station is targeted: it looks for an asteroid's blueprint | Logbook 0.2.4 | Game 1.1.0.13 | Without Logbook, fit the module and target a distant wreck. If nothing is logged, retire the guard |
 | Water Recycler draws its full 5.8 kW with nothing to treat | Ad Aspera 0.12.0 | Ship's Water 0.16.13; still so with game 1.1.0.7 | Watch the recycler's draw with an empty waste tank and Ad Aspera's equipment heat off. If it falls by itself, retire the rule |
 | Crew cannot pay for, or be sponsored for, medical kiosk treatment: the price is checked against their own money | Able Spacer 0.10.3, `CaptainPaysMedical` | Game 1.1.0.4; still there in 1.1.0.7 | Turn the setting off, have a crew member with a chronic ailment use a medical kiosk while the captain has $250,000. If the removal option appears and the captain is charged, retire the rule |

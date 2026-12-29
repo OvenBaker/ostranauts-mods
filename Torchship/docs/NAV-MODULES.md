@@ -24,6 +24,8 @@
 
 ## Approach View: eyes only
 
+**Built,** 0.27.0: `APPROACH-VIEW.md`.
+
 Target Data (stock) already prints speed, crossing speed, range, bearing and ETA as text. This is the picture of it, looking from the ship to the target. It works no controls.
 
 - **Bearing:** where the target is relative to the nose.
@@ -75,8 +77,11 @@ All from the game's data. The names of the items in the save do not change, only
 
 - Item and panel names, and what the console saves (`ItmNavModFlightPlan`, `ItmNavModCruise`, `crOn` and the plan), stay as they are, so consoles in saves keep their modules and plans.
 - The map at a later time (`MapThen`) moves with them and stays on for every nav console.
-- `FlightPlan.dll` must come out of the plugins folder in the same install, or everything runs twice. Torchship should refuse to start its copy if it finds the old one loaded.
-- Base it on Torchship 0.26 once the two branches building it (`torchships-mars-yard`, `torchships-ring-shop`) are merged. They conflict with each other today; neither touches Flight Plan's code.
+- `FlightPlan.dll` comes out of the plugins folder in the same install.
+- **Done in 0.28.0,** on branch `torchships-nav-modules`, from Approach View's (0.27.0), not from 0.26: neither of the 0.26 branches touches Flight Plan's code, but each must be merged with this one before it is installed.
+- The code is in `Torchship/Torch` and `Torchship/Torch/Game` in its own namespace, `Torchship.NavMods`, which is how `Torchship.cs` knows to put its patches on after all the others, in the order they had as a mod loaded after Torchship.
+- An old `FlightPlan.dll` left behind stays off by itself: it looks for `Torchship.TorchLever` before it does anything, and that is `RateLever` now. Checked by running the installed 0.4.0's own check against this build.
+- A module bought before should keep the Polaris mark in the save it is in, so Polaris's trader may still buy that one (from how a save stores marks; not tried).
 
 ## Order
 

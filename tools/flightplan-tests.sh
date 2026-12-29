@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds and runs Flight Plan's checks, outside the game. First its step timing, written plans and look ahead (no game needed). Then,
+# Builds and runs the checks of Torchship's nav modules that fly, Flight Plan and Cruise (a mod of their own until 0.28.0), outside the game. First its step timing, written plans and look ahead (no game needed). Then,
 # with GAME set and after ./build.sh, the same plan flown in play and through a skip by the game's own ship step with Ad
 # Aspera's orbit work, every hook fitted to the game's routines, and the module made from the game's own data; and Cruise flown
 # over the game's own Venus by the game's own ship step, lift and drag and Ship.Maneuver, with Ad Aspera's air.
@@ -10,7 +10,7 @@ CSC="${CSC:-$(ls -d "$(dirname "$(readlink -f "$(command -v dotnet)")")"/sdk/*/R
 L=/usr/lib/mono/4.5
 mkdir -p out
 dotnet "$CSC" -nologo -nostdlib -noconfig -target:exe -optimize+ -langversion:7.3 -out:out/flightplan-tests.exe \
-  -r:$L/mscorlib.dll -r:$L/System.dll -r:$L/System.Core.dll FlightPlan/Torch/*.cs FlightPlan/Tests/PlanTests.cs
+  -r:$L/mscorlib.dll -r:$L/System.dll -r:$L/System.Core.dll Torchship/Torch/PlanModel.cs Torchship/Torch/CruiseModel.cs Torchship/Torch/CruiseTrim.cs Torchship/Tests/PlanTests.cs
 [ -n "${GAME:-}" ] || { mono out/flightplan-tests.exe; exit 0; }
 mono out/flightplan-tests.exe > out/flightplan-tests.log &     # at the same time as the rest
 first=$!
@@ -22,16 +22,16 @@ mkdir -p "$T"
 refs=()
 for f in "$M"/*.dll; do case "$(basename "$f")" in Mono.*.dll) ;; *) refs+=("-r:$f") ;; esac; done
 dotnet "$CSC" -nologo -nostdlib -noconfig -target:exe -main:SkipTests -optimize+ -langversion:7.3 -nowarn:0618 -out:"$T/skip-tests.exe" \
-  "${refs[@]}" -r:"$B/BepInEx.dll" -r:"$B/0Harmony.dll" -r:out/AdAspera.dll -r:out/Torchship.dll \
-  FlightPlan/Tests/SkipTests.cs FlightPlan/FlightPlan.cs FlightPlan/Torch/*.cs FlightPlan/Torch/Game/*.cs
+  "${refs[@]}" -r:"$B/BepInEx.dll" -r:"$B/0Harmony.dll" -r:out/AdAspera.dll \
+  Torchship/Tests/SkipTests.cs Torchship/Torchship.cs Torchship/Torch/*.cs Torchship/Torch/Game/*.cs
 res=()
-for f in FlightPlan/res/*; do res+=("-res:$f,$(basename "$f")"); done
+for f in Torchship/res/ItmNavMod*; do res+=("-res:$f,$(basename "$f")"); done
 dotnet "$CSC" -nologo -nostdlib -noconfig -target:exe -main:CruiseTests -optimize+ -langversion:7.3 -nowarn:0618 -out:"$T/cruise-tests.exe" \
-  "${refs[@]}" "${res[@]}" -r:"$B/BepInEx.dll" -r:"$B/0Harmony.dll" -r:out/AdAspera.dll -r:out/Torchship.dll \
-  FlightPlan/Tests/CruiseTests.cs FlightPlan/FlightPlan.cs FlightPlan/Torch/*.cs FlightPlan/Torch/Game/*.cs
+  "${refs[@]}" "${res[@]}" -r:"$B/BepInEx.dll" -r:"$B/0Harmony.dll" -r:out/AdAspera.dll \
+  Torchship/Tests/CruiseTests.cs Torchship/Torchship.cs Torchship/Torch/*.cs Torchship/Torch/Game/*.cs
 dotnet "$CSC" -nologo -nostdlib -noconfig -target:exe -optimize+ -langversion:7.3 -out:"$T/no-engine.exe" \
   -r:$L/mscorlib.dll -r:$L/System.dll -r:$L/System.Core.dll -r:"$B/Mono.Cecil.dll" Torchship/Tests/NoEngine.cs
-cp out/AdAspera.dll out/Torchship.dll "$B"/*.dll "$T"/
+cp out/AdAspera.dll "$B"/*.dll "$T"/
 for f in "$M"/*.dll; do
   case "$(basename "$f")" in mscorlib.dll|System.dll|System.*.dll|Mono.*.dll) ;; *) cp --update=none "$f" "$T"/ ;; esac
 done

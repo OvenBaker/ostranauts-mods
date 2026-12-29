@@ -254,7 +254,10 @@ namespace Torchship
             // scoop is: three of those shops are supply kiosks that sell Course Plot, and at the San Diego Mall it is at Polaris's
             // counter, its maker's, and not at Kang's (the author: a maker's counter "won't be selling a competitors gear").
             add(Shop.NavModules, "airdata", "ItmNavModAirData=" + Chance(Everyday) + "x1");
-            add(Shop.Polaris, "airdata", "ItmNavModAirData=" + Chance(Everyday) + "x1");
+            // Flight Plan is Polaris's own, so at its counter too. Air Data (NASA's) and Cruise (Van Hummel's) are not.
+            add(Shop.NavModules, "flightplan", "ItmNavModFlightPlan=" + Chance(Everyday) + "x1");
+            add(Shop.Polaris, "flightplan", "ItmNavModFlightPlan=" + Chance(Everyday) + "x1");
+            add(Shop.NavModules, "cruise", "ItmNavModCruise=" + Chance(Everyday) + "x1");
             // Zhuangzi's, so not at Polaris's counter.
             add(Shop.NavModules, "approach", "ItmNavModApproachView=" + Chance(Ordinary) + "x1");
 

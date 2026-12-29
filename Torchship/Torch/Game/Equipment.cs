@@ -834,7 +834,7 @@ namespace Torchship
         }
 
         /// <summary>A name of ours: a part's picture, the glow laid over one, or a nav module's.</summary>
-        internal static bool OurPicture(string asked) { return asked != null && (asked.StartsWith(Prefix, StringComparison.Ordinal) || asked.StartsWith(Glow, StringComparison.Ordinal) || asked.StartsWith(AirDataChip.Folder + AirDataChip.Item, StringComparison.Ordinal) || asked.StartsWith(AirDataChip.Folder + ApproachChip.Item, StringComparison.Ordinal)); }
+        internal static bool OurPicture(string asked) { return asked != null && (asked.StartsWith(Prefix, StringComparison.Ordinal) || asked.StartsWith(Glow, StringComparison.Ordinal) || asked.StartsWith(AirDataChip.Folder + AirDataChip.Item, StringComparison.Ordinal) || asked.StartsWith(AirDataChip.Folder + ApproachChip.Item, StringComparison.Ordinal) || asked.StartsWith(AirDataChip.Folder + NavMods.CruiseChip.Item, StringComparison.Ordinal)); }
 
         private static readonly Dictionary<string, byte[]> art = new Dictionary<string, byte[]>(StringComparer.Ordinal);
 

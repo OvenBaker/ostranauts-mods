@@ -464,13 +464,6 @@ internal static partial class AirDataTests
         foreach (KeyValuePair<string, JsonGUIPropMap> m in maps) DataHandler.dictGUIPropMaps[m.Key] = DataHandler.ConvertStringArrayToDict(m.Value.dictGUIPropMap);
     }
 
-    private static bool Without(string data, MethodInfo flightPlan)
-    {
-        Fresh(data);
-        flightPlan.Invoke(null, new object[] { true, 0 });
-        return DataHandler.dictCOOverlays.Keys.Concat(DataHandler.dictLoot.Keys).Any(k => k.Contains("AirData"));
-    }
-
     private static void Board(string data)
     {
         Console.WriteLine("The board, made from the game's own data");
@@ -484,10 +477,11 @@ internal static partial class AirDataTests
         string why = AirDataChip.Make(out sold);
         Check("it is made", why == null, why ?? "");
         Func<string, string[]> sellers = n => DataHandler.dictLoot.Values.Where(l => l.strName.EndsWith("Inv") && (l.aLoots ?? new string[0]).Any(s => s.StartsWith(n + "="))).Select(l => l.strName).OrderBy(x => x, StringComparer.Ordinal).ToArray();
-        string[] counters = sellers(item), polaris = { "ItmTraderSanDiegoPolarisInv" };
-        Check("every kiosk that stocks Course Plot may stock it, and Polaris's own counter: " + sold + " traders, on half their restocks", sold == counters.Length && sold == 17 && counters.SequenceEqual(sellers("ItmNavModCoursePlot").Concat(polaris).OrderBy(x => x, StringComparer.Ordinal))
+        string[] counters = sellers(item);
+        Check("every kiosk that stocks Course Plot may stock it, on half their restocks, and not Polaris's own counter: " + sold + " traders", sold == counters.Length && sold == 16 && counters.SequenceEqual(sellers("ItmNavModCoursePlot"))
             && counters.All(l => DataHandler.dictLoot[l].aLoots.Count(x => x == item + "=0.5x1") == 1), string.Join(", ", counters));
-        Check("wherever the scoop is sold it is too, but at the San Diego Mall by Polaris and not by Kang", sellers("ItmTsScoopLoose").Length == 4 && sellers("ItmTsScoopLoose").Except(counters).SequenceEqual(new[] { "ItmTraderSanDiegoKangInv" }), string.Join(", ", sellers("ItmTsScoopLoose")));
+        Check("wherever the scoop is sold it is too, but at the San Diego Mall", sellers("ItmTsScoopLoose").Length == 4 && sellers("ItmTsScoopLoose").Except(counters).SequenceEqual(new[] { "ItmTraderSanDiegoKangInv" }), string.Join(", ", sellers("ItmTsScoopLoose")));
+        Check("it is NASA's and not Polaris's", new[] { item, item + "Dmg" }.All(n => DataHandler.dictCOOverlays[n].strNameFriendly.StartsWith("NASA") && DataHandler.dictLoot[DataHandler.dictCOOverlays[n].strCondLoot].aCOs.Take(2).SequenceEqual(new[] { "-IsPolaris=1.0x1.0", "IsNASA=1.0x1.0" })));
         JsonCOOverlay c = DataHandler.dictCOOverlays[item], d = DataHandler.dictCOOverlays[item + "Dmg"];
         Check("worn out it becomes its own damaged form, and mended its own whole one", new[] { c, d }.All(o => o.GetModeSwitch("ItmNavModMobo") == item && o.GetModeSwitch("ItmNavModMoboDmg") == item + "Dmg"));
         Check("Flight Dynamics itself is unchanged", string.Join(",", DataHandler.dictCOOverlays[stock].mapModeSwitches) + DataHandler.dictCOOverlays[stock].strImg == stockWas && DataHandler.dictGUIPropMaps["NavModFlightDynamics"]["strGUIPrefab"] == "NavModFlightDynamics");
@@ -508,27 +502,6 @@ internal static partial class AirDataTests
         Assembly built = Assembly.ReflectionOnlyLoadFrom(Path.GetFullPath("out/Torchship.dll"));
         Check("  and the built mod holds all four", new[] { "", "n", "Dmg", "Dmgn" }.All(e => built.GetManifestResourceNames().Contains(item + e + ".png")));
 
-        Console.WriteLine("Beside Flight Plan as built, which had this module in 0.1.2");
-        byte[] plan = File.ReadAllBytes("out/FlightPlan.dll");
-        string bytes = System.Text.Encoding.GetEncoding(28591).GetString(plan);
-        Check("nothing of it is left there", !bytes.Contains("AirData") && !bytes.Contains(System.Text.Encoding.GetEncoding(28591).GetString(System.Text.Encoding.Unicode.GetBytes("AirData"))) && !bytes.Contains(System.Text.Encoding.GetEncoding(28591).GetString(System.Text.Encoding.Unicode.GetBytes("Air Data"))));
-        MethodInfo other = Assembly.LoadFrom(Path.GetFullPath("out/FlightPlan.dll")).GetType("FlightPlan.Chip", true).GetMethod("Make", Any);
-        Func<string, string> load = order =>
-        {
-            Fresh(data);
-            int n;
-            foreach (char w in order)
-            {
-                string bad = w == 'T' ? AirDataChip.Make(out n) : (string)other.Invoke(null, new object[] { true, 0 });
-                if (bad != null) return bad;
-            }
-            return string.Join("\n", DataHandler.dictCOOverlays.Keys.Concat(DataHandler.dictDataCOs.Keys).Concat(DataHandler.dictGUIPropMaps.Keys).Where(k => k.Contains("AirData")).OrderBy(k => k, StringComparer.Ordinal).ToArray())
-                + LitJson.JsonMapper.ToJson(DataHandler.dictCOOverlays[item]) + LitJson.JsonMapper.ToJson(DataHandler.dictCOOverlays[item + "Dmg"])
-                + string.Join("\n", DataHandler.dictLoot.Values.OrderBy(l => l.strName, StringComparer.Ordinal).Select(l => l.strName + ": " + string.Join(" ", (l.aCOs ?? new string[0]).Concat(l.aLoots ?? new string[0]).Where(x => x.Contains("AirData")).ToArray())).Where(x => x.Contains("AirData")).ToArray());
-        };
-        string alone = load("T"), first = load("TF"), last = load("FT");
-        Check("the same module, made once and sold in the same shops, with Flight Plan absent, loaded after us or loaded before us", alone.Contains("Polaris Navigation Air Data Module") && first == alone && last == alone);
-        Check("  and Flight Plan alone makes none", DataHandler.dictCOOverlays.ContainsKey("ItmNavModFlightPlan") && !Without(data, other));
         Fresh(data);
         AirDataChip.Make(out sold);
         c = DataHandler.dictCOOverlays[item]; d = DataHandler.dictCOOverlays[item + "Dmg"];

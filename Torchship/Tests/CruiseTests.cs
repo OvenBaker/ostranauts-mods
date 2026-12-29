@@ -14,7 +14,8 @@ using System.Linq;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Runtime.Serialization;
-using FlightPlan;
+using Torchship;
+using Torchship.NavMods;
 using HarmonyLib;
 using Ostranauts.Inventory;
 using Ostranauts.Core.Models;
@@ -1614,12 +1615,12 @@ internal static class CruiseTests
         Console.WriteLine("The board, made from the game's own data");
         Fresh(data);
         int sold, kiosks;
-        Chip.Make(true, out kiosks);
+        Chip.Make(out kiosks);
         string planWas = Of("NavModFlightPlan");
         const string item = CruiseChip.Item, stock = "ItmNavModCoursePlot";
         string why = CruiseChip.Make(out sold);
         Check("it is made", why == null, why ?? "");
-        Check("sold where Flight Plan is, as often", sold == kiosks && sold > 10 && Of("NavModCruise").Replace("Cruise", "FlightPlan").Split('\n').Where(l => l.Contains("Kiosk")).SequenceEqual(planWas.Split('\n').Where(l => l.Contains("Kiosk"))) && Of("NavModFlightPlan") == planWas, sold + " kiosks");
+        Check("sold where Flight Plan is, as often, but not at Polaris's own counter", sold == kiosks - 1 && sold > 10 && Of("NavModCruise").Replace("Cruise", "FlightPlan").Split('\n').Where(l => l.Contains("Kiosk")).SequenceEqual(planWas.Split('\n').Where(l => l.Contains("Kiosk"))) && Of("NavModFlightPlan") == planWas, sold + " kiosks");
         JsonCOOverlay c = DataHandler.dictCOOverlays[item], d = DataHandler.dictCOOverlays[item + "Dmg"];
         Check("worn out it becomes its own damaged form, and mended its own whole one", new[] { c, d }.All(o => o.GetModeSwitch("ItmNavModMobo") == item && o.GetModeSwitch("ItmNavModMoboDmg") == item + "Dmg"));
         Check("Course Plot and the Transponder are unchanged", DataHandler.dictCOOverlays[stock].GetModeSwitch("ItmNavModMobo") == stock && DataHandler.dictCOOverlays[stock].strImg == "navmod/" + stock && DataHandler.dictGUIPropMaps["NavModTransponder"]["strGUIPrefab"] == "NavModTransponder");
@@ -1633,7 +1634,8 @@ internal static class CruiseTests
         string mine = DataHandler.dictGUIPropMaps[CruiseChip.Panel]["strDefaultPos"], below = "0|0|0.25|0.2";
         Check("on a stock console made for air its place is empty, and there is as much again below it for Air Data", under("ItmNavStationModsAtmo", mine) == "" && under("ItmNavStationModsAtmo", below) == "");
         Check("  on a stock torch ship it is part of the torch drive's, on a pod of the sensors'", under("ItmNavStationModsTorchShip", mine) == "NavModTorchDrive" && under("ItmNavStationModsPod", mine) == "NavModSensorsMFD");
-        Func<string, string> price = n => DataHandler.dictLoot[DataHandler.dictCOOverlays[n].strCondLoot].aCOs[0];
+        Func<string, string> price = n => DataHandler.dictLoot[DataHandler.dictCOOverlays[n].strCondLoot].aCOs[1];
+        Check("it is not Polaris's", new[] { item, item + "Dmg" }.All(n => DataHandler.dictLoot[DataHandler.dictCOOverlays[n].strCondLoot].aCOs[0] == "-IsPolaris=1.0x1.0"));
         Check("380 whole and 80 damaged", price(item) == "StatBasePrice=1.0x380" && price(item + "Dmg") == "StatBasePrice=1.0x80");
         Check("the traders' register has it", DataHandler.dictDataCOs.ContainsKey(item) && DataHandler.dictDataCOs.ContainsKey(item + "Dmg"));
         string was = Of("NavModCruise");
@@ -1641,10 +1643,10 @@ internal static class CruiseTests
         Check("made twice, sold once", Of("NavModCruise") == was);
         foreach (string f in new[] { c.strImg, c.strImgNorm, d.strImg, d.strImgNorm })
         {
-            byte[] png = CruiseChip.Picture(f + ".png");
+            byte[] png = Equipment.OurPicture(f + ".png") ? Equipment.Art(f.Substring(AirDataChip.Folder.Length) + ".png") : null;
             Check(f + ".png is built in, 16 by 16", png != null && png.Length > 24 && png[1] == 'P' && png[19] == 16 && png[23] == 16);
         }
-        Check("nobody else's picture is answered for", CruiseChip.Picture("navmod/ItmNavModCoursePlot.png") == null && CruiseChip.Picture(null) == null);
+        Check("nobody else's picture is answered for", !Equipment.OurPicture("navmod/ItmNavModCoursePlot.png") && !Equipment.OurPicture(null));
 
         Console.WriteLine("In and out of the console, and the workbench, by the game's own tests");
         JsonCondOwner desk = DataHandler.dictCOs["ItmStationNav"];
@@ -1702,7 +1704,7 @@ internal static class CruiseTests
         Setting(plugin, "RotorThinAir", 0.3);
         foreach (string c in new[] { "RailVelocityPatch", "CarryShipPatch", "CarryGroupsPatch", "CarryGroupPatch", "CarryStepPatch", "RealAirPatch", "RealDensityPatch", "RealAirEdgePatch", "RotorThinAirPatch", "RealLiftOwnPatch", "RealLiftShipPatch", "RealLiftStepPatch", "RealLiftCoursePatch", "RealLiftGroupPatch", "RealLiftMeanPatch" }) h.CreateClassProcessor(ad.GetType("AdAspera." + c, true)).Patch();
         int hooks = 0;
-        foreach (Type t in typeof(Cruise).Assembly.GetTypes().Where(t => t.GetCustomAttributes(typeof(HarmonyPatch), false).Length > 0)) { h.CreateClassProcessor(t).Patch(); if (t.Name.StartsWith("Cruise")) hooks++; }
+        foreach (Type t in typeof(Cruise).Assembly.GetTypes().Where(t => t.Namespace == Torchship.Plugin.NavModules && t.GetCustomAttributes(typeof(HarmonyPatch), false).Length > 0)) { h.CreateClassProcessor(t).Patch(); if (t.Name.StartsWith("Cruise")) hooks++; }
         Check("Cruise's hooks fit the game's routines", hooks == 10, hooks.ToString());
 
         stub(typeof(Ship), "get_Mass", "Mass");

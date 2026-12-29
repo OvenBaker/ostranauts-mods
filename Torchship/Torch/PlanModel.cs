@@ -5,7 +5,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
 
-namespace FlightPlan
+namespace Torchship.NavMods
 {
     internal enum StepKind { Turn, Burn, Wait, Torch }
 

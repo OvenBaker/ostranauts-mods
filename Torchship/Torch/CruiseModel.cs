@@ -7,7 +7,7 @@
 using System;
 using System.Globalization;
 
-namespace FlightPlan
+namespace Torchship.NavMods
 {
     /// <summary>What Cruise is holding. Speed is along the horizon and against the body, plus for anticlockwise on the map.</summary>
     internal struct CruiseSet

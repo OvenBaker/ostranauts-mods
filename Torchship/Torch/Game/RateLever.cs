@@ -1,4 +1,7 @@
-// For other mods: the firing rates the torch has, and the lever that sets them.
+// The firing rates the torch has, and the lever that sets them, for a flight plan's torch steps and for other mods.
+//
+// It was TorchLever until 0.28.0. FlightPlan.dll, whose modules are ours since then, looks for that name before it does anything,
+// and stays off without it: so the old mod left in the plugins folder cannot run beside this one. Do not bring the name back.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -6,10 +9,10 @@ using System.Globalization;
 namespace Torchship
 {
     /// <summary>
-    /// What another mod needs to run the torch as the pilot would. Flight Plan's torch steps offer whatever is in Rates, so a
+    /// What a flight plan or another mod needs to run the torch as the pilot would. Flight Plan's torch steps offer whatever is in Rates, so a
     /// rate added to TorchRate, with its place in TorchDrive.LeverAt, RateFor and RateName, appears there by itself.
     /// </summary>
-    public static class TorchLever
+    public static class RateLever
     {
         /// <summary>
         /// Every rate this ship's torch fires at, lowest first. A laser plant has the three of Rates(); a rail plant has one, ON, at the

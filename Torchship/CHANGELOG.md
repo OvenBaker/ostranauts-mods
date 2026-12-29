@@ -4,6 +4,13 @@ What changed for players in each version, newest first. For game version 1.1.0.7
 
 Nothing has been released yet.
 
+## 0.28.0
+
+Test build. Not released. Needs Ad Aspera 0.15.0. **Take FlightPlan.dll out of your plugins folder:** its modules are in Torchship now. If it is left there it does nothing.
+
+- **The Flight Plan and Cruise modules are part of Torchship.** The modules you own, your plans and a Cruise that is holding carry on as they were. So does the nav map that shows a later moment. The setting that kept Flight Plan out of the shops is gone.
+- **Makers.** Not every nav module is Polaris's. Cruise is by Van Hummel and Air Data by NASA. San Diego's Polaris trader sells Flight Plan, which is Polaris's own, and no longer sells or buys the other two.
+
 ## 0.27.0
 
 Test build. Not released. Needs Ad Aspera 0.15.0.
