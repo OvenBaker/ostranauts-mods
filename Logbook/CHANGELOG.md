@@ -2,6 +2,12 @@
 
 What changed for players in each version, newest first. For game version 1.1.0.7 (also runs on 1.1.0.4).
 
+## 0.2.5
+
+Test build. Not released.
+
+- Tracking Mode's fix for the map looking ahead (`TrackingLookAhead`) has moved to Flight Plan 0.4.0, which draws the whole map at the later time. Update both together. An old `TrackingLookAhead` line in the config does nothing.
+
 ## 0.2.4
 
 Test build. Not released.

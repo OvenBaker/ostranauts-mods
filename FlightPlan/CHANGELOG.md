@@ -4,6 +4,21 @@ What changed for players in each version, newest first. For game version 1.1.0.1
 
 Nothing has been released yet.
 
+## 0.4.0
+
+Test build. Not released. Update Logbook to 0.2.5 with it.
+
+**Looking ahead in time on the nav map now makes sense.** The game draws now and later on top of each other, and close to a planet the two are never on the screen together. Now the map shows one moment: everything where it will be, with its name.
+
+- **Your ship is where the plan takes it.** Ships that coast keep to their orbits, instead of flying off in a straight line.
+- **The map stays on what it follows,** and the crosshair stays on your target. You can pick a target while looking ahead.
+- **In the corner:** how far ahead you are looking, your distance from the target then, your speed relative to it, and the closest you come to it on the way.
+- **The orange line is drawn as your target sees you.** The small box is where you are now.
+- **Arrows at the map's edge** point to what is off it: one for the target, two for your ship.
+- Without the module, the map looks ahead the same way, with your ship coasting. The line and the figures come with the module.
+
+**Burns show their delta-v:** the change in speed for each thruster or torch step, and for the whole plan.
+
 ## 0.3.0
 
 Test build. Not released.

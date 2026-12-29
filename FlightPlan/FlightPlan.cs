@@ -7,6 +7,8 @@
 //  - Torch/Game/Skips.cs: the same through a super fast-forward, which the game takes in one step of hours.
 //  - Torch/Game/Chip.cs: the module as a thing: its definition, its price, who sells it.
 //  - Torch/Game/PlanPanel.cs: its panel on the nav console.
+//  - Torch/Game/MapPath.cs: the plan on the nav map, and the words in its corner.
+//  - Torch/Game/MapThen.cs: the whole map as it will be at the time slider's time, on every nav console.
 //
 // And Cruise, a second module for flying in air: it holds the altitude and airspeed the ship has when it is engaged, by thrust
 // and by the lie of her nose.
@@ -35,7 +37,7 @@ namespace FlightPlan
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.flightplan";
-        public const string Version = "0.3.0";
+        public const string Version = "0.4.0";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Shops;

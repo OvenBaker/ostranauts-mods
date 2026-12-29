@@ -178,6 +178,76 @@ namespace FlightPlan
         }
     }
 
+    /// <summary>What a step's thrust is worth.</summary>
+    internal static class Gain
+    {
+        private const double Metre = 6.684587E-12;      // in AU, as the game has it
+
+        /// <summary>
+        /// The change of speed a step gives, metres a second: 0 for a turn or a wait. rcs: AU/s2 at full thrust; torch: the same for a lever.
+        /// The torch comes up and dies away at the same pace, so what it lacks at the start it makes good after the lever is back.
+        /// </summary>
+        internal static double Of(Step s, double rcs, Func<double, double> torch)
+        {
+            double push = s.Kind == StepKind.Burn ? s.Rate * rcs : s.Kind == StepKind.Torch ? torch(s.Rate) : 0.0;
+            return push * s.Value / Metre;
+        }
+
+        internal static double Of(IList<Step> steps, double rcs, Func<double, double> torch)
+        {
+            double all = 0.0;
+            foreach (Step s in steps) all += Of(s, rcs, torch);
+            return all;
+        }
+
+        /// <summary>A speed in few letters.</summary>
+        internal static string Words(double mps)
+        {
+            if (mps < 99.95) return mps.ToString("0.0", Plan.Inv) + " m/s";
+            return mps < 9999.5 ? mps.ToString("0", Plan.Inv) + " m/s" : (mps / 1000.0).ToString("0.0", Plan.Inv) + " km/s";
+        }
+    }
+
+    /// <summary>Where something that only coasts will be: round one body, by Kepler, in one go however far ahead.</summary>
+    internal static class Orbit
+    {
+        /// <summary>Moves a place and speed, as seen from the body, on by dt seconds. gm: the body's pull times distance squared; 0 for a straight line.</summary>
+        internal static void Coast(double gm, double dt, ref double x, ref double y, ref double vx, ref double vy)
+        {
+            double r0 = Math.Sqrt(x * x + y * y);
+            if (!(gm > 0.0) || !(r0 > 0.0) || dt == 0.0) { x += vx * dt; y += vy * dt; return; }
+            // Universal variables: one way of working for a circle, an ellipse and a flyby alike.
+            double root = Math.Sqrt(gm), radial = (x * vx + y * vy) / r0, a = 2.0 / r0 - (vx * vx + vy * vy) / gm;      // a: one over the half length of the orbit
+            if (a > 0.0) dt = Math.IEEERemainder(dt, 2.0 * Math.PI / (root * a * Math.Sqrt(a)));
+            double want = root * dt, k = r0 * radial / root, c, s, lo = 0.0, hi = dt < 0.0 ? -Math.Sqrt(r0) : Math.Sqrt(r0);
+            for (int i = 0; i < 200 && Math.Abs(Span(hi, r0, k, a, out c, out s)) < Math.Abs(want); i++) { lo = hi; hi *= 1.5; }
+            double q = hi;
+            for (int i = 0; i < 100; i++)
+            {
+                double off = Span(q, r0, k, a, out c, out s) - want;
+                if ((off > 0.0) == (hi > lo)) hi = q; else lo = q;
+                if (Math.Abs(off) <= 1e-14 * Math.Abs(want) || Math.Abs(hi - lo) <= 1e-15 * Math.Abs(hi)) break;
+                double slope = k * q * (1.0 - a * q * q * s) + (1.0 - a * r0) * q * q * c + r0, next = q - off / slope;
+                q = next > Math.Min(lo, hi) && next < Math.Max(lo, hi) ? next : 0.5 * (lo + hi);
+            }
+            Span(q, r0, k, a, out c, out s);
+            double f = 1.0 - q * q / r0 * c, g = dt - q * q * q / root * s;
+            double nx = f * x + g * vx, ny = f * y + g * vy, r = Math.Sqrt(nx * nx + ny * ny);
+            double df = root / (r * r0) * (a * q * q * q * s - q), dg = 1.0 - q * q / r * c;
+            double nvx = df * x + dg * vx, nvy = df * y + dg * vy;
+            x = nx; y = ny; vx = nvx; vy = nvy;
+        }
+
+        private static double Span(double q, double r0, double k, double a, out double c, out double s)
+        {
+            double z = a * q * q;
+            if (z > 1e-3) { double u = Math.Sqrt(z); c = (1.0 - Math.Cos(u)) / z; s = (u - Math.Sin(u)) / (u * z); }
+            else if (z < -1e-3) { double u = Math.Sqrt(-z); c = (Math.Cosh(u) - 1.0) / -z; s = (Math.Sinh(u) - u) / (u * -z); }
+            else { c = 0.5 - z / 24.0 + z * z / 720.0; s = 1.0 / 6.0 - z / 120.0 + z * z / 5040.0; }
+            return k * q * q * c + (1.0 - a * r0) * q * q * q * s + r0 * q;
+        }
+    }
+
     /// <summary>What to do for the tick about to be flown.</summary>
     internal struct Order
     {
@@ -488,6 +558,9 @@ namespace FlightPlan
             if (ended || Struck || Math.Abs(flyer.C.Theta - last.Theta) > 0.2 || flyer.T - last.T >= Math.Max(1.0, 0.01 * flyer.T)) Mark();
         }
 
+        /// <summary>As far as it is known.</summary>
+        internal Point Last { get { return Here; } }
+
         private Point Here { get { return new Point { T = flyer.T, X = flyer.C.X, Y = flyer.C.Y, VX = flyer.C.VX, VY = flyer.C.VY, Theta = flyer.C.Theta }; } }
         private void Mark() { Points.Add(Here); }
 
@@ -527,6 +600,17 @@ namespace FlightPlan
             if (!Cut(-dx, x0 + edge, ref a, ref b) || !Cut(dx, w + edge - x0, ref a, ref b) || !Cut(-dy, y0 + edge, ref a, ref b) || !Cut(dy, h + edge - y0, ref a, ref b)) return false;
             x1 = x0 + b * dx; y1 = y0 + b * dy;
             x0 += a * dx; y0 += a * dy;
+            return true;
+        }
+
+        /// <summary>For a point off a map from 0, 0 to w, h: where the way to it from the middle meets the edge, so far inside it, and which way that is. False if it is on the map.</summary>
+        internal static bool Edge(double x, double y, double w, double h, double inside, out double px, out double py, out double dx, out double dy)
+        {
+            px = x; py = y; dx = x - 0.5 * w; dy = y - 0.5 * h;
+            if (x >= 0.0 && y >= 0.0 && x <= w && y <= h) return false;
+            double k = Math.Min((0.5 * w - inside) / Math.Max(1e-9, Math.Abs(dx)), (0.5 * h - inside) / Math.Max(1e-9, Math.Abs(dy))), n = Math.Sqrt(dx * dx + dy * dy);
+            px = 0.5 * w + k * dx; py = 0.5 * h + k * dy;
+            dx /= n; dy /= n;
             return true;
         }
 

@@ -457,7 +457,7 @@ namespace FlightPlan
             string say;
             if (f == null)
             {
-                Set(head, plan.Count == 0 ? "PLAN" : "TOTAL  " + Plan.Clock(Math.Round(Plan.Length(plan))), Cyan);
+                Set(head, plan.Count == 0 ? "PLAN" : "TOTAL  " + Plan.Clock(Math.Round(Plan.Length(plan))) + "   DV " + Gains(plan.ToArray()), Cyan);
                 say = Flights.Said(COSelf);
                 if (say.Length == 0) say = plan.Count == 0 ? "NO STEPS" : "READY   - + PROJECT";
                 if (planning && plan.Count > 0) say = (look >= plan.Count - 1 ? "PLAN ENDS  " : "STEP " + (look + 1) + " ENDS  ") + Ends();
@@ -486,8 +486,15 @@ namespace FlightPlan
             Put(1, 1, "", open < plan.Count - 1 ? "LATER>" : "", Cyan, White);
             Put(1, 2, "", plan.Count < Plan.Most ? "INSERT>" : "", Cyan, White);
             Put(1, 3, "", "DELETE>", Cyan, White);
-            Put(1, 4, "", "", Cyan, White);
+            Put(1, 4, s.Kind == StepKind.Burn || s.Kind == StepKind.Torch ? "DELTA-V" : "", s.Kind == StepKind.Burn || s.Kind == StepKind.Torch ? Gains(s) : "", Cyan, Amber);
             Set(foot, "STEP ENDS  " + Ends(), Amber);
+        }
+
+        /// <summary>What the steps' thrust would do to the ship's speed, with the ship as it stands.</summary>
+        private string Gains(params Step[] steps)
+        {
+            Ship ship = COSelf.ship;
+            return Gain.Words(ship == null ? 0.0 : Gain.Of(steps, ship.RCSCount > 0f ? ship.RCSAccelMax : 0.0, Skips.Torch(ship)));
         }
 
         /// <summary>When that is, as the map's own time control writes it, so the two can be matched by eye.</summary>

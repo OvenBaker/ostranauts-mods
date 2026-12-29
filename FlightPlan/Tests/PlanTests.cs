@@ -219,6 +219,48 @@ internal static class PlanTests
             Check("a plan that is over goes no further unless asked", Math.Abs(over.Reach - 100) < 0.1);
         }
 
+        Console.WriteLine("Coasting in one go");
+        {
+            const double Gm = 4e14;             // metres and seconds: near enough Earth
+            object[][] ways = {
+                new object[] { "a circle", 7e6, 0.0, 0.0, Math.Sqrt(Gm / 7e6), 3000.0 }, new object[] { "a long ellipse", 7e6, 0.0, 1000.0, 10000.0, 20000.0 }, new object[] { "falling in from far off", 3e7, 1e6, -2000.0, 1500.0, 6000.0 },
+                new object[] { "a flyby", -5e7, 3e7, 9000.0, -2000.0, 9000.0 }, new object[] { "just escaping", 7e6, 0.0, 0.0, Math.Sqrt(2 * Gm / 7e6), 5000.0 }, new object[] { "a short while", 7e6, 0.0, 0.0, 7500.0, 1.0 }, new object[] { "back in time", 7e6, 0.0, 500.0, 7000.0, -2500.0 } };
+            foreach (object[] w in ways)
+            {
+                double x = (double)w[1], y = (double)w[2], vx = (double)w[3], vy = (double)w[4], dt = (double)w[5], X = x, Y = y, VX = vx, VY = vy;
+                int n = 400000; double h = dt / n;
+                for (int i = 0; i < n; i++)     // leapfrog, finely
+                {
+                    double r = Math.Sqrt(X * X + Y * Y), k = Gm / (r * r * r); VX -= X * k * h / 2; VY -= Y * k * h / 2; X += VX * h; Y += VY * h;
+                    r = Math.Sqrt(X * X + Y * Y); k = Gm / (r * r * r); VX -= X * k * h / 2; VY -= Y * k * h / 2;
+                }
+                Orbit.Coast(Gm, dt, ref x, ref y, ref vx, ref vy);
+                double off = Math.Sqrt((x - X) * (x - X) + (y - Y) * (y - Y)), v = Math.Sqrt((vx - VX) * (vx - VX) + (vy - VY) * (vy - VY));
+                Check(w[0] + " comes out where small steps do", off < 5 && v < 0.01, off.ToString("0.000") + " m, " + v.ToString("0.00000") + " m/s");
+            }
+            double a0 = 7e6, b0 = 0, va = 0, vb = Math.Sqrt(Gm / 7e6), day = 2 * Math.PI * Math.Sqrt(7e6 * 7e6 * 7e6 / Gm);
+            Orbit.Coast(Gm, 1000 * day, ref a0, ref b0, ref va, ref vb);
+            Check("a thousand times round is back where it began", Math.Abs(a0 - 7e6) + Math.Abs(b0) < 1, (Math.Abs(a0 - 7e6) + Math.Abs(b0)).ToString("0.000") + " m");
+            a0 = 5; b0 = 6; va = 1; vb = -2; Orbit.Coast(0, 10, ref a0, ref b0, ref va, ref vb);
+            Check("with nothing pulling it is a straight line", a0 == 15 && b0 == -14 && va == 1 && vb == -2);
+        }
+
+        Console.WriteLine("What a step does to the speed");
+        {
+            const double M = 6.684587E-12;
+            Func<double, double> torch = l => 20 * l * M;
+            Check("thrusters, 10 s at half of 0.5 m/s2", Math.Abs(Gain.Of(S(StepKind.Burn, 10, 1, 0.5), 0.5 * M, torch) - 2.5) < 1e-9);
+            Check("a turn and a wait give nothing", Gain.Of(new[] { S(StepKind.Turn, 90), S(StepKind.Wait, 600) }, 0.5 * M, torch) == 0);
+            Forecast.Field none = (double t, double x, double y, out double ax, out double ay, out double om) => { ax = ay = om = 0; return false; };
+            foreach (double secs in new[] { 2.0, 30.0, 600.0 })
+            {
+                Step[] one = { S(StepKind.Torch, secs, 0, 0.5) };
+                Forecast.Craft c = new Forecast.Craft(); Forecast.Fly(R(one), ref c, secs + 60, torch, none);
+                Check("the torch for " + secs + " s gives what the panel says", Math.Abs(c.VY / M / Gain.Of(one, 0, torch) - 1) < (secs < 5 ? 0.2 : 0.02), (c.VY / M).ToString("0.0") + " m/s, said " + Gain.Of(one, 0, torch).ToString("0.0"));
+            }
+            Check("in few letters", Gain.Words(0) == "0.0 m/s" && Gain.Words(12.44) == "12.4 m/s" && Gain.Words(99.97) == "100 m/s" && Gain.Words(4610) == "4610 m/s" && Gain.Words(12345) == "12.3 km/s");
+        }
+
         Console.WriteLine("The map's edge");
         {
             double x0 = -100, y0 = 50, x1 = 300, y1 = 50;
@@ -227,6 +269,10 @@ internal static class PlanTests
             Check("a line inside is left alone", Clip.Line(ref x0, ref y0, ref x1, ref y1, 200, 100, 10) && x0 == 20 && y1 == 60);
             x0 = -500; y0 = 0; x1 = 0; y1 = 1e9;
             Check("a line past the corner is dropped", !Clip.Line(ref x0, ref y0, ref x1, ref y1, 200, 100, 10));
+            double px, py, dx, dy;
+            Check("what is on the map needs no arrow", !Clip.Edge(150, 20, 200, 100, 10, out px, out py, out dx, out dy));
+            Check("what is far to the right has one at the right edge", Clip.Edge(1e9, 50, 200, 100, 10, out px, out py, out dx, out dy) && Math.Abs(px - 190) < 1e-6 && Math.Abs(py - 50) < 1e-6 && dx == 1 && dy == 0, px + " " + py);
+            Check("and below, at the bottom, pointing down", Clip.Edge(120, -5000, 200, 100, 10, out px, out py, out dx, out dy) && Math.Abs(py - 10) < 1e-6 && px > 100 && px < 101 && dy < -0.99, px + " " + py);
             x0 = 500; y0 = 0; x1 = 500; y1 = 90;
             Check("a line beside is dropped", !Clip.Line(ref x0, ref y0, ref x1, ref y1, 200, 100, 10));
         }

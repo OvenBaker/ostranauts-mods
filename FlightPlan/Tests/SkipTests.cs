@@ -5,6 +5,8 @@
 // torch through a skip is not tried here. Also: the module, made from the game's own data.
 using System;
 using System.Collections.Generic;
+using Ostranauts.Utils.Models;
+using Ostranauts.ShipGUIs.Utilities;
 using System.IO;
 using System.Linq;
 using System.Reflection;
@@ -190,7 +192,7 @@ internal static class SkipTests
         int hooks = 0;
         foreach (Type t in typeof(Flights).Assembly.GetTypes().Where(t => t.GetCustomAttributes(typeof(HarmonyPatch), false).Length > 0)) { h.CreateClassProcessor(t).Patch(); hooks++; }
         Console.WriteLine("Hooks");
-        Check(hooks + " hooks fit the game's routines", hooks == 23, hooks.ToString());
+        Check(hooks + " hooks fit the game's routines", hooks == 30, hooks.ToString());
         Hook(h, typeof(Ship), "Maneuver", "Maneuver");
         foreach (string s in new[] { "DamageOverTime", "Sparks", "UpdateCrewSkills", "UpdateGravAndAtmo", "GravApplyCrew", "PostUpdate", "LogAdd", "AccrueTowGroupLoad", "set_Gravity" }) Hook(h, typeof(Ship), s, "Skip");
         Hook(h, typeof(Ship), "get_Mass", "Mass");
@@ -275,8 +277,150 @@ internal static class SkipTests
             double r = w.Ship.objSS.GetDistance(w.Earth.dXReal, w.Earth.dYReal) / Metre / 1000;
             Check("flown anyway, it stops at the surface and the plan ends", w.Flight.Run.Fault != null && r < 6372 && r > 6000, r.ToString("0") + " km from the centre");
         }
+        Later(h);
         Console.WriteLine(bad == 0 ? ran + " checks, all good" : bad + " of " + ran + " FAILED");
         return bad == 0 ? 0 : 1;
+    }
+
+    private static CondOwner console;
+    private static bool Console_(ref CondOwner __result) { __result = console; return false; }
+
+    private static double Apart(MapThen.Place p, ShipSitu s) { return Math.Sqrt(Math.Pow(p.X - s.vPosx, 2) + Math.Pow(p.Y - s.vPosy, 2)) / Metre; }
+
+    private static object[] All(ShipSitu s)
+    {
+        return typeof(ShipSitu).GetFields(Any).Where(f => !f.IsStatic).Select(f => f.GetValue(s)).ToArray();
+    }
+
+    /// <summary>The map at a later time: where it puts each ship, against where the game takes it, and that the drawing leaves no trace.</summary>
+    private static void Later(Harmony h)
+    {
+        Console.WriteLine("Where the map puts ships at a later time");
+        foreach (double height in new[] { 400.0, 2000.0, 20000.0 })
+        {
+            World w = new World("", height, false, 0.0);
+            double from = StarSystem.fEpoch;
+            double[] ask = { 600, 3600, 6 * 3600 };
+            MapThen.Place[] said = ask.Select(t => MapThen.Later(w.Ship, from + t)).ToArray();
+            Vector2 pull = w.Ship.objSS.vAccEx;
+            w.Ship.objSS.vAccEx = w.Sys.GetGravAccel(w.Earth, w.Ship.objSS);         // as the game keeps it in play
+            Point game = w.Ship.objSS.GetPredictedPosition(600);
+            w.Ship.objSS.vAccEx = pull;
+            MapThen.Quiet();
+            Check("asking moved nothing", StarSystem.fEpoch == from && w.Earth.dTimeCalcLast == from);
+            string saw = "";
+            double worst = 0;
+            for (int i = 1; i <= ask[ask.Length - 1] / Frame; i++)
+            {
+                w.Tick(Frame);
+                int n = Array.IndexOf(ask, i * Frame);
+                if (n < 0) continue;
+                double off = Apart(said[n], w.Ship.objSS), theirs = Math.Sqrt(Math.Pow(game.X - w.Ship.objSS.vPosx, 2) + Math.Pow(game.Y - w.Ship.objSS.vPosy, 2)) / Metre;
+                worst = Math.Max(worst, off / ask[n]);
+                saw += (n == 0 ? "the game's own guess is " + (theirs / 1000).ToString("0") + " km out in 10 minutes; ours " : ", ") + (off / 1000).ToString("0.00") + " km in " + ask[n] / 60 + " min";
+            }
+            Check("coasting " + height + " km up", worst < 1.0, saw);
+        }
+        {
+            World w = new World("", 2000, true, 0.0);
+            // On a rail that turns with it, as a ship fixed beside a planet is.
+            World x = new World("", 2000, false, 0.0);
+            x.Ship.objSS.LockToBO(x.Earth);
+            x.Ship.objSS.fOrbitW = 1e-4;
+            x.Ship.objSS.fOrbitTimeLast = StarSystem.fEpoch;
+            MapThen.Place p = MapThen.Later(x.Ship, StarSystem.fEpoch + 3600);
+            StarSystem.fEpoch += 3600;
+            x.Ship.objSS.UpdateTime(StarSystem.fEpoch, true);
+            Check("one on a rail is where the rail takes it", Apart(p, x.Ship.objSS) < 1 && Math.Abs(Math.IEEERemainder(p.Theta - x.Ship.objSS.fRot, 2 * Math.PI)) < 1e-3, Apart(p, x.Ship.objSS).ToString("0.000") + " m, " + (p.Theta - x.Ship.objSS.fRot));
+        }
+
+        Console.WriteLine("The map drawn at a later time");
+        h.Patch(AccessTools.Method(typeof(GUIOrbitDraw), "COSelfBase"), new HarmonyMethod(typeof(SkipTests).GetMethod("Console_", Any)));
+        {
+            const string plan = "0 90 0 1;1 120 0 1;2 1500 0 1";
+            World w = new World(plan, 2000, false, 0.0);
+            Ship them = null;
+            {
+                // A second ship, 300 km further round, and a third on a rail.
+                MethodInfo make = typeof(World).GetMethod("Make", Any);
+                double r = (6371 + 2300) * 1000 * Metre;
+                them = (Ship)make.Invoke(w, new object[] { "H-FREE", r, Math.Sqrt(2E-44f * w.Earth.fMass / r), 0.0 });
+            }
+            Ship rail = (Ship)typeof(World).GetMethod("Make", Any).Invoke(w, new object[] { "H-RAIL", 0.0002, 0.0, 0.0 });
+            rail.objSS.LockToBO(w.Earth);
+            rail.objSS.fOrbitW = 1e-5;
+            console = Blank<CondOwner>();
+            typeof(UnityEngine.Object).GetField("m_CachedPtr", Any).SetValue(console, new IntPtr(1));
+            console.ship = w.Ship;
+            GUIOrbitDraw gui = Blank<GUIOrbitDraw>();
+            typeof(UnityEngine.Object).GetField("m_CachedPtr", Any).SetValue(gui, new IntPtr(2));
+            List<ShipDraw> draws = new List<ShipDraw>();
+            foreach (Ship s in new[] { w.Ship, them, rail }) draws.Add(new ShipDraw(s) { SignalVisibility = s == them ? Ostranauts.Ships.Sensors.SignalVisibility.Partial : Ostranauts.Ships.Sensors.SignalVisibility.Visible });
+            typeof(GUIOrbitDraw).GetField("aShipDraws", Any).SetValue(gui, draws);
+            typeof(GUIOrbitDraw).GetField("aStellarObjectGroups", Any).SetValue(gui, new Dictionary<string, StellarObjectGroup>());
+
+            // The path as MapPath would have it, worked out to the end of the plan and no further.
+            double from = StarSystem.fEpoch;
+            List<BodyOrbit> all = Skips.Bodies(w.Sys);
+            Track path = new Track(new Forecast.Flyer(w.Flight.Run.Copy(), Skips.CraftOf(w.Ship), Skips.Torch(w.Ship), Skips.FieldOf(w.Sys, all, w.Ship, from, null), 0.004, 0.25));
+            while (!path.Finished) path.Step(double.MaxValue);
+            foreach (BodyOrbit b in all) b.UpdateTime(from);
+            Type sheet = typeof(MapPath).GetNestedType("Sheet", Any);
+            object one = Activator.CreateInstance(sheet, true);
+            foreach (KeyValuePair<string, object> f in new Dictionary<string, object> { { "Ship", w.Ship }, { "Track", path }, { "Start", from }, { "Body", w.Earth }, { "Plan", plan } }) sheet.GetField(f.Key, Any).SetValue(one, f.Value);
+            typeof(MapPath).GetField("shown", Any).SetValue(null, one);
+
+            const double ahead = 3600;
+            NavPOI poi = Blank<NavPOI>();
+            poi.SensorOffset = new Point(0, 0);
+            typeof(NavPOI).GetField("_ship", Any).SetValue(poi, them);
+            gui.follow = poi;
+            double sx, sy;
+            gui.fTimeFuture = 1f;
+            MapThen.Time(gui);
+            Check("at the present the map is the game's own", !MapThen.On(gui) && !MapThen.Failed);
+            gui.fTimeFuture = (float)ahead;
+            MapThen.Time(gui);
+            Check("with time ahead it is ours", MapThen.On(gui) && Math.Abs((double)typeof(GUIOrbitDraw).GetField("dEpoch", Any).GetValue(gui) - from - ahead) < 1e-3);
+            poi.GetSXY(out sx, out sy);
+            MapThen.Place place = MapThen.Later(them, from + ahead);
+            Check("what it follows is asked for at that time", Math.Abs(sx - place.X) + Math.Abs(sy - place.Y) < 1e-12, ((Math.Abs(sx - place.X) + Math.Abs(sy - place.Y)) / Metre).ToString("0.000") + " m");
+            MapThen.Quiet();
+            poi.GetSXY(out sx, out sy);
+            Check("and by anyone else, now", sx == them.objSS.vPosx && sy == them.objSS.vPosy);
+
+            Ship[] ships = { w.Ship, them, rail };
+            FieldInfo guess = typeof(ShipDraw).GetField("_posTimeStamp", Any);
+            guess.SetValue(draws[1], from + 3);
+            object[][] was = ships.Select(s => All(s.objSS)).ToArray();
+            double[] earth = { w.Earth.dXReal, w.Earth.dYReal, w.Earth.dVelX, w.Earth.dVelY, w.Earth.dTimeCalcLast };
+            MapThen.Set(gui);
+            double clock = StarSystem.fEpoch;
+            double[][] drawn = ships.Select(s => new[] { s.objSS.vPosx, s.objSS.vPosy }).ToArray();
+            foreach (Ship s in ships) s.objSS.TimeAdvance(0.0, true);           // as the map does to each before it draws it
+            bool still = ships.Select((s, i) => s.objSS.vPosx == drawn[i][0] && s.objSS.vPosy == drawn[i][1]).All(b => b);
+            w.Earth.UpdateTime(StarSystem.fEpoch);
+            MapThen.Restore();
+            Check("the clock is set for the drawing", Math.Abs(clock - from - ahead) < 1e-3 && StarSystem.fEpoch == from);
+            Check("the game's own touch before it draws a ship does not move it", still);
+            string left = "";
+            for (int i = 0; i < ships.Length; i++)
+            {
+                object[] a = was[i], b = All(ships[i].objSS);
+                for (int k = 0; k < a.Length; k++) if (!Equals(a[k], b[k])) left += ships[i].strRegID + " " + typeof(ShipSitu).GetFields(Any).Where(f => !f.IsStatic).ElementAt(k).Name + " ";
+            }
+            Check("and not a figure on any ship is different after", left == "", left);
+            Check("nor on the bodies, nor the faint contact's guess", w.Earth.dXReal == earth[0] && w.Earth.dYReal == earth[1] && Math.Abs(w.Earth.dVelX - earth[2]) < 1e-15 && w.Earth.dTimeCalcLast == earth[4] && (double)guess.GetValue(draws[1]) == from + 3);
+
+            for (int i = 1; i <= ahead / Frame; i++) w.Tick(Frame);
+            string[] who = { "this ship, by its plan and then coasting", "a free ship", "one on a rail" };
+            for (int i = 0; i < ships.Length; i++)
+            {
+                double off = Math.Sqrt(Math.Pow(drawn[i][0] - ships[i].objSS.vPosx, 2) + Math.Pow(drawn[i][1] - ships[i].objSS.vPosy, 2)) / Metre;
+                Check("an hour later, " + who[i] + " is where the map drew it", off < 3000, (off / 1000).ToString("0.00") + " km off");
+            }
+            MapThen.Close();
+        }
     }
 
     // The look ahead asks the ship for its thrust.

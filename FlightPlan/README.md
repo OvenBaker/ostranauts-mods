@@ -2,7 +2,7 @@
 
 Two nav console modules. **Flight Plan** flies a short list of steps by the clock: turn, burn, wait, light the torch. **Cruise** holds a ship's altitude and airspeed in air. Not yet released.
 
-Version 0.3.0, for game version 1.1.0.13. Needs [Torchship](../Torchship/) 0.10.1 and [Ad Aspera Per Ostra](../AdAspera/) 0.14.1 or later.
+Version 0.4.0, for game version 1.1.0.13. Needs [Torchship](../Torchship/) 0.10.1 and [Ad Aspera Per Ostra](../AdAspera/) 0.14.1 or later.
 
 Flight Plan is a manual autopilot. It does not know where the ship is, where it is going or what is in the way, and it corrects nothing. If your ship has taken on cargo, the burn does less. If you were pointing the wrong way, you still are.
 
@@ -16,7 +16,7 @@ It wears the Course Plot module's picture until it has its own.
 
 Nothing is typed. The keys down both sides of the screen work the line beside them.
 
-**The plan page** shows up to ten steps, one beside each key, and the total time the plan takes. Press a step's key to open it. ADD puts a new one at the end.
+**The plan page** shows up to ten steps, one beside each key, the total time the plan takes and the delta-v (DV) of its burns. Press a step's key to open it. ADD puts a new one at the end.
 
 | Step | What it does |
 |---|---|
@@ -25,7 +25,7 @@ Nothing is typed. The keys down both sides of the screen work the line beside th
 | WAIT | Does nothing for so long. |
 | TORCH | Sets the torch to one of Torchship's firing rates for so long, then back to standby. |
 
-**A step's page** has what it is on the left (type, direction, thrust or rate, and how long a turn takes) and what to do with it on the right: move it earlier or later, insert one before it, delete it. Under them is when the step ends, counted from now. PLAN goes back.
+**A step's page** has what it is on the left (type, direction, thrust or rate, and how long a turn takes) and what to do with it on the right: move it earlier or later, insert one before it, delete it. Under those, DELTA-V is how much a burn changes your speed. At the bottom is when the step ends, counted from now. PLAN goes back.
 
 On this page the four keys under the screen set its time or angle, shown in amber:
 
@@ -40,12 +40,17 @@ The plan is kept on the console, and in your save.
 
 ## On the map
 
-With the Flight Plan module and a map on the same panel, the map shows where the plan would take you: an orange line, with a tick where each step ends. On a console with more than one panel, a map on another panel shows only what it always did.
+**Looking ahead.** Move the map's time slider, on any nav console, and the whole map shows that later moment: every ship, station and planet where it will be, with its name. Ships with a plotted course are on it. Everything else coasts. The map stays on what it follows, and MAP AHEAD in the corner says how far ahead you are looking.
 
-- The time slider's ghost of your ship follows the plan, position and heading, instead of coasting.
-- As you work on a plan, the time slider goes with it: to the end of the step you have open, or of the whole plan on the plan page. It follows each change. On the plan page, - and + take the map through the plan, one step's end at a time; ++ goes to the end and -- back to the present. The step you are at turns amber, and its time is written under the plan as the map's time control writes it, so you can also set that by hand. Move the slider yourself and it stays there until the next change. RUN, or another panel, takes the map back to the present.
-- While the ship is docked to a station or on another autopilot there is no line, since a plan cannot start from there. The slider still goes with the plan, and the map shows where everything else will be.
-- The line is drawn as seen from whatever the map is following. If that is your own ship, it is drawn from the nearest big body.
+**With the Flight Plan module and a map on the same panel,** your ship is where the plan takes it, and the map also shows:
+
+- **The way there:** an orange line, with a tick where each step ends and a small box where you are now. It is drawn as your target sees you, so the target sits still and the line shows you closing on it or drifting past. With no target it is drawn from what the map follows, or else from the nearest big body.
+- **In the corner:** your distance from the target at that time (RNG), your speed relative to it (VREL), and the closest you come to it on the way.
+- **Arrows at the edge** when something is off the map: one for the target, two for your ship. Zoom out, or set Tracking Mode to it.
+
+As you work on a plan, the time slider goes with it: to the end of the step you have open, or of the whole plan on the plan page. On the plan page, - and + take the map through the plan, one step's end at a time; ++ goes to the end and -- back to the present. The step you are at turns amber. Move the slider yourself and it stays there until the next change. RUN, or another panel, takes the map back to the present.
+
+While the ship is docked to a station or on another autopilot there is no line, since a plan cannot start from there. The forecast also stops where the ship would meet air or ground, and the corner says when.
 
 It reckons with the thrust and mass you have now, a steady torch, and gas and fuel to the end. It is a sketch, not a promise, and nothing in flight steers to it.
 

@@ -39,7 +39,7 @@ Some of what these mods do is put right a fault in the game, or in another mod. 
 
 | Fix | In | Fault seen in | How to recheck |
 |---|---|---|---|
-| Tracking Mode loses its target when the nav map looks ahead in time | Logbook 0.2.0, `TrackingLookAhead` | Game 1.1.0.4; still there in 1.1.0.7 | Turn the setting off, track a ship or station, run the map forward. If it stays centred, the game has fixed it |
+| Tracking Mode loses its target when the nav map looks ahead in time | Flight Plan 0.4.0 (Logbook until 0.2.4), which draws the whole map at that time | Game 1.1.0.4; still there in 1.1.0.7 | Without Flight Plan, track a ship or station, run the map forward. If it stays centred, the game has fixed it |
 | The DUHRT tomographer module throws (`NavModDuhrt.UpdateUI`, NullReferenceException) when a distant wreck or station is targeted: it looks for an asteroid's blueprint | Logbook 0.2.4 | Game 1.1.0.13 | Without Logbook, fit the module and target a distant wreck. If nothing is logged, retire the guard |
 | Water Recycler draws its full 5.8 kW with nothing to treat | Ad Aspera 0.12.0 | Ship's Water 0.16.13; still so with game 1.1.0.7 | Watch the recycler's draw with an empty waste tank and Ad Aspera's equipment heat off. If it falls by itself, retire the rule |
 | Crew cannot pay for, or be sponsored for, medical kiosk treatment: the price is checked against their own money | Able Spacer 0.10.3, `CaptainPaysMedical` | Game 1.1.0.4; still there in 1.1.0.7 | Turn the setting off, have a crew member with a chronic ailment use a medical kiosk while the captain has $250,000. If the removal option appears and the captain is charged, retire the rule |
