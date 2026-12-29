@@ -12,6 +12,7 @@ Test build. Not released. Needs Ad Aspera 0.15.0.
 - **The ground at Crane Three has no holes in it.** Beside the building and at the pad's cut corners the planet far below showed through.
 - **The air pumps on both drydocks' refit counters have their picture.** They were magenta: the counters sold the pump the game makes its others from, not the one its own shops sell. A counter's shelf changes at its next restock, once a day.
 - **Filling a suit bottle reads properly in the log.** It said "You are filling [us.his] suit bottle".
+- **Our parts' names read properly in the log.** The game makes the first letter of a name small inside a sentence, so it said "the valadares Ring Reactor" and "the ring Section". Now it says "the Valadares Ring Reactor" and "the ring section", and likewise for every other part of ours.
 
 ## 0.28.0
 

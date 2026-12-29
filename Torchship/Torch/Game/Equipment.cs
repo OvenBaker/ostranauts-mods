@@ -372,8 +372,17 @@ namespace Torchship
                 Yards.Define();
                 RingShop.Define();
                 Drydock.Define();
+                Speak();
             }
             catch (Exception e) { Report.Once("Making Torchship's tanks failed", e); }
+        }
+
+        /// <summary>Tells the game how our parts' names read inside a sentence, in the list where it keeps the small-letter form of every name it has used (SpokenNames).</summary>
+        internal static void Speak()
+        {
+            foreach (JsonCondOwner c in DataHandler.dictCOs.Values)
+                if (c != null && c.strName != null && c.strName.StartsWith(Prefix, StringComparison.Ordinal) && !string.IsNullOrEmpty(c.strNameShort))
+                    GrammarUtils.lowers[c.strNameShort] = SpokenNames.Of(c.strNameShort);
         }
 
         // The game works out the [us], [is], [them] parts of every action's text once, when it loads its data. Text
