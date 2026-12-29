@@ -526,6 +526,103 @@ internal static partial class YardsRun
         h.UnpatchSelf();
     }
 
+    /// <summary>
+    /// A save's record of a level nobody has been to, made from another plan. The record goes through the game's own copying, writer and reader.
+    /// Stood in for: the building of the ship object from the record, which is set here field by field as Ship.InitShip sets it.
+    /// </summary>
+    private static void Renews()
+    {
+        Console.WriteLine("C2. A drydock nobody has ever been to is made again from today's plan when a save is loaded");
+        Harmony h = new Harmony("test.renew");
+        h.Patch(AccessTools.Method(typeof(StarSystem), "_SpawnShip"), new HarmonyMethod(typeof(Spawn).GetMethod("Make", Any)) { priority = Priority.Last });
+        MethodInfo open = torch.GetType("Torchship.Drydock", true).GetMethod("Open", Any, null, Type.EmptyTypes, null);
+        FieldInfo ports = AccessTools.Field(typeof(Ship), "aDockingPorts"), first = AccessTools.Field(typeof(Ship), "strPrimaryDockingPortID");
+        JsonShip plan = DataHandler.dictShips[File];
+        Func<JsonShip, JsonShip> saved = r => LitJson.JsonMapper.ToObject<JsonShip>(LitJson.JsonMapper.ToJson(r.Clone()));
+        Func<JsonShip, string> layout = r => LitJson.JsonMapper.ToJson(r.aItems.Select(i => i.Clone()).ToArray()) + LitJson.JsonMapper.ToJson(r.aRooms) + LitJson.JsonMapper.ToJson(r.aZones) + r.nRows + "x" + r.nCols + r.vShipPos.x + "," + r.vShipPos.y + r.dimensions + string.Join(" ", r.aDockingPorts);
+        string today = layout(plan);
+        // As the game writes a level it has made and never built.
+        Func<JsonShip, JsonShip> record = p =>
+        {
+            JsonShip r = saved(p);
+            r.bPrefill = true; r.aCOs = new JsonCondOwnerSave[0]; r.aCrew = new JsonItem[0]; r.aPlaceholders = new JsonPlaceholder[0]; r.aShallowPSpecs = new JsonItem[0]; r.aDocked = null;
+            r.strLaw = "SVIR"; r.strXPDR = Id;
+            return r;
+        };
+        // An older plan: the heater elsewhere, a part less, another docking port, a row less.
+        JsonShip older = saved(plan);
+        JsonItem heater = older.aItems.Single(i => i.strName == "ItmHeater01"); heater.fX += 3f; heater.fY -= 4f;
+        older.aItems = older.aItems.Where((i, n) => n != 7).ToArray(); older.aDockingPorts = new[] { "an-older-port" }; older.nRows--; older.dimensions = "older";
+        Ship port = null, hers = null, level = null; StarSystem sky = null;
+        Action<JsonShip> load = r =>
+        {
+            port = Place("SVIR", true, true); hers = Place("MINE", false, true); level = Place(Id, true, true);
+            level.json = r; level.objSS.strBOPORShip = "SVIR"; level.strLaw = r.strLaw; level.publicName = "Huygens Drydock"; level.vShipPos = r.vShipPos; level.dimensions = r.dimensions;
+            level.fLastVisit = r.fLastVisit; level.fFirstVisit = r.fFirstVisit;
+            ports.SetValue(level, r.aDockingPorts.ToList()); first.SetValue(level, r.strPrimaryDockingPortID);
+            WatchTests.Set(level, "nLoadState", Ship.Loaded.Shallow);
+            DataHandler.dictCOSaves = new Dictionary<string, JsonCondOwnerSave>();
+            sky = Sky(port, hers, level); WatchTests.Set(player, "_objShip", hers);
+            ((Dictionary<string, string>)AccessTools.Field(typeof(StarSystem), "dictShipOwners").GetValue(sky))[Id] = "Titan";
+            foreach (Ship s in sky.dictShips.Values.Where(x => x.json == null)) s.json = new JsonShip();
+        };
+        Action opens = () => open.Invoke(null, null);
+        Func<bool> renewed = () => layout(level.json) == today, asItWas = () => layout(level.json) == layout(older);
+        Check("(the older plan here differs from today's)", layout(older) != today);
+
+        load(record(older));
+        string transit = LitJson.JsonMapper.ToJson(DataHandler.dictTransit["SVIR|"]);
+        opens();
+        Check("its record has today's parts, links, rooms and zones, and its berth's port", renewed() && ((List<string>)ports.GetValue(level)).SequenceEqual(plan.aDockingPorts) && level.vShipPos == plan.vShipPos && level.dimensions == plan.dimensions, "differs");
+        Check("it is the same ship to the game: registration, owner, orbit, law, name and the lift's stops", sky.dictShips.Count == 3 && sky.dictShips[Id] == level && level.strRegID == Id && sky.GetShipOwner(Id) == "Titan" && level.objSS.strBOPORShip == "SVIR" && level.strLaw == "SVIR" && level.publicName == "Huygens Drydock" && LitJson.JsonMapper.ToJson(DataHandler.dictTransit["SVIR|"]) == transit);
+        Check("it is still one nobody has been to, so the game builds it as new when somebody comes", level.IsTemplateShip && level.json.bPrefill && level.LoadState == Ship.Loaded.Shallow);
+        level.json.aItems[0].fX += 1f;
+        Check("the mod's own plan is no part of it", layout(plan) == today);
+        level.json.aItems[0].fX -= 1f;
+
+        // Saved and loaded again.
+        JsonShip again = saved(level.json);
+        load(again);
+        JsonItem[] same = again.aItems;
+        opens();
+        Check("saved and loaded a second time, nothing changes", ReferenceEquals(level.json, again) && ReferenceEquals(again.aItems, same) && renewed());
+        load(record(plan));
+        same = level.json.aItems;
+        opens();
+        Check("nor does one made from today's plan in the first place", ReferenceEquals(level.json.aItems, same));
+
+        Action<string, Action> keeps = (what, first_) =>
+        {
+            load(record(older));
+            first_();
+            JsonItem[] had = level.json.aItems; string before = layout(level.json);
+            opens();
+            Check("left alone: " + what, ReferenceEquals(level.json.aItems, had) && layout(level.json) == before);
+        };
+        keeps("one somebody has been to", () => { level.fLastVisit = level.json.fLastVisit = 5000.0; });
+        keeps("one somebody has set foot on, by the ship's own note alone", () => { level.fLastVisit = -1.0; });
+        keeps("one with a first visit noted", () => { level.fFirstVisit = level.json.fFirstVisit = 5000.0; });
+        keeps("one the game has built before", () => { level.json.bPrefill = false; });
+        keeps("one that stands built now", () => WatchTests.Set(level, "nLoadState", Ship.Loaded.Full));
+        keeps("one the player is on", () => WatchTests.Set(player, "_objShip", level));
+        keeps("one with crew noted on it", () => { level.json.aCrew = new[] { new JsonItem { strName = "Crew", strID = "somebody" } }; });
+        keeps("one with a thing aboard now", () => level.GetMappedCos()["a crate"] = Thing("ItmCrate01"));
+        keeps("one with a thing on it that has a record of its own", () => { DataHandler.dictCOSaves[level.json.aItems[40].strID] = new JsonCondOwnerSave(); });
+        keeps("one with saved things still to be read", () => { level.json.aCOs = new[] { new JsonCondOwnerSave() }; });
+        keeps("one with a job laid out on it", () => { level.json.aPlaceholders = new[] { new JsonPlaceholder() }; });
+        keeps("one with a ship docked, by the level's record", () => { level.json.aDocked = new Dictionary<string, string> { { "berth", "MINE" } }; });
+        keeps("one with a ship docked, by the ship's record", () => { WatchTests.Set(hers, "nLoadState", Ship.Loaded.Shallow); hers.json.aDocked = new Dictionary<string, string> { { "hers", Id } }; });
+        keeps("one a ship is cleared to come to", () => { hers.Comms.Clearance = new Clearance { TargetRegId = Id, DockID = "an-older-port" }; });
+
+        load(record(older)); hers.Comms.Clearance = new Clearance { TargetRegId = "SVIR", DockID = "01" };
+        opens();
+        Check("a ship cleared for the port itself does not hold it up", renewed());
+        load(record(older)); level.fLastVisit = -1.0; opens(); level.fLastVisit = 0.0; opens();
+        Check("it is looked at once in a load, not later in play", asItWas());
+        h.UnpatchSelf();
+        DataHandler.dictCOSaves = new Dictionary<string, JsonCondOwnerSave>();
+    }
+
     private static void Stop(string[] roots)
     {
         Console.WriteLine("H. Docking, fees, the lift and other ships (the game's own replies, account books and timetable)");
@@ -1501,6 +1598,7 @@ internal static partial class YardsRun
         List<string> shut = DataHandler.dictCOs.Keys.Where(k => k.StartsWith("ItmTs", StringComparison.Ordinal) && k.EndsWith("Loose", StringComparison.Ordinal) && !DataHandler.GetCondTrigger("TIsFitContainerUnlimited").Triggered(Thing(k))).ToList();
         Check("every loose part of the mod's can lie on a shop's shelf", shut.Count == 0, List(shut));
         Opens();
+        Renews();
         dock = Dock(); cassini = Place("SVIR", true, true); yard = Place("SVIR_Shipyard", true, false); home = Place("SVIR|RES_1", true, false); mine = Place("MINE", false, true);
         stars = Sky(cassini, yard, dock, home, mine);
         crew = player; crew.AddCondAmount("IsPlayerCrew", 1.0);

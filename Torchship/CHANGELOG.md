@@ -4,6 +4,13 @@ What changed for players in each version, newest first. For game version 1.1.0.7
 
 Nothing has been released yet.
 
+## 0.26.2
+
+Test build. Not released. Needs Ad Aspera 0.15.0.
+
+- **Huygens Drydock's heater stands in the hall**, not in the plant room. There it never switched off, and after about nine hours of play on the spot the gas canisters beside it burst.
+- **A drydock you have never been to is made again from the newest plan when you load a save.** So a save made before this change gets it too. A drydock anybody has ever set foot on, or that has a ship docked or cleared to come, stays exactly as it is.
+
 ## 0.26.0
 
 Test build. Not released. Needs Ad Aspera 0.15.0.

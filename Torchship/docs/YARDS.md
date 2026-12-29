@@ -345,7 +345,7 @@ A small civilian yard on Mars, a level of Port Yangshan (`MTRS|Drydock`), with a
 - Whether $250 an hour is right (Fees, below).
 - A style of its own for signs and counters. Until then both counters bear the game's own supply kiosk's name and sign, as the author approved.
 - Oxygen: nothing in the yard makes any (Air, below).
-- Huygens' hall, which goes cold (Heat, below).
+- Whether to move the heater of a Huygens somebody has already been to (Heat, below).
 
 ### Fees
 
@@ -392,7 +392,18 @@ How these figures were got: the station was laid out from its ship file outside 
 - The equipment room takes its air and its warmth from the passage, through the vent beside its locked door. The vent stands on the door's end piece, not on a plain wall, and works there as anywhere **[run]**.
 - **The first layout** had its one heater in the equipment room. That room reached 103 C, both canisters burst after 7 hours, and the hall fell to -9 C in two days **[run]**.
 
-**Huygens.** As first made it has the same fault: its plant room's heater was on the thermostat in the hall. The room reaches 61 C and both canisters burst after 8.6 hours, while the hall holds 23 C on the heat that leaks out **[run]**. Since 0.26.0 the plan has a thermostat in the plant room, and the heater on it. The room then holds 23 C and the canisters 41,812 kPa, but nothing warms the hall: 15 C after 12 hours, 10 after a day, 5 after two **[run]**. Moving that one heater out into the hall, on the hall's thermostat, holds the hall at 23 C and the plant room at 20 **[run]**; the author's to settle. A level is made once in a save, so a Huygens already there keeps its old link.
+**Huygens.** As first made it has the same fault: its plant room's heater was on the thermostat in the hall. The room reaches 61 C and both canisters burst after 8.6 hours, while the hall holds 23 C on the heat that leaks out **[run]**. Since 0.26.2 the plan has that one heater out in the hall, in the corner by the plant room's door, on the same thermostat, as the author has it at Crane Three. The hall then holds 23 C, the plant room 20, the canisters 41,530 kPa, and the heater works 44% of the time **[run]**. (A thermostat of the plant room's own, with the heater left in there, saves the canisters but lets the hall fall to 5 C in two days **[run]**.) A Huygens nobody has been to gets this when a save is loaded (below); one that somebody has been to keeps its heater where it was, and nothing is built for that.
+
+### Plans in old saves
+
+A save keeps the parts a level was made from, visited or not, so a changed plan would never reach a save that already has the level. Since 0.26.2, once each time a save is loaded, a drydock nobody has ever been to gets today's plan: parts, links, rooms, zones and docking port. It stays the same ship to the game, with its registration, owner, orbit, radio and the ways there **[tested]**. The game builds a level from that record only when somebody first comes, so nothing has to be taken down **[code]**.
+
+It is left alone, whole, if any of these is so **[tested]**, each on its own:
+
+- the game has ever noted a visit, or has ever built it, or it stands built now;
+- the player is on it, or anybody or anything is, or a part of it has a saved state of its own;
+- a ship is docked there, by either one's record, or one has clearance to come;
+- its record is already the same as today's plan. So a second load changes nothing.
 
 ### Air
 

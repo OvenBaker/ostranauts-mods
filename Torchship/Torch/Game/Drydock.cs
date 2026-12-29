@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Reflection;
@@ -113,14 +114,20 @@ namespace Torchship
         internal static void Open()
         {
             foreach (DockModel dock in DockModel.Ready) Open(dock);
+            gone = CrewSim.system;
         }
+
+        /// <summary>The game whose levels have been gone over. Each load makes a new one.</summary>
+        private static StarSystem gone;
 
         private static void Open(DockModel dock)
         {
             StarSystem stars = CrewSim.system;
             Ship port = stars.GetShipByRegID(dock.Port);
-            if (port == null || stars.GetShipByRegID(dock.Id) != null || !DataHandler.dictShips.ContainsKey(dock.File)) return;     // no file: this game version has none of our equipment
-            Ship level = stars.SpawnShip(dock.File, dock.Id, Ship.Loaded.Shallow, Ship.Damage.New, stars.GetShipOwner(dock.Port), 100, true, dock.Port);
+            if (port == null || !DataHandler.dictShips.ContainsKey(dock.File)) return;     // no file: this game version has none of our equipment
+            Ship level = stars.GetShipByRegID(dock.Id);
+            if (level != null) { Renew(dock, level); return; }
+            level = stars.SpawnShip(dock.File, dock.Id, Ship.Loaded.Shallow, Ship.Damage.New, stars.GetShipOwner(dock.Port), 100, true, dock.Port);
             level.strXPDR = dock.Id;
             level.bXPDRAntenna = true;
             level.Classification = dock.Ground ? Ship.TypeClassification.GroundStation : Ship.TypeClassification.OrbitalStation;
@@ -133,6 +140,68 @@ namespace Torchship
             level.ShipCO.SetCondAmount("StationMaintLvl", port.ShipCO.GetCondAmount("StationMaintLvl"));     // the port's own crew keep it in repair and its air clean
             level.ToggleVis(false);
             Plugin.Log.LogInfo(dock.Name + " is open at " + port.publicName + ".");
+        }
+
+        private static readonly FieldInfo Ports = AccessTools.Field(typeof(Ship), "aDockingPorts"), FirstPort = AccessTools.Field(typeof(Ship), "strPrimaryDockingPortID");
+
+        /// <summary>
+        /// A save keeps the plan a level was made from, visited or not. Once each time a save is loaded, a level nobody has ever been to
+        /// gets the plan of today. It stays the same ship to the game, with its registration, owner, orbit and radio: the game builds a
+        /// level from this record when somebody first comes (StarSystem.SpawnShip), and until then nothing of it stands anywhere.
+        /// </summary>
+        private static void Renew(DockModel dock, Ship level)
+        {
+            if (ReferenceEquals(gone, CrewSim.system) || Ports == null || FirstPort == null || !Untouched(level)) return;
+            JsonShip plan = DataHandler.dictShips[dock.File], now = level.json;
+            if (Layout(now) == Layout(plan)) return;
+            plan = plan.Clone();
+            now.aItems = plan.aItems; now.aRooms = plan.aRooms; now.aZones = plan.aZones;
+            now.aBGNames = plan.aBGNames; now.aBGXs = plan.aBGXs; now.aBGYs = plan.aBGYs;
+            now.nRows = plan.nRows; now.nCols = plan.nCols; now.nO2PumpCount = plan.nO2PumpCount;
+            now.aDockingPorts = plan.aDockingPorts; now.strPrimaryDockingPortID = plan.strPrimaryDockingPortID;
+            // What the game has already read from the record, and writes back into the next save.
+            level.vShipPos = now.vShipPos = plan.vShipPos;
+            level.dimensions = now.dimensions = plan.dimensions;
+            level.description = now.description = plan.description;
+            level.strParallax = now.strParallax = plan.strParallax;
+            Ports.SetValue(level, (plan.aDockingPorts ?? new string[0]).ToList());
+            FirstPort.SetValue(level, plan.strPrimaryDockingPortID);
+            Plugin.Log.LogInfo(dock.Name + ", where nobody has been yet, has been made again from its plan of today.");
+        }
+
+        /// <summary>
+        /// Never built since it was made, with nobody and nothing on it, no ship docked, none cleared to come. The game notes a level's first
+        /// visit, fills its rooms with air then (bPrefill until it has), and keeps a record of its own for each thing that has ever stood there.
+        /// </summary>
+        private static bool Untouched(Ship level)
+        {
+            JsonShip now = level.json;
+            if (level.bDestroyed || level.LoadState != Ship.Loaded.Shallow || now == null || now.aItems == null) return false;
+            if (!now.bPrefill || now.fLastVisit != 0.0 || now.fFirstVisit != 0.0 || level.fLastVisit != 0.0 || level.fFirstVisit != 0.0) return false;
+            if (CrewSim.coPlayer == null || CrewSim.coPlayer.ship == level || level.GetPeople(false).Count > 0 || level.GetMappedCos().Count > 0) return false;
+            if (Any(now.aCOs) || Any(now.aCrew) || Any(now.aPlaceholders) || now.aItems.Any(i => i.strID != null && DataHandler.dictCOSaves.ContainsKey(i.strID))) return false;
+            if (now.aDocked != null && now.aDocked.Count > 0) return false;
+            return !CrewSim.system.dictShips.Values.Any(s => s != null && s != level && (s.IsDockedWith(level) || level.IsDockedWith(s) || s.Comms != null && s.Comms.HasClearanceWithTarget(level.strRegID)));
+        }
+
+        private static bool Any(Array list) { return list != null && list.Length > 0; }
+
+        /// <summary>All that a plan lays down, as text: the same for a plan and for a save's copy of it, which the game writes with its own empty lists and noughts.</summary>
+        private static string Layout(JsonShip s)
+        {
+            StringBuilder t = new StringBuilder();
+            Action<object> put = o => t.Append(o is float ? ((float)o).ToString("0.00", CultureInfo.InvariantCulture) : o).Append('|');
+            Action<Array> all = list => { if (list != null) foreach (object o in list) put(o); t.Append('\n'); };
+            put(s.nRows); put(s.nCols); put(s.vShipPos.x); put(s.vShipPos.y); all(s.aDockingPorts);
+            foreach (JsonItem i in s.aItems)
+            {
+                put(i.strName); put(i.fX); put(i.fY); put(i.fRotation); put(i.strID); put(i.strParentID); put(i.strSlotParentID);
+                if (i.aGPMSettings != null) foreach (JsonGUIPropMap m in i.aGPMSettings) { put(m.strName); all(m.dictGUIPropMap); }
+                t.Append('\n');
+            }
+            if (s.aRooms != null) foreach (JsonRoom r in s.aRooms) { put(r.roomSpec); put(r.bVoid); all(r.aTiles); }
+            if (s.aZones != null) foreach (JsonZone z in s.aZones) { put(z.strName); put(z.bTriggerOnOwner); put(z.strTargetPSpec); all(z.aTiles); all(z.aTileConds); all(z.categoryConds); }
+            return t.ToString();
         }
 
         /// <summary>The drydock this level is, or null for any other ship.</summary>
