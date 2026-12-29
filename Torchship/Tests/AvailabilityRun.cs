@@ -13,7 +13,7 @@ using HarmonyLib;
 using Ostranauts.Inventory;
 using UnityEngine;
 
-internal static class AvailabilityRun
+internal static partial class AvailabilityRun
 {
     private const BindingFlags Any = BindingFlags.Static | BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
     private const string Ours = "ItmTsStationNav2", Stock = "ItmStationNav";
@@ -650,6 +650,7 @@ internal static class AvailabilityRun
         stars.dictShips = new Dictionary<string, Ship>();
         spawn = AccessTools.Method(typeof(StarSystem), "_SpawnShip");
 
+        Pictures();
         Ships(25);
         Exceptions();
         Lists();

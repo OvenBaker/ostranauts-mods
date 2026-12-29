@@ -4,6 +4,12 @@ What changed for players in each version, newest first. For game version 1.1.0.7
 
 Nothing has been released yet.
 
+## 0.25.3
+
+Test build. Not released. Needs Ad Aspera 0.15.0.
+
+- **The refitted ships have pictures at the ship brokers.** They were shown as a grey outline. Each now has a lit picture of the whole ship and small ones of its rooms, as stock ships do, with the new parts in them.
+
 ## 0.25.2
 
 Test build. Not released. Needs Ad Aspera 0.15.0.
