@@ -5,15 +5,17 @@ using System.Globalization;
 namespace Torchship
 {
     /// <summary>
-    /// The drydock's open deck, with nothing of the game in it: what lies where, from Torchship/res/TsHuygensDeck.txt, its one
+    /// A drydock's open deck, with nothing of the game in it: what lies where, from Torchship/res/TsHuygensDeck.txt or TsMarsDeck.txt, its one
     /// picture put together from the game's own floor plates, and where that picture comes when the game has turned and moved
     /// the level to meet a ship. The game's side is Game/DrydockDeck.cs; tools/station-plan.py draws the same deck from the
     /// same file, and docs/YARDS.md has the reasons.
     /// </summary>
     internal sealed class DeckModel
     {
-        /// <summary>The deck's picture and its lamps, as the game knows them, and the file the deck is read from.</summary>
-        internal const string Deck = "ItmTsDeck", Norm = Deck + "n", Lamp = "ItmTsDeckLamp", Resource = "TsHuygensDeck.txt";
+        /// <summary>A deck's lamps, as the game knows them.</summary>
+        internal const string Lamp = "ItmTsDeckLamp";
+        /// <summary>A tile of the deck with no plate: the ground shows through.</summary>
+        internal const char Bare = ' ';
         /// <summary>What holds the level's grid out to the deck's far corners: see DrydockDeck.</summary>
         internal const string Corner = "ItmTsDeckCorner";
         /// <summary>The corridor to the berth: the picture of one section, four tiles of it, and its walls and floor, which have no picture of their own.</summary>
@@ -23,13 +25,17 @@ namespace Torchship
         internal const string Light = "Ceiling1x1White";
         internal const int Px = 16;
 
-        internal struct Plate { internal string Picture, Over; internal bool Turned; }
+        /// <summary>Picture, what lies over it, and its relief: the game's own for that picture (the name and an n), or another's where the game has none.</summary>
+        internal struct Plate { internal string Picture, Relief, Over; internal bool Turned; }
         internal struct Sign { internal string Picture; internal double X, Y; }
 
         /// <summary>The top left tile of the deck, counted as the station's plan counts them, and its size in tiles.</summary>
         internal int Left, Top, Wide, High;
         /// <summary>The largest ships it takes whole, in the game's own classes (Ship.CalculateRating).</summary>
         internal string Class;
+        /// <summary>The planet's own ground, laid all round and under the deck: the game's background, and how many tiles one piece of it is wide. Null in space.</summary>
+        internal string Ground;
+        internal int GroundTiles;
         /// <summary>The corridor: its middle column, its first row and how many rows long it is.</summary>
         internal int BridgeCol, BridgeRow, BridgeLong;
         internal readonly Dictionary<char, Plate> Plates = new Dictionary<char, Plate>();
@@ -43,14 +49,15 @@ namespace Torchship
             bool map = false;
             foreach (string raw in text.Replace("\r", "").Split('\n'))
             {
-                if (map) { if (raw.Length > 0) Rows.Add(raw); continue; }
+                if (map) { if (raw.Length > 0) Rows.Add(raw.Replace('.', Bare)); continue; }
                 string[] w = raw.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
                 if (w.Length == 0 || w[0] == "#") continue;
                 if (w[0] == "map") { map = true; Left = int.Parse(w[1]); Top = int.Parse(w[2]); }
                 else if (w[0] == "class") Class = w[1];
+                else if (w[0] == "ground") { Ground = w[1]; GroundTiles = int.Parse(w[2]); }
                 else if (w[0] == "bridge") { BridgeCol = int.Parse(w[1]); BridgeRow = int.Parse(w[2]); BridgeLong = int.Parse(w[3]); }
-                else if (w[0] == "plate") Plates[w[1][0]] = new Plate { Picture = w[2], Turned = w.Length > 3 && w[3] == "turned" };
-                else if (w[0] == "lamp") Plates[w[1][0]] = new Plate { Picture = Plates[w[2][0]].Picture, Over = w[3] };
+                else if (w[0] == "plate") Plates[w[1][0]] = new Plate { Picture = w[2], Relief = w.Length > 4 && w[3] == "relief" ? w[4] : w[2] + "n", Turned = w.Length > 3 && w[3] == "turned" };
+                else if (w[0] == "lamp") Plates[w[1][0]] = new Plate { Picture = Plates[w[2][0]].Picture, Relief = Plates[w[2][0]].Relief, Over = w[3] };
                 else if (w[0] == "sign") Signs.Add(new Sign { Picture = w[1], X = Number(w[2]), Y = Number(w[3]) });
                 else throw new FormatException("the deck's file has a line that is not understood: " + raw);
             }
@@ -59,7 +66,7 @@ namespace Torchship
             for (int r = 0; r < High; r++)
             {
                 if (Rows[r].Length != Wide) throw new FormatException("row " + r + " of the deck is " + Rows[r].Length + " tiles long, not " + Wide);
-                for (int c = 0; c < Wide; c++) if (Plates[Rows[r][c]].Over != null) Lamps.Add(new[] { Left + c, Top + r });
+                for (int c = 0; c < Wide; c++) if (Rows[r][c] != Bare && Plates[Rows[r][c]].Over != null) Lamps.Add(new[] { Left + c, Top + r });
             }
         }
 
@@ -76,8 +83,9 @@ namespace Torchship
             for (int r = 0; r < High; r++)
                 for (int c = 0; c < Wide; c++)
                 {
+                    if (Rows[r][c] == Bare) continue;
                     Plate p = Plates[Rows[r][c]];
-                    Lay(into, wide, c * Px, r * Px, pixels(p.Picture + (norm ? "n" : "")), p.Turned, norm);
+                    Lay(into, wide, c * Px, r * Px, pixels(norm ? p.Relief : p.Picture), p.Turned, norm);
                     if (!norm && p.Over != null) Lay(into, wide, c * Px, r * Px, pixels(p.Over), false, false);
                 }
             if (norm) return into;
@@ -116,6 +124,16 @@ namespace Torchship
         {
             for (int i = 0; i < Quarters(quarters); i++) { double was = right; right = up; up = -was; }
             return new[] { portX + right, portY + up };
+        }
+
+        /// <summary>
+        /// Where the pieces of ground lie from the middle of the deck: enough of them that however far a player looks out from it, there is ground.
+        /// </summary>
+        internal List<double[]> Spread()
+        {
+            List<double[]> all = new List<double[]>();
+            if (Ground != null) for (int r = -2; r <= 2; r++) for (int c = -2; c <= 2; c++) all.Add(new double[] { c * GroundTiles, r * GroundTiles });
+            return all;
         }
 
         /// <summary>0 to 3.</summary>

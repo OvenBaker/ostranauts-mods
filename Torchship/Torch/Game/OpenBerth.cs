@@ -10,7 +10,7 @@ using UnityEngine;
 namespace Torchship
 {
     /// <summary>
-    /// The drydock's other way to lie: the open berth (docs/YARDS.md). A ship docks as at any port, and is then let go of by the port's airlock
+    /// A drydock's other way to lie: the open berth (docs/YARDS.md). A ship docks as at any port, and is then let go of by the port's airlock
     /// and held DockModel.Clear tiles further out by the game's own mooring, with her airlock joined to nothing and free to come off.
     ///
     /// The game takes a mooring for something a pilot does with an asteroid and may undo at will: no clearance, no bill, and full thrust casts off.
@@ -31,21 +31,22 @@ namespace Torchship
 
         private static bool Moor(string port) { return port != null && port.StartsWith(Mooring, StringComparison.Ordinal); }
 
-        /// <summary>Whether this ship lies in the open berth, near or far; or, asked of the drydock, whether one does.</summary>
-        internal static bool Holds(Ship ship)
+        /// <summary>The drydock in whose open berth this ship lies, near or far; or, asked of a drydock, itself if a ship lies there. Null for any other ship.</summary>
+        internal static DockModel At(Ship ship)
         {
-            if (ship == null) return false;
-            bool level = Drydock.Here(ship);
+            if (ship == null) return null;
+            DockModel level = Drydock.At(ship);
             Dictionary<string, Ship> near = Docked(ship);
             if (near != null)
             {
-                foreach (KeyValuePair<string, Ship> d in near) if (Moor(d.Key) && (level || Drydock.Here(d.Value))) return true;
-                return false;
+                foreach (KeyValuePair<string, Ship> d in near) if (Moor(d.Key) && (level ?? Drydock.At(d.Value)) != null) return level ?? Drydock.At(d.Value);
+                return null;
             }
-            if (ship.json == null || ship.json.aDocked == null) return false;
-            foreach (KeyValuePair<string, string> d in ship.json.aDocked) if (Moor(d.Key) && (level || d.Value == DockModel.Id)) return true;
-            return false;
+            if (ship.json == null || ship.json.aDocked == null) return null;
+            foreach (KeyValuePair<string, string> d in ship.json.aDocked) if (Moor(d.Key) && (level ?? DockModel.Of(d.Value)) != null) return level ?? DockModel.Of(d.Value);
+            return null;
         }
+        internal static bool Holds(Ship ship) { return At(ship) != null; }
 
         private static bool Between(Ship a, Ship b) { return a != null && b != null && (Drydock.Here(a) && Holds(b) || Drydock.Here(b) && Holds(a)); }
 
@@ -59,7 +60,7 @@ namespace Torchship
         internal static bool About(Interaction ia)
         {
             if (ia == null) return false;
-            if (ia.strTitle != null && ia.strTitle.StartsWith(DockModel.OpenOffer, StringComparison.Ordinal)) return true;
+            if (ia.strTitle != null && DockModel.All.Any(d => ia.strTitle.StartsWith(d.OpenOffer, StringComparison.Ordinal))) return true;
             string port = ia.LootCTsThem != null && ia.LootCTsThem.aCOs != null ? ia.LootCTsThem.aCOs.FirstOrDefault() : null;
             return port != null && port.Contains(DockModel.OpenTag);
         }
@@ -123,7 +124,7 @@ namespace Torchship
         {
             private static void Prefix(string strRegID, Clearance clearance, out bool __state)
             {
-                __state = clearance != null && strRegID == DockModel.Id && clearance.DockID != null && clearance.DockID.EndsWith(DockModel.OpenTag, StringComparison.Ordinal);
+                __state = clearance != null && DockModel.Of(strRegID) != null && clearance.DockID != null && clearance.DockID.EndsWith(DockModel.OpenTag, StringComparison.Ordinal);
                 if (!__state) return;
                 clearance.DockID = clearance.DockID.Substring(0, clearance.DockID.Length - DockModel.OpenTag.Length);
                 // The game renames ports as it first makes a station, in every clearance that names one; ours it did not know by its mark. There is one berth.
@@ -204,8 +205,9 @@ namespace Torchship
         {
             private static void Postfix(Ship __instance, Ship previous, ref Ship __result)
             {
-                if (__result != null || Drydock.Here(__instance) || Drydock.Here(previous) || !Holds(__instance)) return;
-                __result = CrewSim.system.GetShipByRegID(DockModel.Id);
+                if (__result != null || Drydock.Here(__instance) || Drydock.Here(previous)) return;
+                DockModel dock = At(__instance);
+                if (dock != null) __result = CrewSim.system.GetShipByRegID(dock.Id);
             }
         }
 

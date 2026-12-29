@@ -1,6 +1,6 @@
 // The firing rates the torch has, and the lever that sets them, for a flight plan's torch steps and for other mods.
 //
-// It was TorchLever until 0.28.0. FlightPlan.dll, whose modules are ours since then, looks for that name before it does anything,
+// It was TorchLever until 0.29.0. FlightPlan.dll, whose modules are ours since then, looks for that name before it does anything,
 // and stays off without it: so the old mod left in the plugins folder cannot run beside this one. Do not bring the name back.
 using System;
 using System.Collections.Generic;

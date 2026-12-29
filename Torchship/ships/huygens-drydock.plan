@@ -5,6 +5,8 @@
 # far the corridor to the berth reaches out over it). open is how much further out the bow of a ship in the open berth lies (DockModel.Clear).
 
 name      Station_TsHuygens
+regid     SVIR|Huygens
+year      2079
 public    Huygens Drydock
 about     A working berth off Cassini: buy it, stack it, bolt it on.
 origin    Titan
@@ -139,7 +141,6 @@ ItmTable02                32.5,18.5  0
 ItmDoor01ClosedOn         31,6       0     the plant room
 ItmReactorIC02IgnitionMini 35,2       0     power
 ItmCooler01On             39,3.5     270   from=heat
-ItmHeater01               32.5,2.5   270   from=heat
 ItmAtmoScrubber01         28.5,4     270   from=co2
 ItmRTACO2                 29,5       0
 ItmVent01Open             34,6       0     the plant room breathes the hall's air
@@ -151,6 +152,7 @@ ItmAlarmO2OnG             38,7       0     id=o2h
 ItmAlarmN2OnG             39,7       0     id=n2h
 ItmAlarmCO2OnG            66,12      270   id=co2
 ItmAlarmTempOnW           66,13      270   id=heat
+ItmHeater01               28.5,7.5   270   from=heat     in the hall with its thermostat: in the plant room it never stopped, and burst the canisters
 ItmLitWall1x0White        30,2       0
 
 ItmLitWall1x0White        28,10      90    the hall's lights
@@ -174,7 +176,7 @@ Delivery Bay | ZoneCaptainAndCrew | IsCategoryHull | 56,2,65,7
 
 # side (or above) | row the words stand at | the tile the line points at | words (for the picture only)
 [labels]
-left  | 1.5  | 30,3.5   | Plant room: power, heat, air
+left  | 1.5  | 30,3.5   | Plant room: power, cooling, air
 left  | 13.5 | 29.5,13.5 | Lift to Cassini, the yard and the homes
 left  | 18.5 | 29,18.5  | Waiting corner
 above | 4    | 42,7     | Refit counter

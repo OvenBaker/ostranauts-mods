@@ -61,7 +61,7 @@ The part is changed in that copy, before anything aboard exists. The item keeps 
 
 ## Shops and finds
 
-Huygens Drydock's two counters (0.22.0) are not in the tables here. Their goods are fixed lists of our own, always in stock: `YARDS.md`.
+The two counters at Huygens Drydock (0.22.0) and the two at Crane Three Drydock (0.26.0) are not in the tables here. Their goods are fixed lists of our own, always in stock: `YARDS.md`.
 
 Every figure is a placeholder for the author, all in `Torch/AvailabilityModel.cs`, but for the two whole reactors and the deuterium tank, which are the author's (28 December 2026). In 0.17.0 they follow one scale, the author's (25 December 2026) from the stock game's own chance-based sellers, as the share of restocks with at least one at each of a part's own shops (`Everyday`, `Ordinary`, `Specialist`, `DamagedCommon`, `DamagedRare`):
 
@@ -70,10 +70,13 @@ Every figure is a placeholder for the author, all in `Torch/AvailabilityModel.cs
 | Everyday | 40-60% (0.5) | N2 and O2 1x2 and 1x3 tanks, cross and straight couplers, pressure valve, ammonia canister, peroxide tank |
 | Ordinary | 20-35% (0.27, or 0.22 to 0.25 where two share a line) | 2x2 tank, 3x5 and 4x4 N2 tanks, the other fittings, standard cooler, five-wide 450 K radiator, radiator pump, sleeve, peroxide jet and intake |
 | Specialist | 10-15% (0.12) | CO2 and any-gas tanks, 3x5 and 4x4 O2 tanks, the other coolers and radiators at the supply kiosks, 550 K radiators, L-pumps, evaporator, peroxide generator and condenser |
+| A rare find | 3% (`RareFind`, 0.03) | the Nue Pro alone |
 | Hoses | 3-5% each colour and length | some hose on 50-60% of restocks |
 | Furnishings kiosks | two draws | the standard pair about 50%, each other size 15-25% |
 | Damaged, common | 10-25% | the damaged forms of the everyday and ordinary parts |
 | Damaged, rare | 1-5% | the damaged forms of the specialist parts and the hoses |
+
+**The Nue Pro is a rare find** (0.26.0). The author, 29 December 2026: "Nue Pro's are not common gear." And: "I think they are rare finds, at least until we introduce a vendor for them or make them available via high faction rep." So it is at the ten furnishings kiosks that had it, on 3 restocks in 100, and on no yard's shelf. The damaged one stays among K-Leg's rare scrap. Two routes to it are the author's for later and neither is built: a vendor of its own, or a counter that sells it only to somebody in high standing with a faction. The plain Nue is as it was.
 
 The 4x4 O2 tank is not on the author's list; it is put with the 3x5 O2. Each part has a line of its own where its line would otherwise add to more than 1, so the tanks now have a line for each designation, and some parts that shared a line no longer do.
 
@@ -146,21 +149,21 @@ So a player who buys at K-Leg's Scrap Kiosk and the furnishings kiosks, and not 
 | Damaged peroxide parts | K-Leg scrap 5-12% | generator, condenser 3%; tank, jet, intake 11-15% |
 | Atmosphere scoop | supply x16, furnishings x8: 13-16% | only at the atmospheric docks: the supply kiosks of Long Beach Terminal, Cloudbreak and Porto do Encantado 18-20%, the Kang trader at the San Diego Mall 20% |
 | Damaged atmosphere scoop | K-Leg scrap 5% | only the Aerostat scrap kiosk (Cloudbreak, Porto do Encantado) 3% |
-| Air Data module (0.23.0; before that Flight Plan sold it) | not made | the 16 supply kiosk lists that sell the stock Course Plot module: 50%. Not the Polaris trader since 0.28.0: it is NASA's |
-| Flight Plan module (0.28.0; before that a mod of its own) | not made | the same 16, and the Polaris trader at the San Diego Mall: 50% |
-| Cruise module (0.28.0; before that Flight Plan's) | not made | the same 16: 50%. Not the Polaris trader: it is Van Hummel's |
+| Air Data module (0.23.0; before that Flight Plan sold it) | not made | the 16 supply kiosk lists that sell the stock Course Plot module: 50%. Not the Polaris trader since 0.29.0: it is NASA's |
+| Flight Plan module (0.29.0; before that a mod of its own) | not made | the same 16, and the Polaris trader at the San Diego Mall: 50% |
+| Cruise module (0.29.0; before that Flight Plan's) | not made | the same 16: 50%. Not the Polaris trader: it is Van Hummel's |
 | Approach View module (0.27.0) | not made | the 16 supply kiosk lists that sell the stock Course Plot module: 27%. Not the Polaris trader: it is Zhuangzi's |
 | Rail reactor, whole (0.24.3) | not made | only the railgun's seller, the CCRE faction kiosk (`ItmFactionKioskBCRSInv`), 27%: breech, six sections, crossing and chamber, on one line |
 | Rail reactor, spare breech, crossing, chamber (0.18.0) | not made | the same, 27% each, each on a line of its own |
 | Rail section, spare (0.18.0) | not made | the same, 50%, one to four at a time |
 | Damaged rail reactor parts (0.18.0) | not made | nowhere (the author: "It won't be at OKLG") |
-| Ring reactor, whole (0.24.3) | not made | only its maker's home, the faction kiosk at Tharsis Landing (`ItmFactionKioskMTRSInv`), 27%: the ring as four sections with its manual, two pumps, two banks and the metering block, on one line |
-| Ring reactor, spare pumps and banks; spare metering block (0.24.3) | not made | the same, 50% each, one or two at a time; 27% |
-| Deuterium tank (0.24.3) | not made | the same, always one |
+| Ring reactor, whole (0.26.1) | not made | only its maker's own counters ([RING.md](RING.md), "In the shop"; odds waiting for the author): the Labyrinth always, Porto Nuevo 27%: the ring as four sections with its manual, two pumps, two banks and the metering block, on one line |
+| Ring reactor, spare pumps and banks; spare metering block (0.26.1) | not made | the same two: the Labyrinth always, one or two and one; Porto Nuevo 50% each, one or two at a time, and 27% |
+| Deuterium tank (0.26.1) | not made | the same two, always one |
 | Damaged ring reactor parts and deuterium tank (0.24.3) | not made | nowhere |
 | Jiko, the five heaters (0.19.0) | not made | the 13 furnishings kiosk lists with an S-Lift, K-Leg's too: Jiko, Barrel Heater, Heater Module, Compressore 27% each; Kiln, Orochi 12% each |
-| The other jets for hot gas (0.19.0) | not made | the 10 furnishings kiosk lists with a CL-03: Saetta N, Saetta S 27% each; Serenade, Nue, Nue Pro, Shire 12% each |
-| Damaged jets for hot gas and heaters (0.19.0) | not made | K-Leg scrap 10% each of those at 27% and the Cob, 3% of those at 12% |
+| The other jets for hot gas (0.19.0) | not made | the 10 furnishings kiosk lists with a CL-03: Saetta N, Saetta S 27% each; Serenade, Nue, Shire 12% each; Nue Pro 3%, one (12% until 0.26.0) |
+| Damaged jets for hot gas and heaters (0.19.0) | not made | K-Leg scrap 10% each of those at 27% and the Cob, 3% of those at 12% and of the Nue Pro |
 | Oxygen extractor (0.20.0) | not made | where the stock scrubbers are named: furnishings x8, the supply kiosk of Cloudbreak and the Aerostat scrap kiosk (Cloudbreak, Porto do Encantado), Kang trader: 27%, one or two at a time |
 | Gas extractor (0.20.0) | not made | the same but not the Kang trader, whose counter sells Kang's things: 12%, one |
 | Damaged extractors (0.20.0) | not made | K-Leg scrap: oxygen extractor 15%, gas extractor 3% |

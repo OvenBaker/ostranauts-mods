@@ -1,0 +1,296 @@
+# The civilian drydock on the ground at Port Yangshan on Mars: a level of the port (MTRS|Drydock) with a berth of its own. tools/station-plan.py makes the game's ship file from this and checks it.
+# The layout is the author's, approved on 29 December 2026 (the second one, "RC2"): every part, its place and its turn. Move nothing without asking.
+# One character of the map is one tile (0.32 m). Tiles are counted from the top left corner, 0,0: across, then down.
+# The pad under the berth is no part of the level's floor and has its own file, made with the ship file from these lines here:
+# class (the largest ships it takes whole, in the game's own classes), size (tiles across, and from the berth outwards) and corridor (how
+# far the corridor to the berth reaches out over it). open is how much further out the bow of a ship in the open berth lies (DockModel.Clear).
+# ground is the game's own picture of the ground there, and how many tiles one piece of it is wide: laid under the pad and all round it.
+
+name      Station_TsMars
+regid     MTRS|Drydock
+year      2076
+# The name a player sees is not here but in DockModel.Mars (Torch/DockModel.cs), which the mod puts on the level.
+public    Drydock
+about     The civilian drydock at Port Yangshan.
+origin    Mars
+parallax  MarsSurface
+topleft   -35,25
+designation  Outpost
+deck      Torchship/res/TsMarsDeck.txt
+class     Ceresmax
+size      71,84
+corridor  12
+open      12
+ground    RegolithMars01 120
+
+[legend]
+#  wall     ItmWallMSHG02
+M  wall     ItmWallMSHG02 on ItmFloorWood01
+C  wall     ItmWallMSHG02 on ItmFloorMSHG09A
+o  wall     ItmWallWindow1x1Sq
+W  wall     ItmWallMSHG04
+.  floor    ItmFloorMSHG09A
+k  floor    ItmFloorMSHG03
+m  floor    ItmFloorWood01
+w  floor    ItmFloorMSHG05
+%  floor    ItmFloorCross04
++  floor    ItmFloorMSHG04
+!  floor    ItmFloorAERO01
+r  floor    ItmFloorMSHG08
+:  floor    ItmFloorTSDO01
+p  floor    ItmFloorCross04
+b  wall     ItmTsBridgeWall
+f  floor    ItmTsBridgeFloor
+
+[map]
+
+       #######################
+       #wwwwMmmmmmmmmmm#.rrr.C
+       #wwwwmmmmmmmmmmm#.rrr.C
+       #wwwwkmmmmmmmmmm#.rrr.C
+       #wwwwkmmmmmmmmmm#.rrr.C
+       #wwwwkmmmmmmmmmm#.rrr.C
+       #MMMMmmmmmmmmmmm#.rrr.#
+       #mmmmmmmmmmmmmmm#.rrr.C#######
+       #mmmmmmmmmmmmmmm#.rrr..%%%%%%#
+       #mmmmmmmmmmmmmmm#.rrr..%%%%%%#
+       #################.rrr.#%%%%%%#
+       #mmmmmmmmmmmmmmm#.rrr..%%%%%%#
+       #mmmmmmmmmmmmmmm#.rrr.m%%%%%%#
+       #mmmmmmmmmmmmmmm#.rrr.########            #######
+       #MMMMmmmmmmmmmmm#.rrr.#rrrrrr#            #:::::#
+       #wwwwkmmmmmmmmmm#.rrr.#rrrrrr#            #:::::#
+       #wwwwkmmmmmmmmmm#.rrr.#rrrrrr#            #:::::#
+       #wwwwkmmmmmmmmmm#.rrr.#rrrrrr#            #:::::#
+       #wwwwmmmmmmmmmmm#.rrr.#rrrrrr#            #:::::#
+       #wwwwMmmmmmmmmmm#.rrr.#rrrrrr#            #:::::#
+       #################.rrr.#####################:::::#############
+       #.................rrr...#kkkkkkkkk#++++++!:::::::!++++++++++#
+       #.......................#krrrrrrrk#++++++!:::::::!++++++++++#
+       #kkkkkkkkk.mmmmmmmmmmmm.#krrrrrrrk#++++++!:::::::!++++++++++#
+       #kmmmmmmmk.mmmmmmmmmmmm.#krrrrrrrk#++++++!:::::::!+!!!!!!+++#
+       #kmmmmmmmk.mmmmmmmmmmmm.#krrrrrrrk#++++++!:::::::!+!::::!+++#
+       #kmmmmmmmk.mmmmmmmmmmmm.#krrrrrrrk#++++++!:::::::!+!::::!+++#
+       #kmmmmmmmk.mmmmmmmmmmmm.#krrrrrrrk#++++++!:::::::!+!::::!+++#
+       #kkkkkkkkk.mmmmmmmmmmmm.#krrrrrrrk#++++++!:::::::!+!::::!+++#
+       #.......................#krrrrrrrk#++++++!!!!!!!!!+!!!!!!+++#
+       #.......................#kkkkkkkkk#+++++++++++++++++++++++++#
+       ###ooooooooooooooooooo########################oooooooooooo###
+                                #ppppppp#  #ppppppp#
+                                #ppppppp#  #ppppppp#
+                                #ppppppp#  ##ppppp##
+                                ##ppppp##  #ppppppp#
+                                #ppppppp#  #########
+                                ##ppppp##
+                                 bfffffb
+                                 bfffffb
+                                 bfffffb
+                                 bfffffb
+                                 bfffffb
+                                 bfffffb
+                                 bfffffb
+                                 bfffffb
+                                 bfffffb
+                                 bfffffb
+                                 bfffffb
+                                 bfffffb
+                                   ppp
+
+
+# Conduits run in every wall.
+[conduits]
+
+# part  centre  turn  what it is for ("turn" as in ship files; a wall part at turn 0 has its back to the wall above it)
+[parts]
+
+# The berth and its airlock.
+ItmDockSys02Closed         36,51.5     180
+ItmDoor01ClosedOn          36,32       0    the berth's airlock, inner door
+ItmRTAN2                   33,37       0
+ItmRTAO2                   39,37       0
+ItmAirPump01OnG            33,36       180  from=n2
+ItmAirPump01OnG            39,36       180  from=o2
+ItmAlarmN2OnG              34,36       90   id=n2
+ItmAlarmO2OnG              38,36       270  id=o2
+ItmLitWall1x0White         34,33       0
+ItmLitWall1x0White         38,33       0
+ItmLitWall1x0White         34,38       90
+ItmLitWall1x0White         38,38       270
+
+# The suit lock from the loading hall to the pad.
+ItmDoor01ClosedOn          47,32       0    the suit lock by the loading hall, inner door
+ItmDoor01ClosedOn          47,37       0    the suit lock by the loading hall, outer door to the pad
+ItmRTAN2                   44,36       0
+ItmRTAO2                   50,36       0
+ItmAirPump01OnG            44,35       180  from=n2s
+ItmAirPump01OnG            50,35       180  from=o2s
+ItmAlarmN2OnG              45,35       90   id=n2s
+ItmAlarmO2OnG              49,35       270  id=o2s
+ItmLitWall1x0White         45,33       0
+ItmLitWall1x0White         49,33       0
+ItmLitWall1x0White         44,38       0
+ItmLitWall1x0White         50,38       0
+ItmTsDeckCorner            1,135       0
+ItmTsDeckCorner            71,135      0
+
+# Reception: crew to the left, the yard to the right. Its air passes from the lounge to the loading hall.
+ItmDoor01ClosedOn          31,26       90   to the lounge
+ItmDoor01ClosedOn          41,26       90   to the loading hall
+ItmVent01Open              31,28      90   to the lounge
+ItmVent01Open              41,28      90   to the loading hall
+ItmAsEvaLocker01           32,30.5    0    suit locker
+ItmAsToolRack01            34,21.5    0    tool rack
+ItmChargerBattEVA          37.5,22.5  0    charges suit batteries
+ItmRack2x2C01              39.5,22.5  180  corner rack
+ItmRack2x2C01              39.5,30.5  90   corner rack
+ItmLitWall1x0Orange        36,22       0
+ItmLitWall1x0Orange        32,29      90
+ItmLitWall1x0Orange        40,29      270
+ItmLitWall1x0Orange        32,24       90
+ItmLitWall1x0Orange        40,24       270
+
+# The loading hall.
+ItmTsDeliveryBay           52,17.5     0    the delivery bay's racking unit, in an open recess
+ItmFloorLabelLoading       52,25.5     0
+ItmTsKioskHull             61,22       0    hull counter
+ItmTsKioskRefit            66,27       270  refit counter
+ItmKioskTransit02          43.5,23.5  0    the train kiosk
+ItmKiosk01                 43.5,30.5   180  fuel, power and docking fees
+ItmHeater01                46.5,22.5  270  from=hallheat
+ItmAlarmTempOnW            51,31      180  id=hallheat
+ItmLitWall1x0White         46,22       0
+ItmLitWall1x0White         50,20       90
+ItmLitWall1x0White         54,20       270
+ItmLitWall1x0White         57,22       0
+ItmLitWall1x0White         66,23       270
+ItmLitWall1x0White         66,31       270
+ItmLitWall1x0White         52,31       180
+ItmLitWall1x0White         57,31       180
+ItmLitWall1x0White         42,24       90
+
+# The lounge.
+ItmFridge01                12.5,22.5   270  the mess fridge
+ItmVendingMachineCoffee    14.5,22.5   270  coffee
+# Its thermostat is the one in the corridor.
+ItmHeater01                17.5,22.5  270  from=heat
+ItmArcadeGame01            8.5,24     0    arcade game
+ItmTV01                    8,27       90
+ItmFloorLabelDynastyCoin   11.5,26.5  0
+ItmChairCube03a            14.5,25.5   90   seat
+ItmChairCube03a            14.5,27.5   90   seat
+ItmTable02                 21.5,26.5  0    table
+ItmChair01                 20,26      0    stool
+ItmChair01                 20,27      180  stool
+ItmChair01                 23,26      0    stool
+ItmChair01                 23,27      180  stool
+ItmTable02                 26.5,26.5  0    table
+ItmChair01                 25,26      0    stool
+ItmChair01                 25,27      180  stool
+ItmChair01                 28,26      0    stool
+ItmChair01                 28,27      180  stool
+ItmPlanter2x202            8.5,30.5    0
+ItmPlanter3x101            12,31       0
+ItmPlanter3x101            24,31       0
+ItmPlanter1x101            23,22      0
+ItmPlanter1x101            30,22      0
+ItmPlanter1x101            30,31      0
+ItmPlanter3x101            20,22      180
+ItmPlanter1x101            17,31       0
+ItmLitWall1x0Orange        10,22       0
+ItmLitWall1x0Orange        18,22       0
+ItmLitWall1x0Orange        30,22       0
+ItmLitWall1x0Orange        8,29        90
+ItmLitWall1x0Orange        20,31       180
+ItmLitWall1x0Orange        30,29       270
+
+# The corridor.
+ItmAlarmCO2OnG             24,20       90   id=co2
+ItmAlarmTempOnW            28,7        270  id=heat
+ItmPlanter3x101            26,2       180
+ItmPlanter3x101            24,13      270
+ItmLitWall1x0Orange        24,2        0
+ItmLitWall1x0Orange        28,2        0
+ItmLitWall1x0Orange        24,11       90
+ItmLitWall1x0Orange        28,14       270
+
+# Bedrooms: two bunks each, a locker each, a seat in a nook, and a washroom of the bedroom's own.
+ItmDoor04ClosedOn          23,16      90   bedroom one
+ItmVent01Open              23,19      90
+ItmBed01                   19,13      90   bunk
+ItmBed01                   17,19      270  bunk
+ItmStorageBin2x101         14.5,11.5  0    locker
+ItmStorageBin2x101         20.5,20.5  180  locker
+ItmChairCube03a            8.5,12.5   270  seat
+ItmPlanter1x101            22,12      0
+ItmLitWall1x0Orange        8,13       90
+ItmLitWall1x0Orange        17,12      0
+ItmLitWall1x0Orange        17,20      180
+ItmDoor04ClosedOn          12,17      90   its washroom
+ItmVent01Open              11,15      0
+ItmToilet01                8.5,19.5   270  toilet
+ItmSink01Station           8,16.5     90   sink
+ItmLitWall1x0White         10,20      180
+ItmDoor04ClosedOn          23,6       90   bedroom two
+ItmVent01Open              23,9       90
+ItmBed01                   17,3       90   bunk
+ItmBed01                   19,9       270  bunk
+ItmStorageBin2x101         20.5,1.5   0    locker
+ItmStorageBin2x101         14.5,10.5  180  locker
+ItmChairCube03a            8.5,9.5    270  seat
+ItmPlanter1x101            22,2       0
+ItmLitWall1x0Orange        8,9        90
+ItmLitWall1x0Orange        17,2       0
+ItmLitWall1x0Orange        17,10      180
+ItmDoor04ClosedOn          12,5       90   its washroom
+ItmVent01Open              11,7       0
+ItmToilet01                8.5,2.5    270  toilet
+ItmSink01Station           8,5.5      90   sink
+ItmLitWall1x0White         10,2       0
+
+# The terminal room.
+ItmDoor04ClosedOn          29,17      90   the terminal room
+ItmVent01Open              29,20      90
+ItmTerminal01              35,15.5    180  terminal
+ItmTerminal01              35,19.5    180  terminal
+ItmLitWall1x0White         33,15      0
+ItmLitWall1x0White         33,20      180
+
+# The equipment room, locked. It breathes the corridor's air.
+ItmDoor01ClosedOnLocked    29,11      90   locked
+ItmVent01Open              29,13      90
+ItmReactorIC02IgnitionMini 32,9       0    power
+ItmCooler01On              36,11.5    270  from=heat
+ItmAtmoScrubber01          32,12.5    0    from=co2
+ItmRTACO2                  33,12      0
+ItmRTAO2                   30,9       0
+ItmRTAN2                   31,9       0
+ItmLitWall1x0White         35,9       0
+ItmLitWall1x0White         34,13      180
+
+# name | whose goods may be sent to it | what it takes, by the game's categories (- for anything) | its tiles: left,top,right,bottom
+[zones]
+Deliveries   | ZoneCaptainAndCrew | - | 49,22,55,29
+Trade-in     | ZoneCaptainAndCrew | - | 59,26,62,29
+Delivery Bay | ZoneCaptainAndCrew | IsCategoryHull | 50,15,54,20
+
+# side (or above) | row the words stand at | the tile the line points at | words (for the picture only)
+[labels]
+left  | 3    | 17,4     | Bedroom two: two bunks, a locker each
+left  | 7    | 10,4     | Its own washroom
+left  | 13   | 17,14    | Bedroom one: two bunks, a locker each
+left  | 17   | 10,18    | Its own washroom
+above | -2   | 26,3     | Corridor
+above | 5    | 33,10    | Equipment room, locked: power, cooling, air
+right | 13   | 33,17    | Terminal room
+left  | 21   | 13,22.5  | Fridge, coffee, heater
+left  | 25   | 9,26     | Screen and easy seats
+left  | 30   | 21,29    | Dining
+above | 5    | 52,16    | Delivery bay: hull parts by the case
+right | 18   | 61,22.5  | Hull counter
+right | 24   | 66,27    | Refit counter
+above | 9    | 43.5,22.5 | Train to Tharsis Landing
+right | 30   | 62,29    | Trade-in
+right | 36   | 49,34    | Suit lock to the pad
+left  | 36   | 43,31    | Fuel, power and docking fees
+left  | 40   | 34,30    | Reception, with a charger for suit batteries
+left  | 44   | 34,43    | Corridor, 12 tiles: a ship can dock at its end

@@ -13,7 +13,7 @@ using HarmonyLib;
 using Ostranauts.Inventory;
 using UnityEngine;
 
-internal static class AvailabilityRun
+internal static partial class AvailabilityRun
 {
     private const BindingFlags Any = BindingFlags.Static | BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
     private const string Ours = "ItmTsStationNav2", Stock = "ItmStationNav";
@@ -227,7 +227,7 @@ internal static class AvailabilityRun
     /// The two whole reactors (the author, 28 December 2026): how often, that one is never short of a part, and that the spares and the tank come as
     /// they did beside it. Counted over many restocks, since a restock is a roll for each line.
     /// </summary>
-    private static void Whole(string ceres, string mars, Func<string, string[]> listsOf)
+    private static void Whole(string ceres, string lab, string porto, Func<string, string[]> listsOf)
     {
         const int times = 40000;
         Func<string, string, Dictionary<string, int>> restock = (list, stem) => DataHandler.GetLoot(list).GetLootNames().Where(n => n.StartsWith(stem, StringComparison.Ordinal)).GroupBy(n => n).ToDictionary(g => g.Key, g => g.Count());
@@ -244,20 +244,25 @@ internal static class AvailabilityRun
         Check("the Gong: a whole one of seven sections, its breech, crossing and chamber with it, on about one restock in four (" + (100.0 * whole / times).ToString("0.0") + " in 100), and never six rail sections without the rest", near(whole, 0.27) && wrong == 0, whole + " " + wrong);
         Check("  its spares come as before beside it: a section to four on half the restocks, a breech on one in four, with a whole one or without",
             Enumerable.Range(1, 4).All(k => near(sections[k], 0.73 * 0.125) && near(sections[6 + k], 0.27 * 0.125)) && near(sections[0], 0.73 * 0.5) && near(sections[6], 0.27 * 0.5) && sections[11] == 0 && near(breeches[1], 2 * 0.27 * 0.73) && near(breeches[2], 0.27 * 0.27) && breeches[3] == 0, string.Join(" ", sections.Concat(breeches).Select(n => n.ToString()).ToArray()));
-        int rings = 0, part = 0, noTank = 0; var pumps = new int[6]; var banks = new int[6]; var meters = new int[4];
-        for (int i = 0; i < times; i++)
+        foreach (string at in new[] { lab, porto })
         {
-            var got = restock(mars, "ItmTs");
-            int s = of(got, "ItmTsRingLoose"), p = of(got, "ItmTsRingPumpLoose"), b = of(got, "ItmTsRingBankLoose"), m = of(got, "ItmTsRingMeterLoose");
-            pumps[Math.Min(5, p)]++; banks[Math.Min(5, b)]++; meters[Math.Min(3, m)]++;
-            if (s == 4 && of(got, "ItmTsRingManual") == 1 && p >= 2 && b >= 2 && m >= 1) rings++; else if (s != 0 || of(got, "ItmTsRingManual") != 0) part++;
-            if (of(got, "ItmTsDeuteriumTankLoose") != 1) noTank++;
+            bool home = at == lab;
+            int rings = 0, part = 0, noTank = 0; var pumps = new int[6]; var banks = new int[6]; var meters = new int[4];
+            for (int i = 0; i < times; i++)
+            {
+                var got = restock(at, "ItmTs");
+                int s = of(got, "ItmTsRingLoose"), p = of(got, "ItmTsRingPumpLoose"), b = of(got, "ItmTsRingBankLoose"), m = of(got, "ItmTsRingMeterLoose");
+                pumps[Math.Min(5, p)]++; banks[Math.Min(5, b)]++; meters[Math.Min(3, m)]++;
+                if (s == 4 && of(got, "ItmTsRingManual") == 1 && p >= 2 && b >= 2 && m >= 1) rings++; else if (s != 0 || of(got, "ItmTsRingManual") != 0) part++;
+                if (of(got, "ItmTsDeuteriumTankLoose") != 1) noTank++;
+            }
+            Check("the ring at " + (home ? "the Labyrinth" : "Porto Nuevo") + ": a whole plant, its four sections with their manual, two pumps, two banks and the metering block, on " + (home ? "every restock" : "about one restock in four") + " (" + (100.0 * rings / times).ToString("0.0") + " in 100), and never a ring without the rest", (home ? rings == times : near(rings, 0.27)) && part == 0, rings + " " + part);
+            Func<int[], bool> spares = n => home ? near(n[3], 0.5) && near(n[4], 0.5) && n[3] + n[4] == times
+                : near(n[0], 0.73 * 0.5) && near(n[1], 0.73 * 0.25) && near(n[2], 0.73 * 0.25 + 0.27 * 0.5) && near(n[3], 0.27 * 0.25) && near(n[4], 0.27 * 0.25) && n[5] == 0;
+            Check("  beside it " + (home ? "always one or two spare pumps and banks and a metering block" : "the spares of any other shop: a pump or two and a bank or two on half the restocks, a metering block on one in four"), spares(pumps) && spares(banks) && (home ? meters[2] == times : near(meters[1], 2 * 0.27 * 0.73) && near(meters[2], 0.27 * 0.27) && meters[3] == 0), string.Join(" ", pumps.Concat(banks).Concat(meters).Select(n => n.ToString()).ToArray()));
+            Check("  a deuterium tank at every restock", noTank == 0, noTank + " without");
         }
-        Check("the ring: a whole plant, its four sections with their manual, two pumps, two banks and the metering block, on about one restock in four (" + (100.0 * rings / times).ToString("0.0") + " in 100), and never a ring without the rest", near(rings, 0.27) && part == 0, rings + " " + part);
-        Func<int[], bool> spares = n => near(n[0], 0.73 * 0.5) && near(n[1], 0.73 * 0.25) && near(n[2], 0.73 * 0.25 + 0.27 * 0.5) && near(n[3], 0.27 * 0.25) && near(n[4], 0.27 * 0.25) && n[5] == 0;
-        Check("  its spare pumps, banks and metering blocks come as before beside it", spares(pumps) && spares(banks) && near(meters[1], 2 * 0.27 * 0.73) && near(meters[2], 0.27 * 0.27) && meters[3] == 0, string.Join(" ", pumps.Concat(banks).Concat(meters).Select(n => n.ToString()).ToArray()));
-        Check("  a deuterium tank at every restock", noTank == 0, noTank + " without");
-        Check("a whole reactor is in no other list", listsOf("ItmTsRailPlant").SequenceEqual(new[] { ceres }) && listsOf("ItmTsRingPlant").SequenceEqual(new[] { mars }) && listsOf("ItmTsRingSet").SequenceEqual(new[] { "ItmTsRingPlant" }));
+        Check("a whole reactor is in no other list", listsOf("ItmTsRailPlant").SequenceEqual(new[] { ceres }) && listsOf("ItmTsRingPlant").SequenceEqual(new[] { porto, lab }) && listsOf("ItmTsRingSet").SequenceEqual(new[] { "ItmTsRingPlant" }));
         // What the trader itself calls: the things and not their names, and it counts them another way.
         Harmony making = new Harmony("test.making");
         foreach (MethodInfo m in typeof(DataHandler).GetMethods(BindingFlags.Static | BindingFlags.Public).Where(m => m.Name == "GetCondOwner" && m.GetParameters().Length > 1 && m.GetParameters()[0].ParameterType == typeof(string)))
@@ -268,12 +273,13 @@ internal static class AvailabilityRun
         making.UnpatchSelf();
         Check("the game's own making of the goods gives the same: " + gong + "; " + ring, gong == "1 RailBreechLoose, 1 RailChamberLoose, 1 RailCrossingLoose, 6 RailSectionLoose" && ring.Replace(", 1 RingManual", "") == "2 RingBankLoose, 4 RingLoose, 1 RingMeterLoose, 2 RingPumpLoose", gong + "; " + ring);
         // A kiosk destroys what it has no room for (Trader.AddNewItems). These have no end of room, and no floor of their own to lay goods out on.
-        foreach (string list in new[] { ceres, mars })
+        // The ring's counters are in no station's file (RingShopRun).
+        foreach (string[] shop in new[] { new[] { ceres, "TraderFactionKioskBCRS" }, new[] { lab, "TraderTsValadaresMLAB" }, new[] { porto, "TraderTsValadaresJPTN" } })
         {
-            string map = list == ceres ? "TraderFactionKioskBCRS" : "TraderFactionKioskMTRS";
+            string list = shop[0], map = shop[1];
             string[] kiosks = DataHandler.dictCOOverlays.Values.Where(o => o != null && (o.mapGUIPropMaps ?? new string[0]).Any(m => m.StartsWith(map, StringComparison.Ordinal))).Select(o => o.strName).ToArray();
             JsonShip[] at = DataHandler.dictShips.Values.Where(s => (s.aItems ?? new JsonItem[0]).Any(i => i != null && i.strName != null && kiosks.Contains(i.strName.Trim()))).ToArray();
-            Check(list + ": the kiosks that sell it (" + string.Join(", ", kiosks) + ", at " + at.Length + " stations) hold any number of things", kiosks.Length > 0 && at.Length > 0 && at.All(s => s.aZones == null || s.aZones.Length == 0)
+            Check(list + ": the kiosks that sell it (" + string.Join(", ", kiosks) + ", at " + at.Length + " stations) hold any number of things", kiosks.Length > 0 && at.Length > 0 == (list == ceres) && at.All(s => s.aZones == null || s.aZones.Length == 0)
                 && kiosks.All(k => DataHandler.dictCOs[DataHandler.dictCOOverlays[k].strCOBase].aStartingConds.Any(c => c.StartsWith("IsInfiniteContainer=", StringComparison.Ordinal))));
         }
     }
@@ -333,20 +339,18 @@ internal static class AvailabilityRun
             Check(whole + " is sold only by the railgun's seller, never at the Sulaiman counter, as a spare and in a whole one; broken nowhere, and nothing of it at K-Leg", listsOf(whole).Where(l => l != "ItmTsRailPlant").SequenceEqual(counters) && listsOf(broken).Length == 0
                 && counters.All(c => Math.Abs(of(draw(c, 20000), whole) - each) < (part == "Section" ? 0.1 : 0.03)), string.Join(", ", listsOf(whole).Concat(listsOf(broken)).ToArray()));
         }
-        // The ring reactor: at its maker's own station, as the rail is at the railgun's, and at K-Leg nowhere. A ring comes as four sections.
-        string[] mars = { "ItmFactionKioskMTRSInv" };
+        // The ring reactor: at its maker's two counters and nowhere else. A ring comes as four sections.
+        string[] maker = { "ItmTsValadaresJPTNInv", "ItmTsValadaresMLABInv" };
         foreach (object[] p in new[] { new object[] { "ItmTsRingPlant", null }, new object[] { "ItmTsRingPumpLoose", "ItmTsRingPumpDmgLoose" }, new object[] { "ItmTsRingBankLoose", "ItmTsRingBankDmgLoose" }, new object[] { "ItmTsRingMeterLoose", "ItmTsRingMeterDmgLoose" }, new object[] { "ItmTsDeuteriumTankLoose", "ItmTsDeuteriumTankDmgLoose" } })
         {
-            string whole = (string)p[0], sold = whole == "ItmTsRingPlant" ? "ItmTsRingLoose" : whole;
-            double each = of(draw(mars[0], 20000), sold);
-            Console.WriteLine("    " + sold + ": " + each.ToString("0.00") + " a restock at Tharsis Landing");
-            Check(whole + " is sold only at Tharsis Landing's faction kiosk, and broken nowhere", listsOf(whole).Where(l => l != "ItmTsRingPlant").SequenceEqual(mars) && each > 0.2 && (p[1] == null || listsOf((string)p[1]).Length == 0), string.Join(", ", listsOf(whole)));
+            string whole = (string)p[0];
+            Check(whole + " is sold only at Valadares's counters at the Labyrinth and Porto Nuevo, and broken nowhere", listsOf(whole).Where(l => l != "ItmTsRingPlant").SequenceEqual(maker) && (p[1] == null || listsOf((string)p[1]).Length == 0), string.Join(", ", listsOf(whole)));
         }
         string[] ringLists = { "ItmTsRingBooked", "ItmTsRingSet" };
         string[] odd = DataHandler.dictLoot.Values.Where(l => l != null && (l.aLoots ?? new string[0]).Concat(l.aCOs ?? new string[0]).Any(x => x.Split('|').Any(p => p.StartsWith("ItmTsRingLoose=", StringComparison.Ordinal) || p.StartsWith("ItmTsRingBooked=", StringComparison.Ordinal))))
             .Select(l => l.strName).Where(n => n != "ItmTsRingLoose" && !n.Contains("Damage")).OrderBy(n => n, StringComparer.Ordinal).ToArray();
         Check("a ring's sections are sold as a whole ring only, never one by itself", odd.SequenceEqual(ringLists), string.Join(", ", odd));
-        Whole(counters[0], mars[0], listsOf);
+        Whole(counters[0], maker[1], maker[0], listsOf);
         foreach (object[] pile in new[] { new object[] { "ItmTraderSanDiegoPolarisInv", Ours + "Loose", 1.0, 2 }, new object[] { "ItmOKLGSupplyKioskInv", "ItmTsCouplerCrossDmgLoose", 0.2, 2 }, new object[] { "ItmOKLGSupplyKioskInv", "ItmTsPressureValveDmgLoose", 0.2, 2 }, new object[] { "ItmSupplyKioskInv", "ItmTsPeroxideJetLoose", 0.25, 2 } })
         {
             var piles = new int[8];
@@ -366,8 +370,8 @@ internal static class AvailabilityRun
         for (int i = 0; i < 8000; i++) { var got = DataHandler.GetLoot(ten[0]).GetLootNames().GroupBy(n => n).ToDictionary(g => g.Key, g => g.Count()); foreach (var c in counted) { int n; got.TryGetValue(c.Key, out n); c.Value[Math.Min(7, n)]++; } }
         foreach (string k in small.Concat(strong).Concat(warm))
         {
-            int most = twos.Contains(k) ? 2 : 1; double each = (usual.Contains(k) ? 0.27 : 0.12) / most; int[] n = counted["ItmTs" + k + "Loose"];
-            Check("  " + k + ": " + (most == 2 ? "one or two, each as often" : "one") + ", on " + Math.Round(100 * each * most) + "% of restocks", n.Skip(1).Take(most).All(x => Math.Abs(x / 8000.0 - each) < 0.02) && n.Skip(1 + most).Sum() == 0, string.Join(", ", n.Select(x => x.ToString()).ToArray()));
+            int most = twos.Contains(k) ? 2 : 1; double each = (usual.Contains(k) ? 0.27 : k == "NuePro" ? 0.03 : 0.12) / most; int[] n = counted["ItmTs" + k + "Loose"];
+            Check("  " + k + ": " + (most == 2 ? "one or two, each as often" : "one") + ", on " + Math.Round(100 * each * most) + "% of restocks", n.Skip(1).Take(most).All(x => Math.Abs(x / 8000.0 - each) < (each < 0.1 ? 0.008 : 0.02)) && n.Skip(1 + most).Sum() == 0, string.Join(", ", n.Select(x => x.ToString()).ToArray()));
         }
         // The two extractors: where the stock scrubbers are sold; the gas extractor not at Kang's own counter, which sells Kang's things.
         string[] scrubs = DataHandler.dictLoot.Values.Where(l => l != null && l.strName != null && l.strName.EndsWith("Inv", StringComparison.Ordinal) && (l.aLoots ?? new string[0]).Any(x => x.Split('|').Any(p => p.StartsWith("ItmAtmoScrubber01OffLoose=", StringComparison.Ordinal) || p.StartsWith("ItmAtmoScrubber02OffLoose=", StringComparison.Ordinal)))).Select(l => l.strName).OrderBy(n => n, StringComparer.Ordinal).ToArray();
@@ -434,6 +438,13 @@ internal static class AvailabilityRun
                 string t;
                 if (i != null && i.strName != null && keptBy.TryGetValue(i.strName.Trim(), out t)) at(t, ship.strName);
             }
+        // The ring's maker's counters, which the mod stands in the two stations itself (RingShopRun).
+        foreach (string station in new[] { "MLAB", "JPTN" })
+        {
+            Dictionary<string, string> d = DataHandler.dictGUIPropMaps["TraderTsValadares" + station];
+            lists["TraderTsValadares" + station] = d["strLoot"]; sells["TraderTsValadares" + station] = d["strLootCTsSell"];
+            at("TraderTsValadares" + station, "Station_" + station);
+        }
         foreach (string root in roots)
         {
             string folder = System.IO.Path.Combine(root, "personspecs");
@@ -630,6 +641,8 @@ internal static class AvailabilityRun
         Check("our refitted ships are among them", refits == 12, refits.ToString());
         torch.GetType("Torchship.Availability", true).GetMethod("Define", Any).Invoke(null, null);
         torch.GetType("Torchship.Availability", true).GetMethod("Define", Any).Invoke(null, null);
+        DataHandler.dictGUIPropMaps = new Dictionary<string, Dictionary<string, string>>();
+        torch.GetType("Torchship.RingShop", true).GetMethod("Define", Any).Invoke(null, null);
         var file = new BepInEx.Configuration.ConfigFile(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "ts-availability.cfg"), false) { SaveOnConfigSet = false };
         plugin.GetField("NewTorch", Any).SetValue(null, file.Bind("Test", "NewTorch", true));
 
@@ -650,6 +663,7 @@ internal static class AvailabilityRun
         stars.dictShips = new Dictionary<string, Ship>();
         spawn = AccessTools.Method(typeof(StarSystem), "_SpawnShip");
 
+        Pictures();
         Ships(25);
         Exceptions();
         Lists();

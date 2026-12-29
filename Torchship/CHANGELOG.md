@@ -4,18 +4,54 @@ What changed for players in each version, newest first. For game version 1.1.0.7
 
 Nothing has been released yet.
 
-## 0.28.0
+## 0.29.0
 
 Test build. Not released. Needs Ad Aspera 0.15.0. **Take FlightPlan.dll out of your plugins folder:** its modules are in Torchship now. If it is left there it does nothing.
 
 - **The Flight Plan and Cruise modules are part of Torchship.** The modules you own, your plans and a Cruise that is holding carry on as they were. So does the nav map that shows a later moment. The setting that kept Flight Plan out of the shops is gone.
 - **Makers.** Not every nav module is Polaris's. Cruise is by Van Hummel and Air Data by NASA. San Diego's Polaris trader sells Flight Plan, which is Polaris's own, and no longer sells or buys the other two.
 
+## 0.28.0
+
+Test build. Not released. Needs Ad Aspera 0.15.0.
+
+- Everything in 0.25.3 to 0.27.0 below, in one build. Nothing else is new.
+
 ## 0.27.0
 
 Test build. Not released. Needs Ad Aspera 0.15.0.
 
 - **A new nav console module: Approach View, by Zhuangzi.** A small screen that draws the way in from your ship to whatever is under the crosshair: how far it is, how fast you close on it, how fast you slide across, how long until you are there, how wide you will pass, and the mark by which you must start to brake. Red is wrong: you will miss, or you can no longer stop in time. Over a planet it shows which way the ground is, your height and your climb. It works no controls. Sold where Course Plot is sold, on about a quarter of restocks, but not by Polaris.
+
+## 0.26.2
+
+Test build. Not released. Needs Ad Aspera 0.15.0.
+
+- **Huygens Drydock's heater stands in the hall**, not in the plant room. There it never switched off, and after about nine hours of play on the spot the gas canisters beside it burst.
+- **A drydock you have never been to is made again from the newest plan when you load a save.** So a save made before this change gets it too. A drydock anybody has ever set foot on, or that has a ship docked or cleared to come, stays exactly as it is.
+
+## 0.26.1
+
+Test build. Not released. Needs Ad Aspera 0.15.0.
+
+- **Valadares has shops of its own.** The ring reactor is sold at a Valadares counter at the Labyrinth on Mars, its maker's home, and at a second one at Porto Nuevo. They take dollars and buy nothing. The Labyrinth always has a whole ring with all its parts, a deuterium tank and spares. Porto Nuevo has a whole ring on about one restock in four, always a tank, and spares now and then, and charges more. In a save already under way each counter is there the first time you come to its station.
+- **The faction kiosk at Tharsis Landing no longer sells it.** What it still has on its shelf is gone at its next restock. A ring you already own is not touched.
+
+## 0.26.0
+
+Test build. Not released. Needs Ad Aspera 0.15.0.
+
+- **A second drydock: Crane Three, on the ground at Port Yangshan on Mars.** A small civilian yard, a level of the port: ask Port Yangshan for a dock, or take the train from Tharsis Landing. It has a corridor and an open berth as Huygens Drydock has, on a pad on open ground, with Mars's weight and next to no air outside. It has a crew floor: two bedrooms of two bunks, each with its own washroom, a mess, a lounge, two terminals to study at, and a charger for suit batteries. Its hull counter sells plain plate, Minsheng's walls and floors, and the game's two dollies; its refit counter sells jets and heat for a small ship and takes old equipment. New games and old saves both have it.
+- **Its fees.** $3,500 on docking and $250 an hour for the berth and crew quarters, on top of Port Yangshan's own charges. You are told both before you commit. The hours are on a line of their own in your books, are paid at the fuel kiosk, hold the ship until paid, and stop when she leaves. Huygens Drydock has no crew quarters and no hourly charge of its own.
+- **Moving your transponder.** At either drydock harbour control takes the lock off your transponder if you ask, so it comes out whole and can be fitted elsewhere aboard. Leaving with another ship's fitted is a $15,000 fine and no clearance. A lost or broken one is replaced for $29,000.
+- **Drydocks take ships up to a size.** Huygens Drydock takes ships up to Titanmax and Crane Three up to Ceresmax, at the corridor and in the open berth. A larger one is told so over the radio when she picks the berth, and nothing is charged. The setting `BerthSizeLimits`, in the new `Drydocks` section, turns this off at once: then any ship that fits between the walls may berth. A ship already berthed is never affected, even one you have built out past the class.
+- **The Nue Pro is a rare find.** The furnishings kiosks that sold it on one restock in eight now have it on about 3 in 100, one at most. The plain Nue and the damaged Nue Pro at K-Leg's Scrap Kiosk are as they were.
+
+## 0.25.3
+
+Test build. Not released. Needs Ad Aspera 0.15.0.
+
+- **The refitted ships have pictures at the ship brokers.** They were shown as a grey outline. Each now has a lit picture of the whole ship and small ones of its rooms, as stock ships do, with the new parts in them.
 
 ## 0.25.2
 

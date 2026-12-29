@@ -35,7 +35,7 @@ def pair(s):
 
 def read(path):
     """The plan: {"head": {}, "legend": {char: [layer, part]}, "map": [rows], "conduits": [[x0, y0, x1, y1]], "parts": [...], "zones": [...]}."""
-    plan = {"head": {}, "legend": {}, "map": [], "conduits": [], "parts": [], "zones": [], "labels": [], "path": path}
+    plan = {"head": {}, "legend": {}, "map": [], "conduits": [], "parts": [], "zones": [], "labels": [], "under": {}, "path": path}
     at = "head"
     for n, raw in enumerate(open(path, encoding="utf-8").read().split("\n"), 1):
         m = re.match(r"\[(\w+)\]$", raw)
@@ -56,6 +56,7 @@ def read(path):
                 plan["head"][w[0]] = " ".join(w[1:])
             elif at == "legend":
                 plan["legend"][w[0]] = w[1:3]
+                plan["under"].update({w[0]: w[4]} if w[3:4] == ["on"] else {})
             elif at == "conduits":
                 a, b = pair(w[0]), pair(w[2])
                 plan["conduits"].append([int(v) for v in a + b])
@@ -80,10 +81,17 @@ DECK = """# %s's open deck, made by tools/station-plan.py from %s: change the pl
 # floor plates, which are named here and not kept here.
 
 class %s
-# The corridor out to the berth: its middle column, its first row, and how many rows.
+%s# The corridor out to the berth: its middle column, its first row, and how many rows.
 bridge %d %d %d
 
-# The plates: plain deck, the hazard edge toward space, the approach lane and its two yellow edges ("turned" is half a turn).
+%s# Lettering, by the middle of it: before each suit lock's outer door, and along the lane toward the berth.
+%s
+
+# Its top left tile, then the deck.
+map %d %d
+%s
+"""
+PLATES = """# The plates: plain deck, the hazard edge toward space, the approach lane and its two yellow edges ("turned" is half a turn).
 plate ~ tiles/FloorGrate10/ItmFloorGrate10Db
 plate / tiles/FloorGrate10/ItmFloorGrate10A
 plate = tiles/FloorGrate10/ItmFloorGrate10B06
@@ -92,13 +100,22 @@ plate ] tiles/FloorGrate10/ItmFloorGrate10I turned
 # A deck lamp, on a plate of that kind.
 lamp o ~ lights/ItmLitCeiling_Core
 
-# Lettering, by the middle of it: before each suit lock's outer door, and along the lane toward the berth.
-%s
-
-# Its top left tile, then the deck.
-map %d %d
-%s
 """
+# On the ground: the dark slabs of the port's own pad with its lattice corners and its tie-down plates, which have the slabs' relief.
+PAD = """# The plates: the port's own dark slabs, its lattice corner and tie-down plates, a line round the edge, the approach lane and its two yellow edges
+# ("turned" is half a turn). A full stop is bare ground.
+plate ~ tiles/FloorGrate01/ItmFloorGrate01
+plate x tiles/FloorGrate01/ItmFloorGrate01E relief tiles/FloorGrate01/ItmFloorGrate01n
+plate c tiles/FloorGrate01/ItmFloorGrate01C relief tiles/FloorGrate01/ItmFloorGrate01n
+plate / tiles/FloorGrate10/ItmFloorGrate10A
+plate = tiles/FloorGrate10/ItmFloorGrate10B06
+plate [ tiles/FloorGrate10/ItmFloorGrate10I
+plate ] tiles/FloorGrate10/ItmFloorGrate10I turned
+# A pad lamp, on a plate of that kind.
+lamp o ~ lights/ItmLitCeiling_Core
+
+"""
+PADLAMPS = (10, 28), 14
 LAMPS = (10, 28, 46), 14                                  # how far to each side of the lane they stand, and how many rows apart
 
 
@@ -118,6 +135,9 @@ def deck_text(plan):
         row = ""
         for c in range(left, left + wide):
             off = abs(c - mid)
+            if "ground" in h:
+                row += pad(off, r, wide // 2, top, first + long, last, c < mid, c > mid)
+                continue
             if off > wide // 2 - 2 or r > last - 2 or (r < top + 2 and not wall[0] <= c <= wall[-1]):
                 row += "/"
             elif r > first + long and off <= 4:
@@ -126,7 +146,24 @@ def deck_text(plan):
                 row += "o" if off in LAMPS[0] and r >= top + 10 and (r - top - 10) % LAMPS[1] == 0 else "~"
         rows.append(row)
     signs = ["sign ItmLabelAirlock01 %g %g" % (q["x"], q["y"] + 3) for q in outer] + ["sign ItmLabelArrow01 %d %d" % (mid, r) for r in range(first + long + 9, last - 4, 12)]
-    return DECK % (h["public"], os.path.relpath(plan["path"], REPO), h["class"], mid, first, long, "\n".join(signs), left, top, "\n".join(rows))
+    ground = "# The planet's ground, laid under the deck and all round it: the game's own picture, and how many tiles it is wide.\nground %s\n" % h["ground"] if "ground" in h else ""
+    return DECK % (h["public"], os.path.relpath(plan["path"], REPO), h["class"], ground, mid, first, long, PAD if ground else PLATES, "\n".join(signs), left, top, "\n".join(rows))
+
+
+def pad(off, r, half, top, out, last, port, starboard):
+    """One tile of a pad on the ground: so far from the middle, on this row; out is the row the berth is on. Round the building and in the corners the ground is bare."""
+    if r < top + 5:
+        return "."
+    side, end = half - off, min(r - top - 5, last - r)                    # tiles from its long edges, and from the nearer of its ends
+    if side + end < 6:
+        return "."
+    if side + end < 8 or side < 1 or end < 1:
+        return "x" if side + end < 8 else "/"
+    if r > out and off <= 4:
+        return "[" if off == 4 and port else "]" if off == 4 else "="
+    if off in PADLAMPS[0] and (r - top - 10) % PADLAMPS[1] == 0:
+        return "o"
+    return "c" if off % 9 == 6 and (r - top) % 9 == 8 else "~"
 
 
 class Deck:
@@ -134,7 +171,7 @@ class Deck:
     it is no part of the ship file."""
 
     def __init__(self, text):
-        self.plates, self.signs, self.rows, rows = {}, [], [], False
+        self.plates, self.signs, self.rows, self.ground, rows = {}, [], [], None, False
         for raw in text.split("\n"):
             w = raw.split()
             if rows:
@@ -145,17 +182,19 @@ class Deck:
             elif w[0] == "map":
                 rows, self.left, self.top = True, int(w[1]), int(w[2])
             elif w[0] == "plate":
-                self.plates[w[1]] = (w[2], None, w[3:] == ["turned"])
+                self.plates[w[1]] = (w[2], None, w[3:] == ["turned"], w[4] if w[3:4] == ["relief"] else w[2] + "n")
             elif w[0] == "lamp":
-                self.plates[w[1]] = (self.plates[w[2]][0], w[3], False)
+                self.plates[w[1]] = (self.plates[w[2]][0], w[3], False, self.plates[w[2]][3])
             elif w[0] == "class":
                 self.kind = w[1]
+            elif w[0] == "ground":
+                self.ground = (w[1], int(w[2]))
             elif w[0] == "bridge":
                 self.bridge = [int(v) for v in w[1:]]
             elif w[0] == "sign":
                 self.signs.append((w[1], float(w[2]), float(w[3])))
         self.wide, self.high = len(self.rows[0]), len(self.rows)
-        self.lamps = [(self.left + c, self.top + r) for r, row in enumerate(self.rows) for c, ch in enumerate(row) if self.plates[ch][1]]
+        self.lamps = [(self.left + c, self.top + r) for r, row in enumerate(self.rows) for c, ch in enumerate(row) if ch != "." and self.plates[ch][1]]
         self.tiles = {(self.left + c, self.top + r) for r in range(self.high) for c in range(self.wide)}
         c, r, n = self.bridge
         self.sections = [(c, r + 1.5 + 4 * i) for i in range(n // 4)]
@@ -168,9 +207,11 @@ class Deck:
         img, art = Image.new("RGBA", (self.wide * 16, self.high * 16)), {}
         for r, row in enumerate(self.rows):
             for c, ch in enumerate(row):
-                name, over, turned = self.plates[ch]
+                if ch == ".":
+                    continue
+                name, over, turned, relief = self.plates[ch]
                 if ch not in art:
-                    a = png(name + ("n" if norm else ""))
+                    a = png(relief if norm else name)
                     if turned:
                         a = a.rotate(180)
                         if norm:
@@ -223,11 +264,11 @@ class Station:
                     die("the map has %r at %d,%d and the legend does not" % (ch, c, r))
                 layer, name = plan["legend"][ch]
                 if (c, r) in cover:
-                    if (c, r) in way:
-                        items.append((plan["legend"][first][1], c, r, 0))
+                    if (c, r) in way or layer == "floor":                 # a floor drawn under a door is that floor, its two ends included
+                        items.append((name if layer == "floor" else plan["legend"][first][1], c, r, 0))
                     walls.append((c, r))
                 elif layer == "wall":
-                    items.append((name, c, r, 0))
+                    items += [(n, c, r, 0) for n in [plan["under"].get(ch), name] if n]
                     walls.append((c, r))
                 else:
                     items.append((name, c, r, 0))
@@ -285,10 +326,10 @@ class Station:
 
     def file(self, h, items):
         ship = {
-            "strName": h["name"], "strRegID": "SVIR|Huygens", "nCurrentWaypoint": -1, "fTimeEngaged": 0.0, "fWearManeuver": 0.0, "fWearAccrued": 0.0,
+            "strName": h["name"], "strRegID": h["regid"], "nCurrentWaypoint": -1, "fTimeEngaged": 0.0, "fWearManeuver": 0.0, "fWearAccrued": 0.0,
             "aItems": items, "vShipPos": {"x": float(self.left), "y": float(self.top)},
-            "objSS": {"boPORShip": "Sol", "vPosx": 0.0, "vPosy": 0.0, "bIsBO": False, "bIsRegion": False, "bIsNoFees": False, "bGrounded": False, "size": 2 * max(self.nc, self.nr)},
-            "aRooms": [], "aZones": [], "DMGStatus": 0, "strParallax": h.get("parallax"), "make": "n/a", "model": "n/a", "year": "2079", "origin": h.get("origin", ""),
+            "objSS": {"boPORShip": "Sol", "vPosx": 0.0, "vPosy": 0.0, "bIsBO": False, "bIsRegion": False, "bIsNoFees": False, "bGrounded": "ground" in h, "size": 2 * max(self.nc, self.nr)},
+            "aRooms": [], "aZones": [], "DMGStatus": 0, "strParallax": h.get("parallax"), "make": "n/a", "model": "n/a", "year": h["year"], "origin": h.get("origin", ""),
             "description": h.get("about", ""), "designation": h.get("designation", ""), "publicName": h.get("public", ""),
             "dimensions": "%.2fm x %.2fm" % (self.nc * 0.32, self.nr * 0.32),
             "aDockingPorts": [q["item"]["strID"] for q in self.plan["parts"] if q["name"].startswith("ItmDockSys")],
@@ -457,6 +498,12 @@ def every_ship(world):
 
 # ---------------------------------------------------------------- the checks
 
+def in_bed(g, walk, p):
+    """A bunk's use point is in its middle, two tiles from anyone beside it: the reach the game gives its sleepers (SeekSleepSimple, fTargetPointRange 2)."""
+    x, y = [(x, y) for n, x, y in g.points(p) if n == "use"][0] if p.kind.name.startswith("ItmBed") else (1e9, 1e9)
+    return any((t[0] - x) ** 2 + (t[1] - y) ** 2 <= 2.01 ** 2 for t in walk)
+
+
 def check(world, s):
     bad, said = list(s.faults), []
     g = s.grid
@@ -477,6 +524,13 @@ def check(world, s):
         room = where.get(r * s.nc + c)
         if s.plan["legend"][ch][0] == "floor" and room and room["void"]:
             bad.append("the floor at %d,%d is open to space" % (c, r))
+    # A thermostat reads the room it hangs in and no other. One in a colder room keeps a heater going until its own room is an oven, and the canisters in it burst.
+    inside = lambda q: {id(where.get(int(t[1] * -1 + s.top) * s.nc + int(t[0] - s.left))) for t in sr.footprint(q["placed"]) if (int(t[1] * -1 + s.top) * s.nc + int(t[0] - s.left)) in where}
+    for q in s.plan["parts"]:
+        if q["name"].startswith("ItmHeater") and q["from"]:
+            sensor = next(o for o in s.plan["parts"] if o["id"] == q["from"])
+            if not inside(q) & inside(sensor):
+                bad.append("%s listens to a thermostat in another room, and would not stop when its own is hot" % here(q["placed"]))
     live, watts = g.powered(), 0.0
     for p in g.placed:
         marks, points = world.starting(p.kind.name), g.power_points(p)
@@ -487,20 +541,26 @@ def check(world, s):
             if not any(t in live for t in points):
                 bad.append("%s has no power: it wants it at %s" % (here(p), " or ".join(map(spot, points))))
     said.append("power: everything that wants it is on the conduit; %.1f kW if all of it ran at once" % (watts / 1000))
-    lift = [p for p in g.placed if p.kind.name.startswith("ItmKioskTransit")][0]
-    start = g.point(lift, "teleport")
+    kiosk = [p for p in g.placed if p.kind.name.startswith("ItmKioskTransit")][0]      # the lift's, or the train's
+    start = g.point(kiosk, "teleport")
     walk = g.reach(start)
+    beside = [(start[0] + x, start[1] + y) for x in (-1, 0, 1) for y in (-1, 0, 1) if g.walkable((start[0] + x, start[1] + y))]
+    if not walk and beside:
+        # The point can lie between two tiles, floor and wall, as at two of the game's own ports: from the wall the game starts a walk at the nearest
+        # floor (Pathfinder.GetPathToWalkableOrigin).
+        walk = g.reach(beside[0])
+        said.append("transit: whoever arrives stands half on the wall at %s, and walks from the floor beside it" % spot(start))
     for t in s.deck.tiles if s.deck else ():
         if not g.in_grid(s.left + t[0], s.top - t[1]):
             bad.append("the station's tiles do not reach the deck at %d,%d" % t)
             break
     if not walk:
-        bad.append("whoever steps out of the lift at %s cannot walk" % spot(start))
+        bad.append("whoever arrives at the transit kiosk at %s cannot walk" % spot(start))
     for q in s.plan["parts"]:
         if "item" not in q or not q["placed"].kind.co.get("mapPoints") or q["placed"].kind.name.startswith(("ItmRack", "ItmLit")):
             continue
-        if not sv.reachable(g, walk, q["placed"]):
-            bad.append("%s cannot be reached from the lift" % here(q["placed"]))
+        if not sv.reachable(g, walk, q["placed"]) and not in_bed(g, walk, q["placed"]):
+            bad.append("%s cannot be reached from the transit kiosk" % here(q["placed"]))
     for p in g.placed:
         ends = g.gas_ends(p)
         if ends:
@@ -553,14 +613,20 @@ def check(world, s):
 
 # ---------------------------------------------------------------- parts of ours not yet made, and the picture
 
+SPACER = ("ItmAsEvaLocker01", "ItmRack1x201"), ("ItmAsToolRack01", "ItmStorageBin3x101")      # Able Spacer's, and what it makes them from
+
+
 def stand_ins(game):
-    """Our two counters, the bay's racking and the deck's pieces as the game would have them (the mod makes them at load), for the checks and the picture.
+    """Our counters, the bay's racking and the deck's pieces, and Able Spacer's suit locker and tool rack, as the game would have them (the mods make
+    them at load), for the checks and the picture. A game without Able Spacer leaves those two out.
     Written under out/, never kept."""
     from PIL import Image
     data = sr.Data(game, [])
     for d in ("data/items", "data/cooverlays", "data/condowners", "images"):
         os.makedirs(os.path.join(STAND_INS, d), exist_ok=True)
     overlays = []
+    for n in ("ItmTsKioskHull", "ItmTsKioskRefit"):      # the Mars yard's, which have no sign of their own yet: the game's own supply counter's
+        overlays.append({"strName": n, "strCOBase": "ItmKioskSupplies01"})
     for n in ("ItmTsKioskTitanYards", "ItmTsKioskLangdonPhillips", "ItmTsDeliveryBay", "ItmTsDeliveryBayn", "ItmTsBridge", "ItmTsBridgen"):
         Image.open(os.path.join(REPO, "Torchship", "res", n + ".png")).save(os.path.join(STAND_INS, "images", n + ".png"))
         if "Kiosk" in n:
@@ -570,6 +636,14 @@ def stand_ins(game):
     ring = lambda loot: ["Blank" if c in (0, wide + 1) or r in (0, deep + 1) else loot for r in range(deep + 2) for c in range(wide + 2)]
     item = dict(strName="ItmTsDeliveryBay", strImg="ItmTsDeliveryBay", strImgNorm="ItmTsDeliveryBayn", fZScale=0.5, nCols=wide,
                 aSocketAdds=["TILFixtureAdds"] * wide * deep, aSocketReqs=ring("TILFloor"), aSocketForbids=ring("TILObstruction"))
+    spacer = [dict(data.t["items"][like], strName=n, strImg=n, strImgNorm=n + "n", strImgDamaged=None) for n, like in SPACER]
+    for n, _ in SPACER:
+        for q in (n, n + "n"):
+            Image.open(os.path.join(REPO, "AbleSpacer", "res", q + ".png")).save(os.path.join(STAND_INS, "images", q + ".png"))
+    rack = spacer[1]                                      # it stands like a rack (AbleSpacer.cs, ToolRack.Stand): a fixture, with clear floor before it
+    rack["aSocketAdds"] = rack["aSocketAdds"][:3] + ["TILFixtureAdds"] * 3
+    rack["aSocketForbids"] = rack["aSocketForbids"][:16] + ["TILObstruction"] * 3 + ["Blank"]
+    rack["aSocketReqs"] = rack["aSocketReqs"][:16] + ["TILFloor"] * 3 + ["Blank"]
     blank = data.t["items"]["Blank"]
     lamp = dict(blank, strName="ItmTsDeckLamp", aLights=["Ceiling1x1White"])
     bridge = dict(blank, strName="ItmTsBridge", strImg="ItmTsBridge", strImgNorm="ItmTsBridgen", fZScale=0.003)
@@ -579,13 +653,13 @@ def stand_ins(game):
     bay = dict(data.t["condowners"]["ItmStorageBin3x101"], strName="ItmTsDeliveryBay", strNameFriendly="Delivery Bay", strItemDef="ItmTsDeliveryBay",
                nContainerWidth=20, nContainerHeight=20, mapPoints=["use,0,-56"])
     plain = data.t["condowners"]["AABarTechnoLowPass"]
-    json.dump([item, lamp, deck, bridge] + unseen, open(os.path.join(STAND_INS, "data/items/ours.json"), "w"))
-    json.dump([dict(data.t["condowners"][q], strName=n, strItemDef=n) for n, q in (("ItmTsBridgeWall", "ItmWall1x1"), ("ItmTsBridgeFloor", "ItmFloorGrate01"))] +
+    json.dump([item, lamp, deck, bridge] + unseen + spacer, open(os.path.join(STAND_INS, "data/items/ours.json"), "w"))
+    json.dump([dict(data.t["condowners"][q], strName=n, strItemDef=n) for n, q in (("ItmTsBridgeWall", "ItmWall1x1"), ("ItmTsBridgeFloor", "ItmFloorGrate01")) + SPACER] +
               [dict(plain, strName="ItmTsBridge", strItemDef="ItmTsBridge", aStartingConds=[]), bay, dict(plain, strName="ItmTsDeckCorner"), dict(plain, strName="ItmTsDeckLamp", strItemDef="ItmTsDeckLamp", aStartingConds=[]),
                dict(plain, strName="ItmTsDeck", strItemDef="ItmTsDeck", aStartingConds=[])], open(os.path.join(STAND_INS, "data/condowners/ours.json"), "w"))
 
 
-def picture(world, s, ship, out, scale, far):
+def picture(world, s, ship, out, scale, far, rows=None, size=11):
     from PIL import ImageDraw, ImageFont
     d = docked(world, s, ship, far)
     if d is None:
@@ -595,17 +669,24 @@ def picture(world, s, ship, out, scale, far):
         hers = {t for p in sr.ship_items(world.data, {"aItems": d["items"]}) if not p.kind.system for t in sr.footprint(p)}
         for name, norm in (("ItmTsDeck", False), ("ItmTsDeckn", True)):
             world.data._img[name] = s.deck.draw(world.data.png, norm)
+        if s.deck.ground:
+            (name, wide), (c, r) = s.deck.ground, s.deck.middle
+            items = items + [s.item(name, c + a * wide, r + b * wide, 0, "ground %d %d" % (a, b)) for a in (-1, 0, 1) for b in (-1, 0, 1)]
         items = items + [s.item("ItmTsDeck", *s.deck.middle, 0, "deck")] + [s.item("ItmTsBridge", c, r, 0, "bridge") for c, r in s.deck.sections] + [
             s.item("ItmTsDeckLamp", c, r, 0, "lamp") for c, r in s.deck.lamps + s.deck.inside if (s.left + c, s.top - r) not in hers]
     placed = sr.ship_items(world.data, {"aItems": items})
-    seen = [t for p in placed if not p.kind.system for t in sr.footprint(p)] + ([(s.left + c, s.top - r) for c, r in s.deck.tiles] if s.deck else [])
-    aside = 14 if s.plan["labels"] else 2
+    ground = s.deck.ground[0] if s.deck and s.deck.ground else None
+    seen = [t for p in placed if not p.kind.system and items[p.order]["strName"] != ground for t in sr.footprint(p)] + ([(s.left + c, s.top - r) for c, r in s.deck.tiles] if s.deck else [])
+    labels = [q for q in s.plan["labels"] if rows is None or rows[0] <= q[1] <= rows[1]]
+    aside = 14 if any(q[0] != "above" for q in labels) else 2
     fr = sr.Frame(min(x for x, _ in seen) - aside, min(y for _, y in seen) - 2, max(x for x, _ in seen) + aside, max(y for _, y in seen) + 2)
+    if rows:
+        fr = sr.Frame(fr.x0, s.top - rows[1], fr.x1, s.top - rows[0])
     sr.set_frames(world.data, placed)
     opts = argparse.Namespace(show_system=False, flat=False, ambient=0.3, gain=1.9, normals=0.6, bloom=0.3, scale=scale)
     img = sr.draw(world.data, placed, fr, opts)
-    pen, font, T = ImageDraw.Draw(img), ImageFont.load_default(size=11 * scale), sr.T
-    for side, row, (c, r), words in s.plan["labels"]:
+    pen, font, T = ImageDraw.Draw(img), ImageFont.load_default(size=size * scale), sr.T
+    for side, row, (c, r), words in labels:
         lines, line = [], ""
         for w in words.split():
             if len(line) + len(w) > 24:
@@ -640,6 +721,8 @@ def main():
     ap.add_argument("--scale", type=int, default=2)
     ap.add_argument("-o", "--out")
     ap.add_argument("--deck")
+    ap.add_argument("--rows", type=lambda v: [int(q) for q in v.split(",")], help="only these rows of the plan in the picture: first,last")
+    ap.add_argument("--font", type=int, default=11)
     ap.add_argument("--open", action="store_true", help="the picture's ship in the open berth, not at the corridor")
     o = ap.parse_args()
     if not o.game:
@@ -661,7 +744,7 @@ def main():
             with open(o.deck or os.path.join(REPO, s.plan["head"]["deck"]), "w", encoding="utf-8") as fh:
                 fh.write(deck_text(s.plan))
     if o.mode == "picture":
-        picture(world, s, world.data.ship(o.ship or die("say which ship: --ship NAME")), o.out or die("say where: -o PNG"), o.scale, int(s.plan["head"].get("open", 0)) if o.open else 0)
+        picture(world, s, world.data.ship(o.ship or die("say which ship: --ship NAME")), o.out or die("say where: -o PNG"), o.scale, int(s.plan["head"].get("open", 0)) if o.open else 0, o.rows, o.font)
     return 0
 
 

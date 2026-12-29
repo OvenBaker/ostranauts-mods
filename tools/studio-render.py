@@ -343,12 +343,17 @@ class Frame:
         return (x - self.ox) * T, (self.oy - y) * T
 
 
-def draw(data, placed, fr, opts, extra_lights=(), shadows=True):
+class Layers:
+    """What the parts put on the canvas before any light: colours, normals, heights, lamp pictures, lights and shadow boxes."""
+
+
+def layers(data, placed, fr, opts, extra_lights=()):
     vis = [p for p in placed if opts.show_system or not p.kind.system]
     vis.sort(key=lambda p: (round(p.kind.z * 100), p.order))   # renderQueue 2000 + fZScale * 100
     albedo = Image.new("RGBA", (fr.W, fr.H), (0, 0, 0, 0))
     normal = np.zeros((fr.H, fr.W, 3), np.float32)
     normal[..., 2] = 1
+    depth = np.zeros((fr.H, fr.W), np.float32)        # the height of the topmost part, 0 to 1, as the game's depth picture holds it
     glow = Image.new("RGBA", (fr.W, fr.H), (0, 0, 0, 0))
     lights, blocks, missing = [], [], set()
     for p in placed:                                  # blocks and lights from every item, drawn or not, on or off canvas
@@ -405,11 +410,19 @@ def draw(data, placed, fr, opts, extra_lights=(), shadows=True):
             n = np.array([0, 0, 1], np.float32)
         region = normal[y0:y1, x0:x1]
         region[a] = n[a] if nm is not None else n
+        depth[y0:y1, x0:x1][a] = min(max(k.z, 0.0), 1.0)
     if missing:
         print("missing pictures: " + ", ".join(sorted(missing)[:12]), file=sys.stderr)
+    out = Layers()
     a = np.asarray(albedo).astype(np.float32) / 255
-    rgb = a[..., :3] * a[..., 3:4]
-    g = np.asarray(glow).astype(np.float32) / 255
+    out.rgb, out.normal, out.depth = a[..., :3] * a[..., 3:4], normal, depth
+    out.glow, out.lights, out.blocks, out.missing = np.asarray(glow).astype(np.float32) / 255, lights, blocks, sorted(missing)
+    return out
+
+
+def draw(data, placed, fr, opts, extra_lights=(), shadows=True):
+    got = layers(data, placed, fr, opts, extra_lights)
+    rgb, normal, g, lights, blocks = got.rgb, got.normal, got.glow, got.lights, got.blocks
     if opts.flat:
         out = rgb * (1 - g[..., 3:4]) + g[..., :3] * g[..., 3:4]
         return finish(out, None, opts)
@@ -526,6 +539,180 @@ def light_map(fr, lights, blocks, normal, opts):
         shade = np.clip(1 + opts.normals * (ndl - h * inv), 0.35, 1.65)   # gentle: the game's shader is not readable
         acc[i0:i1, j0:j1] += (att * vis * shade)[..., None] * (rgb * alpha * opts.gain)[None, None, :]
     return acc
+
+
+# ---------------------------------------------------------------- as the game's own ship pictures show it
+
+# The game's light, as the stock pictures in images/ships show it. The shapes are the game's code (Visibility: what a light
+# sees, with the skirt that lights a wall half a tile deep). The shaders cannot be read, so their sums were found by
+# measuring 27 stock pictures of five ships against their ship files; drawn this way those come out within about 1 level in
+# 255 on average. For a light of radius R, a pixel at distance d gets
+#     1.5 x colour x alpha x (n.l) / (1 + 3 (d/R)^2),  with l from a light 0.5 R above the floor and n's z taken as 1,
+# and lights add as screens do: a + b (1 - a). No light, no picture: the game has no ambient light. Then the ambient
+# occlusion: 8 rings, each 0.0435 of a tile further out; the n-th darkens by the step up to the taller part there / n, at
+# most by 0.6, and the darkest counts. Lamp pictures are added last, their alpha counted twice.
+ANGLES = 7200                                         # a light's view, in twentieths of a degree
+SHOT = (800, 600)                                     # ScreenshotUtil.TakeScreenShot, from a view 1080 pixels high
+
+
+def crossing(p, q, c, s):
+    """How far along each ray (c, s) from the light the line p-q is."""
+    with np.errstate(divide="ignore", invalid="ignore"):
+        return ((q[1] - p[1]) * p[0] - (q[0] - p[0]) * p[1]) / ((q[1] - p[1]) * c - (q[0] - p[0]) * s)
+
+
+def seen_from(p, q):
+    """The rays that meet p-q, or None if the light is behind it (Visibility.AddOccluder: only faces turned to the light count)."""
+    a0, a1 = math.atan2(p[1], p[0]), math.atan2(q[1], q[0])
+    if a1 < a0:
+        a1 += 2 * math.pi
+    if a1 == a0 or a1 - a0 >= math.pi:
+        return None
+    step = 2 * math.pi / ANGLES
+    i0, i1 = math.ceil((a0 + math.pi) / step - 0.5), math.floor((a1 + math.pi) / step - 0.5)
+    return np.arange(i0, i1 + 1) % ANGLES if i1 >= i0 else None
+
+
+def light_reach(lx, ly, R, blocks):
+    """Visibility.LateUpdate: how far the light reaches along each ray, and the boxes (not walls) it lights whole."""
+    step = 2 * math.pi / ANGLES
+    th = -math.pi + (np.arange(ANGLES) + 0.5) * step
+    c, s = np.cos(th), np.sin(th)
+    ring = [np.array([math.cos(a), math.sin(a)]) * (R - 0.5) for a in (-math.pi + i * math.pi / 32 for i in range(65))]
+    faces = [(ring[i], ring[i + 1], 0.5, None) for i in range(64)]    # from, to, how deep its skirt is, whose it is
+    best, who = np.full(ANGLES, np.inf), np.zeros(ANGLES, int)
+
+    def add(n):
+        p, q = faces[n][:2]
+        rays = seen_from(p, q)
+        if rays is not None:
+            r = crossing(p, q, c[rays], s[rays])
+            near = r < best[rays] - 1e-7
+            best[rays[near]], who[rays[near]] = r[near], n
+    for n in range(64):
+        add(n)
+    for b, (bx, by, rx, ry, wall) in enumerate(blocks):
+        x, y = bx - lx, by - ly
+        if math.hypot(x, y) > R + 2 * max(rx, ry):
+            continue
+        tl, tr, br, bl = [np.array(v) for v in ((x - rx, y + ry), (x + rx, y + ry), (x + rx, y - ry), (x - rx, y - ry))]
+        for p, q in ((tl, tr), (tr, br), (br, bl), (bl, tl)):
+            faces.append((p, q, max(rx, ry) if wall else 0.0, b))
+            add(len(faces) - 1)
+    # what is seen, in turn, as edges; neighbours in one line are one edge
+    edges, whole = [], set()
+    cuts = np.concatenate([[0], np.flatnonzero(np.diff(who)) + 1, [ANGLES]])
+    for i0, i1 in zip(cuts[:-1], cuts[1:]):
+        p, q, deep, b = faces[who[i0]]
+        ends = []
+        for i, corner in ((i0, p), (i1, q)):
+            a = -math.pi + i * step
+            v = np.array([math.cos(a), math.sin(a)]) * crossing(p, q, math.cos(a), math.sin(a))
+            ends.append(corner if math.hypot(*(v - corner)) < 0.02 else v)
+        if b is not None and not blocks[b][4]:
+            whole.add(b)
+        if edges and edges[-1][2] == deep and math.hypot(*(edges[-1][1] - ends[0])) < 0.02:
+            u, w = ends[1] - edges[-1][0], edges[-1][1] - edges[-1][0]
+            if abs(u[0] * w[1] - u[1] * w[0]) < 0.01 * math.hypot(*u):
+                edges[-1][1] = ends[1]
+                continue
+        edges.append([ends[0], ends[1], deep])
+    # Visibility.EmitSkirt: each edge pushed back by its depth, corners closed up, breaks stretched towards the shadow's edge
+    back = []
+    for p, q, deep in edges:
+        d = (p - q) / max(math.hypot(*(p - q)), 1e-9)
+        o = np.array([-d[1], d[0]]) * deep
+        back.append([p + o, q + o])
+
+    def meet(a, b, c_, d_):
+        r, t = b - a, d_ - c_
+        den = r[0] * t[1] - r[1] * t[0]
+        return None if abs(den) < 1e-5 else ((c_ - a)[0] * t[1] - (c_ - a)[1] * t[0]) / den
+
+    def stretch(a, b, to):
+        t = meet(a, b, np.zeros(2), to)
+        return to.copy() if t is None else a + min(t, 1 + 0.5 / max(math.hypot(*(b - a)), 1e-9)) * (b - a)
+    for i in range(len(edges)):
+        j = (i + 1) % len(edges)
+        here, there = edges[i][1], edges[j][0]
+        if math.hypot(*(here - there)) < 0.02:
+            t = meet(back[i][0], back[i][1], back[j][0], back[j][1])
+            if t is not None:
+                back[i][1] = back[i][0] + t * (back[i][1] - back[i][0])
+                back[j][0] = back[i][1].copy()
+        else:
+            back[i][1] = stretch(back[i][0], back[i][1], here)
+            back[j][0] = stretch(back[j][1], back[j][0], there)
+    reach = np.full(ANGLES, 0.5)
+    for i in range(len(back)):
+        for p, q in ((back[i][0], back[i][1]), (back[i][1], back[(i + 1) % len(back)][0])):
+            rays = seen_from(p, q)
+            if rays is not None:
+                r = crossing(p, q, c[rays], s[rays])
+                reach[rays] = np.maximum(reach[rays], np.where(np.isfinite(r) & (r > 0), r, 0))
+    return reach, [blocks[b] for b in sorted(whole)]
+
+
+def shot_centre(tiles):
+    """ScreenshotUtil.GetCenteredPosition, quirks and all: the picture's middle and its zoom, from tiles in the game's order.
+    A room's picture may miss much of the room: it goes by two tiles picked on the way through the list, not by the bounds."""
+    a = b = None
+    for t in tiles:
+        if a is None:
+            a = t
+        elif b is None:
+            b = t
+        elif a[0] > t[0] or a[1] < t[1]:
+            a = t
+        elif b[0] < t[0] or b[1] > t[1]:
+            b = t
+    if a is None or b is None:
+        return 0.0, 0.0, 10.0
+    return (a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0, max(math.dist(a, b), 5.0)
+
+
+def screenshot(got, fr, centre):
+    """The picture ScreenshotUtil takes of these layers: centre is (x, y, orthographic size)."""
+    cx, cy, zoom = centre
+    ppt = 540.0 / zoom                                # pixels a tile
+    W, H = SHOT
+    X, Y = cx + (np.arange(W) + 0.5 - W / 2) / ppt, cy - (np.arange(H) + 0.5 - H / 2) / ppt
+
+    def pick(a, xs=X, ys=Y):
+        c, r = np.floor((xs - fr.ox) * T).astype(int), np.floor((fr.oy - ys) * T).astype(int)
+        ok_c, ok_r = (c >= 0) & (c < fr.W), (r >= 0) & (r < fr.H)
+        out = np.zeros((H, W) + a.shape[2:], np.float32)
+        out[np.ix_(ok_r, ok_c)] = a[np.ix_(r[ok_r], c[ok_c])]
+        return out
+    rgb, normal, glow, high = pick(got.rgb), pick(got.normal), pick(got.glow), pick(got.depth)
+    out = np.zeros((H, W, 3), np.float32)
+    for lx, ly, colour, alpha, R in got.lights:
+        cols, rows = np.flatnonzero(np.abs(X - lx) < R + 0.5), np.flatnonzero(np.abs(Y - ly) < R + 0.5)
+        if not len(cols) or not len(rows):
+            continue
+        at = np.ix_(rows, cols)
+        dx, dy = X[cols][None, :] - lx, Y[rows][:, None] - ly
+        d2 = dx * dx + dy * dy
+        reach, whole = light_reach(lx, ly, R, got.blocks)
+        ray = ((np.arctan2(*np.broadcast_arrays(dy, dx)) + math.pi) / (2 * math.pi) * ANGLES).astype(int) % ANGLES
+        lit = d2 <= reach[ray] ** 2
+        for bx, by, rx, ry, _ in whole:
+            lit |= (np.abs(X[cols] - bx) <= rx)[None, :] & (np.abs(Y[rows] - by) <= ry)[:, None]
+        if not lit.any():
+            continue
+        n = normal[at]
+        u2 = d2 / (R * R)
+        nl = np.clip((-dx / R * n[..., 0] - dy / R * n[..., 1] + 0.5) / np.sqrt(u2 + 0.25), 0, None)
+        add = np.clip((1.5 * alpha * lit * nl / (1 + 3 * u2))[..., None] * colour * rgb[at], 0, 1)
+        out[at] += add * (1 - out[at])
+    dark = np.zeros((H, W), np.float32)
+    for ring in range(1, 9):
+        for a in range(8):
+            r = 0.0435 * ring
+            up = pick(got.depth, X + r * math.cos(a * math.pi / 4), Y + r * math.sin(a * math.pi / 4)) - high
+            dark = np.maximum(dark, up / ring)
+    out = out * (1 - np.minimum(dark, 0.6))[..., None] + glow[..., :3] * glow[..., 3:4] ** 2
+    return Image.fromarray((np.clip(out, 0, 1) * 255 + 0.5).astype(np.uint8), "RGB")
 
 
 def grid_overlay(img, fr, opts):

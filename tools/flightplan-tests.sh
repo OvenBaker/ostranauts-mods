@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds and runs the checks of Torchship's nav modules that fly, Flight Plan and Cruise (a mod of their own until 0.28.0), outside the game. First its step timing, written plans and look ahead (no game needed). Then,
+# Builds and runs the checks of Torchship's nav modules that fly, Flight Plan and Cruise (a mod of their own until 0.29.0), outside the game. First its step timing, written plans and look ahead (no game needed). Then,
 # with GAME set and after ./build.sh, the same plan flown in play and through a skip by the game's own ship step with Ad
 # Aspera's orbit work, every hook fitted to the game's routines, and the module made from the game's own data; and Cruise flown
 # over the game's own Venus by the game's own ship step, lift and drag and Ship.Maneuver, with Ad Aspera's air.

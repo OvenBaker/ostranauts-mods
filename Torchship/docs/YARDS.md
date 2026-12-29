@@ -2,7 +2,7 @@
 
 Working notes for Torchship 0.22.0. A level of Cassini Spaceport at Titan with a berth of its own: dock there, buy hull parts and reactors at two counters, and fit them from a racking bay in the hall. An open deck lies under the ship. She lies at the end of a corridor or, to have her own airlock moved, out on the deck in the open berth. Loose hull walls pile in fives.
 
-Marks: **[code]** read in the game's code (decompiled 1.1.0.13). **[data]** read in the game's data. **[tested]** tested outside the game, on the game's own code and data. **[untested]** needs a running game.
+Marks: **[code]** read in the game's code (decompiled 1.1.0.13). **[data]** read in the game's data. **[tested]** tested outside the game, on the game's own code and data. **[run]** the same, by hand and not among the repo's tests. **[untested]** needs a running game.
 
 Test build. Not installed, untested in play. Every figure is a placeholder. The same build holds 0.21.0's work, which was never installed by itself: see `ACID.md`.
 
@@ -27,12 +27,17 @@ A level of Cassini Spaceport, as Titan Shipyards and the homes are, with the reg
 - **Getting in.** Ask Cassini for a dock. Its list has "Huygens Drydock corridor, $5,000" and "Huygens Drydock open berth, suits, $5,000" beside Cassini's own **[tested]**. Pick one and the drydock answers "..., please choose a docking port. We take ships up to Titanmax. The berth charge is $5,000, on top of Cassini's docking fees." For the open berth it first says: "You will be moored out on the deck, clear of the corridor. There is no air on the way in, so everyone needs a suit." **[tested]**. Once cleared, the DOCKING button is on Cassini's page and on the drydock's **[tested]**.
 - **The lift** runs between the drydock, Cassini and Titan Shipyards, and crew left on one find their own way to another **[tested]**.
 - **Computer ships** are never sent there, and the station nearest to it is always Cassini **[tested]**.
-- **What fits.** 127 of stock's 132 ships fit at the corridor. The CR-53b and four Vector3s run two tiles into the building. All 132 fit the open berth. Every side of a berthed hull can be reached on foot **[tested]**.
+- **What fits.** 127 of stock's 132 ships fit at the corridor. The CR-53b and four Vector3s run two tiles into the building. All 132 fit the open berth. Every side of a berthed hull can be reached on foot **[tested]**. Which of them it takes is the next point.
+- **How large a ship.** Each drydock takes ships up to the class of its deck, Titanmax here and Ceresmax at Crane Three, at the corridor and in the open berth alike. The author, 29 December 2026: "I think docks having nominal size limits makes gameplay sense. At some point, a small berth cannot handle an interplanetary supermax carrier." The class is the game's own: the columns times the rows of her grid, under 250 Small, 900 Medium, 1,600 Lunamax, 2,300 Ceresmax, 3,000 Titanmax, 3,700 Very Large, and Ultra Large from there **[tested]**. Of stock's 132 ships 116 are within Titanmax and 98 within Ceresmax **[data]**.
+  - A larger one is refused over the radio as soon as she picks the berth: "Negative ... Your ship is Very Large, too large for our berth. We take ships up to Titanmax." No port is offered, no clearance given and nothing charged **[tested]**. She hears that even where she would not fit anyway, since the game's own "does not fit" gives no reason.
+  - `Drydocks`, `BerthSizeLimits`, on as standard and read each time a ship asks, turns that off. The author: "My ships may be too big - an option to temporarily disable docking size limit would be helpful." With it off any ship that fits between the walls may berth; the game's own test of that stays **[tested]**.
+  - A ship that lies here already is never affected. Built out past the class she stays, loads from a save and is cleared to leave **[tested]**. To come back she has to fit the class.
+  - The stock ports, Tharsis Landing among them, are as they were **[tested]**.
 
 ## 3. Fees
 
 - **$5,000 berth charge,** once, when a ship docks with the player aboard. Its own line in the books: "Huygens Drydock: berth charge". The figure is `DockModel.BerthCharge`.
-- **Cassini's charges on top,** as at Cassini: about $170 to connect, then by the hour and the ship's size **[tested]**.
+- **Cassini's charges on top,** as at Cassini: about $170 to connect, then by the hour and the ship's size **[tested]**. The game counts those hours only in time skipped (section 15).
 - All of it is owed to Cassini's port, so any kiosk of theirs takes the money. Undocking is refused while it is unpaid, by the game's own rule **[tested]**.
 - Not charged again by a save and a load, nor to anybody who comes by the lift **[tested]**.
 - **The fuel kiosk** by the lift sells what Cassini's does, at Cassini's prices, on the same bill **[tested]**.
@@ -306,3 +311,174 @@ The level stays in the save as a record the game keeps for any ship. Our counter
 20. Do the racking, the zones' edges, the keep-clear strips and the signs read? Titan Shipyards itself is as it always was.
 21. Pick up a pile of five walls, drag it, put it down, and fit one from it: four are left.
 22. Look at any other supply kiosk over a few days: hoses and splitters are on sale.
+
+## 14. The transponder service, at every drydock
+
+**The author:** "I'd also consider allowing movement of your transponder. Harbour control can disable the security lock on it. There is a stiff fine for switching your transponder, and harbour control will deny departure requests if you have done so." The fine: "15000".
+
+In stock, taking a transponder out breaks it four times in five, and only the port authority can mend one **[data]**. So nobody refitting a ship can move it.
+
+- **Asking.** On the radio page where one asks to undock, a ship berthed at a drydock has one more line: "Request transponder release". Harbour control takes the lock off and notes her ID. It costs nothing **[tested]**.
+- **Then** hers comes out whole every time, by crew or player, and fits anywhere aboard **[tested]** for the coming out, **[code]** for the fitting. It keeps her ID. Another ship's, fitted there, still breaks by stock's chances **[code]**.
+- **Leaving.** She needs a whole one fitted, with her own ID. Without one she is refused and told so. Being switched off is the pilot's affair, as in stock **[code]**.
+- **Another ship's fitted** when she asks to leave: refused, and $15,000 on her bill with the port, once for each switch. She is cleared when it is paid and her own is back. A pilot with a free pass on docking fees still pays it **[tested]**.
+- **A clearance got before taking it out** is void at the clamps **[tested]**.
+- **Lost or broken.** "Buy new transponder" is offered whenever none of hers is fitted and whole. It is $29,000, the game's list price, on the bill, and it lies in Deliveries, already set to her ID. It is not sold while hers is lying about aboard, in the yard or in somebody's pocket. One sold to a counter counts as gone **[tested]**. So only an unpaid bill can hold a ship, as in stock.
+- **A ship that never asks** is treated as the game treats her, whatever she has fitted **[tested]**. Once she leaves, the lock is on again **[tested]**.
+
+The rule and the words are in `Torch/TransponderModel.cs`, the game side in `Torch/Game/Transponders.cs`. The marks are two conditions on the ship's own record, which the game saves **[code]**.
+
+To try in play: ask for the release, let a crew member take it out and fit it elsewhere, and leave. Do the two new lines fit the radio page, and does the button to take it out show no other warning?
+
+## 15. Crane Three Drydock, on the ground at Port Yangshan (in play since 0.26.0)
+
+A small civilian yard on Mars, a level of Port Yangshan (`MTRS|Drydock`), with a crew floor: two bedrooms of two bunks, each with a washroom of its own, a mess and a room with two terminals. The layout is the author's, the second they drew (RC2), approved 29 December 2026. It is `ships/mars-drydock.plan`; move nothing in it without asking. Asked on 29 December 2026 whether to install it with the game's own signs, a $3,500 berth charge and the jet prices below, the author said "Yes". So it is in play since 0.26.0. A yard still being drawn has `DockModel.InPlay` false and leaves nothing in anybody's game; the tests keep that true with this one standing in **[tested]**.
+
+"Crane Three Drydock" is the author's name for it for now, and stands in one place, `DockModel.Mars.Name`. The docking list says "Crane Three corridor" and "Crane Three open berth": with the whole name the two would read the same where that list runs to two columns.
+
+**The author:** "Smaller hull capacity, but comes with amenities like a pressurised station area with bunks, sinks, toilets for crews to use during the refit period." "It has a larger military yard, but this is a civilian one." "Choice is whether or not you dock with airlock mated or across vacuum. Main point of these bays is to build out your ship, let's not take away from that primary goal." Of the first layout: "Okay, RC1 looks good to me." Of the second, which replaced it the same day: "Tweaked the bathroom transition. Otherwise 100%". Of the equipment room, too hot in the first: "Why is the heater running non-stop? Link it to a thermostat." To the yard being a train stop from Tharsis Landing: "Yes." Of dollies: "No, you'd just steal the dolly. Bring your own or buy one."
+
+### Still open, the author's to settle
+
+- A food kiosk. No place is kept for one: a heater stands where the first layout left it.
+- Whether meals come with the berth charge.
+- Whether $250 an hour is right (Fees, below).
+- A style of its own for signs and counters. Until then both counters bear the game's own supply kiosk's name and sign, as the author approved.
+- Oxygen: nothing in the yard makes any (Air, below).
+- Whether to move the heater of a Huygens somebody has already been to (Heat, below).
+
+### Fees
+
+The author, on being told of the berth charge: "Yes, but how much does this berth charge per hour? It's a luxury berth, with overnight crew accommodation."
+
+- **$3,500 on docking,** as at Huygens (section 3), and **$250 an hour** (`DockModel.HourlyCharge`, our figure, not yet the author's). Huygens has no crew floor and no hourly charge of its own. A night of eight hours is $2,000, a day of 24 hours $6,000.
+- **Said before you commit,** in the docking list ("Crane Three corridor, $3,500+$250/h") and in the yard's answer: "The berth charge is $3,500 and $250 an hour, on top of Port Yangshan's docking fees." **[tested]**
+- **In the books** it is one of the game's own repeating lines, "Crane Three Drydock Facilities Fee (/hr): berth and crew quarters". The first hour falls due on docking, the next ones as the clock's hour turns. Each is owed to Port Yangshan, so the fuel kiosk takes it and she is held until it is paid **[tested]**.
+- **Every hour counts,** in play and in skipped time **[tested]**. The game's own dockage does not: it bills the first hour, and after that only the whole hours of a skip, never one that passes in play **[code, tested]**. That is left as it is.
+- **It stops** when she undocks. It also stops at the next hour if she has been sold, lost or destroyed where she lies. What fell due before stays owed. A save and a load, twice over, bill nothing again and start no second line, and neither does the game counting a docking twice **[tested]**. A refused ship never gets one **[tested]**.
+- **With the mod taken out** it would stop as she undocks all the same: the game ends an hourly charge by the words "Facilities Fee (/hr)", and they are in ours **[code]**.
+
+### The place
+
+- **The train.** The Transit Kiosk in the loading hall is a stop of Port Yangshan's train, reached from Tharsis Landing and from nowhere else **[tested]**. The yard stands on open ground, level with the port, so there is no lift to it. People in Heifei District take the lift to Tharsis Landing first. Crew left behind at Tharsis Landing or the yard find their way to the other **[tested]**. Crew left in Heifei District do not: the game looks one ride ahead only, between its own stops too **[code]**. Computer characters are kept off it, as at Huygens **[tested]**.
+- **Where riders arrive** is half on the wall, at 43,21 of the plan. It does no harm: the game starts a walk from the nearest floor **[code]**, and two of its own ports have a kiosk like that **[data]**.
+- **Able Spacer's parts.** The suit locker and the tool rack in the reception are Able Spacer's. Without that mod the game leaves them out and goes on **[code]**.
+- **Weight** is 0.373 g aboard and on the level, at the corridor and in the open berth **[tested]**. The game stops people and loose goods on tiles without floor from falling away only on a ship it calls grounded, and it does not call a docked one that. `Drydock.Grounded` does, for all ships joined to a yard on the ground **[tested]**.
+- **Hauling.** What a person carries or drags counts by weight, themselves and their suit included: about 268, 349 and 509 kg on Mars are the game's three steps, the last a crawl at a twentieth of the pace, not a stop **[code]**. A liquid helium tank is 1,500 kg, a reactor core piece 417, a pile of five Testudo walls 125 **[data]**.
+- **Air outside** is 0.61 kPa, or 0.75 with Ad Aspera's `RealHeights` **[tested]**. The game calls anything under 3.04 kPa airless, so suits, locks and doors work as in space, and oxygen extractors idle **[code]**.
+- **The ground** is the game's own regolith, 25 pieces edge to edge under the pad and round it. Crew walk on both, goods can be put down, hull can be ordered beside the ship and, her airlock out, ahead of her **[tested]**.
+- **Goods** bought at Port Yangshan, Heifei District or the yard can be sent to a ship berthed here **[tested]**. Deliveries has 56 free tiles, Trade-in 16.
+- **What fits:** 127 of stock's 132 ships at the corridor, the same five short as at Huygens; all 132 in the open berth **[tested]**. The pad is 71 tiles wide and 104 deep. It takes ships up to Ceresmax (section 2).
+- **Crew off duty** look for bunks, toilets, screens and seats on every ship joined to theirs, and find these from both berths **[tested]** for the finding. They go only if they have shore leave, which new hires do not, and from the open berth only in a suit **[code]**. For ordinary hunger the game looks aboard one's own ship alone, so the mess fridge is not used by itself **[code]**.
+
+### Heat
+
+How these figures were got: the station was laid out from its ship file outside the game, and the game's own rooms, vents, heaters, cooler, thermostats, scrubber, breathing and pressure check were run on it a second at a time, with Ad Aspera 0.23.0's own hooks at its standard settings. Two days of unbroken play, all doors shut, from 24 C. **[run]** below means that; it is not one of the repo's tests, and nobody has seen it in play.
+
+- **A heater obeys the thermostat it is linked to, and a thermostat reads the room it hangs in, no other [code, run].** So a heater in a small closed room, on a thermostat in a larger one that never gets warm, never stops. `tools/station-plan.py check` refuses a plan with a heater whose thermostat hangs in another room.
+- **People and equipment give no heat to a station's rooms [code].** What is left is the heaters, the cooler, the sun, and the hull losing heat.
+- **A full canister** of the kind in both equipment rooms bears 45,792 kPa there, which it passes at about 51 C. Then the game damages it until it bursts, with splinters.
+- Only time played there counts: skipped time does not cool a station, and each arrival sets the air back to 24 C, though not the walls **[code]**.
+
+| Crane Three after | Hall | Reception | Common area | Bedrooms | Their washrooms | Terminals | Equipment room |
+|---|---|---|---|---|---|---|---|
+| 6 hours | 23 C | 21 C | 23 C | 20 to 21 C | 20 C | 21 C | 21 C |
+| 1 day | 23 C | 21 C | 23 C | 17 to 19 C | 16 to 18 C | 21 C | 21 C |
+| 2 days | 23 C | 20 C | 23 C | 17 to 18 C | 16 to 17 C | 21 C | 21 C |
+
+- That is with no sun **[run]**. With the sun overhead for the whole two days every room stays between 22 and 25 C **[run]**.
+- Its canisters reach 41,535 kPa in the first case and 41,958 in the second, about 3,800 under what they bear **[run]**.
+- The hall's heater works a quarter of the time, the common area's two fifths, the cooler not at all **[run]**.
+- The equipment room takes its air and its warmth from the passage, through the vent beside its locked door. The vent stands on the door's end piece, not on a plain wall, and works there as anywhere **[run]**.
+- **The first layout** had its one heater in the equipment room. That room reached 103 C, both canisters burst after 7 hours, and the hall fell to -9 C in two days **[run]**.
+
+**Huygens.** As first made it has the same fault: its plant room's heater was on the thermostat in the hall. The room reaches 61 C and both canisters burst after 8.6 hours, while the hall holds 23 C on the heat that leaks out **[run]**. Since 0.26.2 the plan has that one heater out in the hall, in the corner by the plant room's door, on the same thermostat, as the author has it at Crane Three. The hall then holds 23 C, the plant room 20, the canisters 41,530 kPa, and the heater works 44% of the time **[run]**. (A thermostat of the plant room's own, with the heater left in there, saves the canisters but lets the hall fall to 5 C in two days **[run]**.) A Huygens nobody has been to gets this when a save is loaded (below); one that somebody has been to keeps its heater where it was, and nothing is built for that.
+
+### Plans in old saves
+
+A save keeps the parts a level was made from, visited or not, so a changed plan would never reach a save that already has the level. Since 0.26.2, once each time a save is loaded, a drydock nobody has ever been to gets today's plan: parts, links, rooms, zones and docking port. It stays the same ship to the game, with its registration, owner, orbit, radio and the ways there **[tested]**. The game builds a level from that record only when somebody first comes, so nothing has to be taken down **[code]**.
+
+It is left alone, whole, if any of these is so **[tested]**, each on its own:
+
+- the game has ever noted a visit, or has ever built it, or it stands built now;
+- the player is on it, or anybody or anything is, or a part of it has a saved state of its own;
+- a ship is docked there, by either one's record, or one has clearance to come;
+- its record is already the same as today's plan. So a second load changes nothing.
+
+### Air
+
+With the common area, reception and hall joined by vents the scrubber reaches all of them. **[run]**, over two days, doors shut:
+
+| Who | CO2 | Oxygen, from 22.0 kPa |
+|---|---|---|
+| Three, two in a bedroom and one in the common area | settles at 0.28 to 0.32 kPa | 21.3 after 12 hours, 20.9 after a day, 19.9 after two |
+| Eight in the common area, for a day | settles at 0.28 to 0.29 kPa | 21.0 after 8 hours, 19.4 after a day |
+
+- CO2 starts to do harm over 1.2 kPa, and oxygen falls short under 18 **[code]**. Three people use about 1 kPa of oxygen a day.
+- **Nothing makes new oxygen** but the locks, for themselves: the scrubber takes CO2 out and puts nothing back. Each arrival by train or ship sets every room back to fresh air **[code]**. Huygens is no different.
+- **The locks take nothing from the hall while their canisters last.** They fill from their own. But the pumps also run while the outer door is open, so the suit lock's nitrogen lasts about 20 to 28 trips out and back, and its oxygen 40 to 80. After that each trip takes about 8% of the hall's air. Huygens' locks are the same.
+
+### Terminals and charger
+
+- **The two terminals** have power and stay on **[run]**. The game offers there what it offers at a terminal aboard one's own ship: studying Software Engineering, two at a time, spicy media, and looking things up or breaking into records for a story that asks for it. Three stories want a terminal on one station or in one place, K-Leg among them, and do not offer themselves here. San Diego's shop terminals ask for a mark ours have not got **[data]**.
+- **The charger in the reception** takes eight suit batteries and fills them from the station's power: one near empty, 0.1 of 0.82 kWh, is half full after 10 minutes and 0.80 after an hour **[run]**.
+
+### What the counters sell
+
+No Nue Pro since the author's word of 29 December 2026: "Nue Pro's are not common gear." It is a rare find elsewhere (`AVAILABILITY.md`).
+
+Goods without a side, by makers Titan does not deal with: Obuya and Tsukuyo. Nothing of the ring reactor: see `RING.md`. Nothing by Great Gong, which stays at its own kiosk, nor by Halcyon-Reyes, Osei-Brandt or Langdon-Phillips. New goods cost what they cost at Huygens **[tested]**. The refit counter buys old equipment at an eighth of its worth.
+
+| Hull counter | Count | Paid for one |
+|---|---|---|
+| Wall, Testudo "55 Series" | 80 | $77 to $83 |
+| Floor, Testudo "96 Series" | 200 | $27 to $29 |
+| Conduit | 100 | $120 to $130 |
+| Four Minsheng "和平 Series" walls, each | 20 | $77 to $83 |
+| Seven Minsheng "Inheritance" floors, each | 20 | $83 to $89 |
+| Eight other Minsheng floors, each | 10 | $83 to $89 |
+| Four Minsheng "Coalition Dawn" floors, each | 5 | $83 to $89 |
+| Two Minsheng "Forest 森林" floors, each | 10 | $548 to $593 |
+| Door | 6 | $4,005 to $4,339 |
+| Access hatch | 2 | $803 to $869 |
+| Primary exterior airlock | 1 | $118,416 to $128,284 |
+| Secondary exterior airlock | 1 | $59,208 to $64,142 |
+| Window wall, two kinds, each | 10 | $495 to $536 |
+| Whipple framework | 20 | $132 to $143 |
+| Holden hull patch | 20 | $23 to $24 |
+| Temporary blister seal | 10 | $119 to $128 |
+| Air vent | 10 | $503 to $544 |
+| Auto air vent | 3 | $3,503 to $3,794 |
+| Power vent | 3 | $2,258 to $2,446 |
+| Air pump | 2 | $3,075 to $3,331 |
+| O2 alarm, CO2 alarm, thermostat, each | 2 | as at Huygens |
+| White ceiling light, white wall light, power switch, each | 10 | as at Huygens |
+| Signal box | 5 | $100 to $108 |
+| Dolly, Testudo SuperHandy | 2 | $5,022 to $5,441 |
+| Dolly, Testudo HyperHandy | 1 | $50,220 to $54,405 |
+
+Both dollies are the game's own, so they need no other mod. No trader in the game sells the HyperHandy **[data]**.
+
+| Refit counter | Count | Paid for one |
+|---|---|---|
+| Jiko jet | 8 | $6,000 to $6,500 |
+| Nue jet | 4 | $28,500 to $30,875 |
+| Heater Module | 2 | $15,000 to $16,250 |
+| Kiln heater | 2 | $16,500 to $17,875 |
+| Orochi heater | 1 | $63,000 to $68,250 |
+| Kang intake | 4 | $2,538 to $2,750 |
+| Miura Hydra intake | 1 | $48,399 to $52,432 |
+| Nitrogen canister | 4 | $615 to $666 |
+| Nitrogen tanks 1x2 and 1x3, each | 2 | as at Huygens |
+| Nitrogen tanks 2x2, 3x5 and 4x4, each | 1 | as at Huygens |
+| Cross coupler, bar coupler, three blue hoses, each | 4 | as at Huygens |
+| Splitter, switching connector, pressure valve, each | 2 | as at Huygens |
+| Wall coolers, small, standard and large | 2, 4, 2 | as at Huygens |
+| Radiators, 450 K, 3, 5 and 7 wide | 2, 4, 2 | as at Huygens |
+| Radiators, 550 K, each width | 1 | as at Huygens |
+| Radiator pump | 4 | $1,500 to $1,625 |
+| Ship battery | 2 | $3,935 to $4,262 |
+| Conduit | 40 | $120 to $130 |
+| Power switch | 4 | $100 to $108 |
+
+`RING.md` has the ring's parts sold at Tharsis Landing's faction kiosk only, by the author's word of 28 December 2026. The spares and the deuterium tank here follow the list drawn up for this yard; one of the two has to give.

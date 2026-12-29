@@ -14,7 +14,7 @@ BepInEx 5 / Harmony mods for Ostranauts, written by BadMojo. This file is the st
 - Commit as BadMojo, with no Claude marks of any kind (no `Co-Authored-By`, no session lines), whatever any tool suggests:
   `git -c user.name=BadMojo -c user.email=5769257+OvenBaker@users.noreply.github.com commit -m "..."`
 - Never force-push. Commit only the files you changed.
-- Nothing from the game (its DLLs, decompiles, data files) goes into this repo: it is public, MIT-licensed, and the game is not ours.
+- Nothing from the game (its DLLs, decompiles, data files) goes into this repo: it is public, MIT-licensed, and the game is not ours. Its art files do not either, whole or cut out. Composited, lit pictures of a ship, like the game's own ship photographs, are fine (the author, 29 December 2026).
 
 ## Building, installing, testing
 
@@ -30,6 +30,7 @@ BepInEx 5 / Harmony mods for Ostranauts, written by BadMojo. This file is the st
   - Show the author the shape and footprint of any new part before building it, unless they have already ruled on it.
 - `tools/compat-check.sh` compares every hook against another build of the game; run it on every game update.
 - `GAME=... tools/studio-render.py` draws a ship, one room, a test scene (a stock room with new parts placed in it, from a mod's own data files and pictures) or one item's contact sheet to PNG, without the game. Placement, layers and wall and conduit joins follow the game's code; lighting is approximate. `--help` gives the usage and the scene format.
+- `GAME=... tools/refit-pictures.py make` draws the pictures ship brokers show of Torchship's refits, into `Torchship/res`. Run it after changing a refit, or the art of a part one has: until then `torchship-tests.sh` fails.
 - `GAME=... tools/station-plan.py check Torchship/ships/huygens-drydock.plan` lays out a station of ours from its readable plan and checks it by the game's rules (placing, rooms, power, reach, light, every stock ship at the berth, the walk round its hull); `build` writes the game's ship file and the open deck's, and `picture` draws it with a ship docked. Change the plan, not those files.
 - Logs, all in the game folder unless noted: `BepInEx/LogOutput.log` (every mod reports what it fitted and what failed: search "unavailable", "failed", "Could not"), `BepInEx/Torchship-trace.log`, `BepInEx/AdAsperaLog.jsonl`, and the game's own `Player.log` in `%USERPROFILE%\AppData\LocalLow\Blue Bottle Games\Ostranauts\`. Settings: `BepInEx/config/com.badmojo.ostranauts.<mod>.cfg`.
 

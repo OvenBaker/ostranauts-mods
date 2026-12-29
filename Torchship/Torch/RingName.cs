@@ -9,7 +9,7 @@ namespace Torchship
     /// </summary>
     internal static class RingName
     {
-        internal const string Maker = "Valadares", Home = "Tharsis Landing";
+        internal const string Maker = "Valadares", Home = "the Labyrinth";
         internal const string Full = Maker + " Ring Reactor", Part = "Ring";
         internal const string Ring = Full, Section = Part + " Section", Pump = Part + " Circulation Pump", Bank = Part + " Field Bank", Meter = Part + " Metering Block";
     }

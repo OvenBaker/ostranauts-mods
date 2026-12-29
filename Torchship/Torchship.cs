@@ -23,7 +23,7 @@ namespace Torchship
     /// and (0.15.0) the electrojets, the stock Chimera among them. The two-panel nav console (0.9.0)
     /// and the tandem one, with two seats (0.10.0), are made the same way, from the stock console. The Air Data module
     /// (0.23.0, until then in Flight Plan) is a nav console module that shows the air the scoop works in; Approach
-    /// View (0.27.0) one that draws the way to the target; Flight Plan and Cruise (0.28.0, until then a mod of their own) fly.
+    /// View (0.27.0) one that draws the way to the target; Flight Plan and Cruise (0.29.0, until then a mod of their own) fly.
     ///
     /// It needs Ad Aspera Per Ostra (the author, 22 Dec 2026: "AdAspera is a dependency"): its tanks' weights are set
     /// beside those Ad Aspera gives the stock gas vessels, and its wall coolers and hull radiators (stage B) are run by
@@ -36,7 +36,7 @@ namespace Torchship
     {
         public const string Guid = "com.badmojo.ostranauts.torchship";
         public const string Title = "Torchship";
-        public const string Version = "0.28.0";
+        public const string Version = "0.29.0";
 
         internal const string NavModules = "Torchship.NavMods";       // the namespace of the nav modules that were Flight Plan's
 
@@ -44,7 +44,7 @@ namespace Torchship
         internal static ConfigEntry<bool> TraceTorch, NewTorch, TorchPanelOn, TorchLiner, TorchRates, TorchNoWake;
         internal static ConfigEntry<float> TorchIdle, TorchThrust, TorchTopG, TubeGlow;
         internal static ConfigEntry<string> LimiterList;
-        internal static ConfigEntry<bool> FuelPrices, WreckHelium, TwoPanel, Tandem, Wide;
+        internal static ConfigEntry<bool> FuelPrices, WreckHelium, TwoPanel, Tandem, Wide, BerthLimits;
         internal static ConfigEntry<int> WideSize;
         internal static ConfigEntry<float> PriceHe3, PriceHeavyWater, PricePeroxide, PriceDeuterium, SealedOdds, VentedMost, SealedLeast, FuelBuyback;
         internal static ConfigEntry<bool> PilotEntry, PilotAvoid;
@@ -125,6 +125,9 @@ namespace Torchship
             WideSize = Config.Bind("Console", "WideModuleSize", ConsoleModel.Kinds[2].Drawn, new ConfigDescription(
                 "The size modules are drawn at on the Zhuangzi Wide Nav Console, in percent: 80, 90 or 100. Raise it if 80 is hard to read on your screen. The larger they are, the fewer fit. Its modules are arranged again to suit when the console is next opened, and any with no room go to the edit tray.",
                 new AcceptableValueList<int>(ConsoleModel.Sizes)));
+
+            BerthLimits = Flag("Drydocks", "BerthSizeLimits", true,
+                "A drydock refuses a ship of a larger class than it is built for: " + DockModel.Huygens.Name + " takes ships up to Titanmax, " + DockModel.Mars.Name + " up to Ceresmax. Off = any ship that fits between the walls may berth. A ship already berthed is never affected. Takes effect at once.");
 
             PilotEntry = Flag("Pilot", "EntryPoints", true,
                 "With a qualified pilot at the nav console (Spaceship Operations), a torch ship's nav map shows an entry point straight above every station that lies inside a planet's air, outside the no-wake zones: plot to it, arrive at rest above the station, and drop in from there. Without a pilot it is not shown.");

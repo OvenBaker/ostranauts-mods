@@ -12,7 +12,7 @@ namespace Torchship
     /// <summary>
     /// The open deck under the berth (DeckModel; docs/YARDS.md). It is a picture on the ship's layer of backgrounds, where stock's
     /// landing pads have their ground, and no floor: nothing of it is on any tile, so ships dock over it and hull is built out over
-    /// it as over empty space. Crew walk the level's own bare tiles above it.
+    /// it as over empty space. On a planet the planet's own ground lies under and around it. Crew walk the level's own bare tiles above it.
     ///
     /// It is laid each time the level is spawned whole and is never saved. The game saves a background's first place, but turns and moves
     /// the whole level to meet a ship and saves its parts where that leaves them; a deck from the save would lie off by as much.
@@ -25,10 +25,10 @@ namespace Torchship
     internal static class DrydockDeck
     {
         private const string Blank = "Blank", Plain = "AABarTechnoLowPass";      // stock's empty picture, and a part that is nothing but one
-        internal static DeckModel Plan;
 
-        /// <summary>The deck as it lies now, if the level is there.</summary>
+        /// <summary>The deck as it lies now, if a drydock's level is there. Never two: no port has two, and only what is docked to the player's place is spawned whole.</summary>
         private static Ship level;
+        private static DeckModel plan;
         private static Transform laid;
         private static readonly List<Item> lamps = new List<Item>();
         private static float next;
@@ -37,16 +37,20 @@ namespace Torchship
 
         internal static void Define()
         {
-            using (Stream s = typeof(DrydockDeck).Assembly.GetManifestResourceStream(DeckModel.Resource))
-            using (StreamReader r = new StreamReader(s, Encoding.UTF8))
-                Plan = new DeckModel(r.ReadToEnd());
             JsonItemDef blank = DataHandler.dictItemDefs[Blank];
-            JsonItemDef deck = Family.Copy(blank);
-            deck.strName = deck.strImg = DeckModel.Deck; deck.strImgNorm = DeckModel.Norm;
-            deck.fZScale = 0.001f;        // as stock's ground: under every floor
-            deck.nCols = Plan.Wide;
-            deck.aSocketAdds = Enumerable.Repeat(Blank, Plan.Wide * Plan.High).ToArray();
-            deck.aSocketReqs = deck.aSocketForbids = new string[0];
+            foreach (DockModel dock in DockModel.Ready)
+            {
+                using (Stream s = typeof(DrydockDeck).Assembly.GetManifestResourceStream(dock.DeckFile))
+                using (StreamReader r = new StreamReader(s, Encoding.UTF8))
+                    dock.Plan = new DeckModel(r.ReadToEnd());
+                JsonItemDef deck = Family.Copy(blank);
+                deck.strName = deck.strImg = dock.Deck; deck.strImgNorm = dock.Deck + "n";
+                deck.fZScale = dock.Plan.Ground == null ? 0.001f : 0.002f;        // under every floor, as stock's ground is; and over that ground where there is some
+                deck.nCols = dock.Plan.Wide;
+                deck.aSocketAdds = Enumerable.Repeat(Blank, dock.Plan.Wide * dock.Plan.High).ToArray();
+                deck.aSocketReqs = deck.aSocketForbids = new string[0];
+                DataHandler.dictItemDefs[dock.Deck] = deck;
+            }
             JsonItemDef lamp = Family.Copy(blank);
             lamp.strName = DeckModel.Lamp;
             lamp.aLights = new[] { DeckModel.Light };
@@ -59,9 +63,8 @@ namespace Torchship
             DataHandler.dictItemDefs[DeckModel.Bridge] = section;
             Real(DeckModel.BridgeWall, "ItmWall1x1");
             Real(DeckModel.BridgeFloor, "ItmFloorGrate01");
-            DataHandler.dictItemDefs[DeckModel.Deck] = deck;
             DataHandler.dictItemDefs[DeckModel.Lamp] = lamp;
-            foreach (string name in new[] { DeckModel.Deck, DeckModel.Lamp, DeckModel.Corner, DeckModel.Bridge })
+            foreach (string name in new[] { DeckModel.Lamp, DeckModel.Corner, DeckModel.Bridge }.Concat(DockModel.Ready.Select(d => d.Deck)))
             {
                 JsonCondOwner co = Family.Copy(DataHandler.dictCOs[Plain]);
                 co.strName = name; co.strNameShort = co.strNameFriendly = "Deck"; co.strAudioEmitter = null;
@@ -89,17 +92,19 @@ namespace Torchship
 
         // ---------------------------------------------------------------- the picture
 
-        /// <summary>The deck's picture, or its relief, put together from the game's floor plates; null for any other name. A mod that redraws the plates redraws the deck.</summary>
+        /// <summary>A deck's picture, or its relief, put together from the game's floor plates; null for any other name. A mod that redraws the plates redraws the deck.</summary>
         internal static Texture2D Picture(string asked, bool norm)
         {
-            if (Plan == null || asked != (norm ? DeckModel.Norm : DeckModel.Deck) + ".png") return null;
+            DockModel dock = Array.Find(DockModel.All, d => d.Plan != null && asked == d.Deck + (norm ? "n.png" : ".png"));
+            if (dock == null) return null;
+            DeckModel plan = dock.Plan;
             Dictionary<string, KeyValuePair<int, byte[]>> read = new Dictionary<string, KeyValuePair<int, byte[]>>(StringComparer.Ordinal);
-            byte[] raw = Plan.Compose(name =>
+            byte[] raw = plan.Compose(name =>
             {
                 KeyValuePair<int, byte[]> had;
                 return read.TryGetValue(name, out had) ? had : read[name] = Pixels(name);
             }, norm);
-            int w = Plan.Wide * DeckModel.Px, h = Plan.High * DeckModel.Px;
+            int w = plan.Wide * DeckModel.Px, h = plan.High * DeckModel.Px;
             Color32[] px = new Color32[w * h];
             for (int i = 0; i < px.Length; i++) { int at = 4 * ((h - 1 - i / w) * w + i % w); px[i] = new Color32(raw[at], raw[at + 1], raw[at + 2], raw[at + 3]); }       // the engine counts rows from the bottom
             Texture2D tex = new Texture2D(w, h, TextureFormat.ARGB32, false) { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
@@ -137,7 +142,7 @@ namespace Torchship
         {
             private static void Postfix(Ship __instance)
             {
-                try { if (Drydock.Here(__instance) && __instance.LoadState > Ship.Loaded.Shallow && CrewSim.system.GetShipByRegID(DockModel.Id) == __instance) { OpenBerth.Sweep(__instance); Lay(__instance); } }
+                try { if (Drydock.Here(__instance) && __instance.LoadState > Ship.Loaded.Shallow && CrewSim.system.GetShipByRegID(__instance.strRegID) == __instance) { OpenBerth.Sweep(__instance); Lay(__instance); } }
                 catch (Exception e) { Report.Once("The drydock's deck could not be laid", e); }
             }
         }
@@ -145,29 +150,31 @@ namespace Torchship
         private static JsonItem Port(JsonItem[] items) { return items.First(i => i.strName.StartsWith("ItmDockSys", StringComparison.Ordinal)); }
 
         /// <summary>How many quarters clockwise the level has been turned from its plan, by how its docking port stands.</summary>
-        private static int Turned(double rotation) { return DeckModel.Quarters((int)Math.Round((Port(DataHandler.dictShips[DockModel.File].aItems).fRotation - rotation) / 90.0)); }
+        private static int Turned(DockModel dock, double rotation) { return DeckModel.Quarters((int)Math.Round((Port(DataHandler.dictShips[dock.File].aItems).fRotation - rotation) / 90.0)); }
 
         /// <summary>Where a column and a row of the plan lie, with the docking port at x, y.</summary>
-        private static double[] Placed(double col, double row, int turned, double x, double y)
+        private static double[] Placed(DockModel dock, double col, double row, int turned, double x, double y)
         {
-            JsonShip file = DataHandler.dictShips[DockModel.File];
+            JsonShip file = DataHandler.dictShips[dock.File];
             JsonItem port = Port(file.aItems);
             return DeckModel.Placed(file.vShipPos.x + col - port.fX, file.vShipPos.y - row - port.fY, turned, x, y);
         }
 
-        private static double MidCol { get { return Plan.Left + (Plan.Wide - 1) / 2.0; } }
-        private static double MidRow { get { return Plan.Top + (Plan.High - 1) / 2.0; } }
+        private static double MidCol(DeckModel plan) { return plan.Left + (plan.Wide - 1) / 2.0; }
+        private static double MidRow(DeckModel plan) { return plan.Top + (plan.High - 1) / 2.0; }
 
         private static void Lay(Ship ship)
         {
-            if (Plan == null || ship == level && laid != null) return;
+            DockModel dock = Drydock.At(ship);
+            if (dock.Plan == null || ship == level && laid != null) return;
             Transform stands = ship.aDocksys.First().tf;
-            int turned = Turned(stands.rotation.eulerAngles.z);
+            int turned = Turned(dock, stands.rotation.eulerAngles.z);
             level = ship;
+            plan = dock.Plan;
             lamps.Clear();
             Func<string, double, double, Item> put = (name, c, r) =>
             {
-                double[] at = Placed(c, r, turned, stands.position.x, stands.position.y);
+                double[] at = Placed(dock, c, r, turned, stands.position.x, stands.position.y);
                 Item item = DataHandler.GetBackground(name);
                 item.TF.position = new Vector3((float)at[0], (float)at[1], item.TF.position.z);
                 item.TF.rotation = Quaternion.Euler(0f, 0f, -90f * turned);
@@ -177,14 +184,15 @@ namespace Torchship
                 if (box != null) box.center += new Vector3(0f, 0f, 125f);        // out of the mouse's way, as the game puts its own
                 return item;
             };
-            laid = put(DeckModel.Deck, MidCol, MidRow).TF;
-            foreach (int[] at in Plan.Lamps) lamps.Add(put(DeckModel.Lamp, at[0], at[1]));
-            int sections = Plan.BridgeLong / DeckModel.Section;
+            foreach (double[] at in plan.Spread()) put(plan.Ground, MidCol(plan) + at[0], MidRow(plan) + at[1]);
+            laid = put(dock.Deck, MidCol(plan), MidRow(plan)).TF;
+            foreach (int[] at in plan.Lamps) lamps.Add(put(DeckModel.Lamp, at[0], at[1]));
+            int sections = plan.BridgeLong / DeckModel.Section;
             for (int i = 0; i < sections; i++)
             {
-                double row = Plan.BridgeRow - 0.5 + DeckModel.Section * (i + 0.5);
-                put(DeckModel.Bridge, Plan.BridgeCol, row);
-                if (i == 0 || i == sections - 1) put(DeckModel.Lamp, Plan.BridgeCol, row);        // always lit: no ship lies over it
+                double row = plan.BridgeRow - 0.5 + DeckModel.Section * (i + 0.5);
+                put(DeckModel.Bridge, plan.BridgeCol, row);
+                if (i == 0 || i == sections - 1) put(DeckModel.Lamp, plan.BridgeCol, row);        // always lit: no ship lies over it
             }
             next = 0f;
         }
@@ -210,7 +218,7 @@ namespace Torchship
         }
 
         /// <summary>Whether this place is on the deck, however the level has been turned since.</summary>
-        private static bool On(Vector3 at) { return laid != null && Plan.On(at.x, at.y, laid.position.x, laid.position.y, (int)Math.Round(laid.rotation.eulerAngles.z / 90.0)); }
+        private static bool On(Vector3 at) { return laid != null && plan.On(at.x, at.y, laid.position.x, laid.position.y, (int)Math.Round(laid.rotation.eulerAngles.z / 90.0)); }
 
         /// <summary>
         /// Whether goods or people are out on the deck. The game counts them when it looks whether a ship fits a berth, and refuses
@@ -218,16 +226,18 @@ namespace Torchship
         /// </summary>
         internal static bool Littered(Ship ship)
         {
-            if (Plan == null || !Drydock.Here(ship)) return false;
+            DockModel dock = Drydock.At(ship);
+            if (dock == null || dock.Plan == null) return false;
+            DeckModel on = dock.Plan;
             bool whole = ship.LoadState > Ship.Loaded.Shallow;
             JsonItem saved = whole ? null : Port(ship.json.aItems);
             Transform stands = whole ? ship.aDocksys.First().tf : null;
-            int turned = Turned(whole ? stands.rotation.eulerAngles.z : saved.fRotation);
-            double[] mid = Placed(MidCol, MidRow, turned, whole ? stands.position.x : saved.fX, whole ? stands.position.y : saved.fY);
-            if (whole) return ship.GetMappedCos().Values.Any(co => co != null && co.objCOParent == null && !co.HasCond("IsInstalled") && !co.HasCond("IsSystem") && Plan.On(co.tf.position.x, co.tf.position.y, mid[0], mid[1], turned));
+            int turned = Turned(dock, whole ? stands.rotation.eulerAngles.z : saved.fRotation);
+            double[] mid = Placed(dock, MidCol(on), MidRow(on), turned, whole ? stands.position.x : saved.fX, whole ? stands.position.y : saved.fY);
+            if (whole) return ship.GetMappedCos().Values.Any(co => co != null && co.objCOParent == null && !co.HasCond("IsInstalled") && !co.HasCond("IsSystem") && on.On(co.tf.position.x, co.tf.position.y, mid[0], mid[1], turned));
             return ship.json.aItems.Any(i =>
             {
-                if (i.strParentID != null || !Plan.On(i.fX, i.fY, mid[0], mid[1], turned)) return false;
+                if (i.strParentID != null || !on.On(i.fX, i.fY, mid[0], mid[1], turned)) return false;
                 DataCO co = DataHandler.GetDataCO(i.strName);
                 return co != null && !co.HasCond("IsInstalled") && !co.HasCond("IsSystem");
             });
