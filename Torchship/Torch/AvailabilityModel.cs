@@ -76,7 +76,7 @@ namespace Torchship
     internal sealed class StockLine
     {
         internal readonly Shop Shop;
-        /// <summary>Whose line it is, so each family adds its own: tanks, fittings, pump, hoses, coolant, peroxide, sleeve, console, tandem, wide, scoop, rail, oxygen, extractor, airdata.</summary>
+        /// <summary>Whose line it is, so each family adds its own: tanks, fittings, pump, hoses, coolant, peroxide, sleeve, console, tandem, wide, scoop, rail, oxygen, extractor, airdata, approach.</summary>
         internal readonly string Of;
         internal readonly string Line;
         internal StockLine(Shop shop, string of, string line) { Shop = shop; Of = of; Line = line; }
@@ -257,6 +257,8 @@ namespace Torchship
             // counter, its maker's, and not at Kang's (the author: a maker's counter "won't be selling a competitors gear").
             add(Shop.NavModules, "airdata", "ItmNavModAirData=" + Chance(Everyday) + "x1");
             add(Shop.Polaris, "airdata", "ItmNavModAirData=" + Chance(Everyday) + "x1");
+            // Zhuangzi's, so not at Polaris's counter.
+            add(Shop.NavModules, "approach", "ItmNavModApproachView=" + Chance(Ordinary) + "x1");
 
             // The rail reactor's parts, only where the maker's railgun is sold, never at the Sulaiman counter (the author: "Their
             // reactor counter won't be selling a competitors gear"). Each has a line of its own: a whole one is too much for one

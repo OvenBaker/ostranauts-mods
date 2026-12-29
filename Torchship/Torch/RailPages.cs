@@ -40,7 +40,7 @@ namespace Torchship
         }
 
         /// <summary>align: -1 from the left, 0 about the middle, 1 to the right.</summary>
-        public void Text(string s, double x, double y, double size = 14.0, int align = -1, double level = 1.0)
+        public void Text(string s, double x, double y, double size = 14.0, int align = -1, double level = 1.0, double width = 0.0)
         {
             double u = size * 0.12, step = u * 5.7, len = s.Length * step - u * 1.7, at = align < 0 ? x : (align > 0 ? x - len : x - len / 2.0);
             foreach (char c in s)
@@ -49,7 +49,7 @@ namespace Torchship
                 if (Glyphs.TryGetValue(char.ToUpperInvariant(c), out glyph))
                     foreach (string st in glyph.Split(','))
                         for (int i = 2; i + 1 < st.Length; i += 2)
-                            L(at + (st[i - 2] - '0') * u, y - (st[i - 1] - '0') * u, at + (st[i] - '0') * u, y - (st[i + 1] - '0') * u, size > 20.0 ? 1.9 : 1.45, level);
+                            L(at + (st[i - 2] - '0') * u, y - (st[i - 1] - '0') * u, at + (st[i] - '0') * u, y - (st[i + 1] - '0') * u, width > 0.0 ? width : size > 20.0 ? 1.9 : 1.45, level);
                 at += step;
             }
         }
@@ -66,6 +66,7 @@ namespace Torchship
             { '0', "100105163645413010" }, { '1', "152620,1030" }, { '2', "05163645440040" }, { '3', "05163645443313,334241301001" }, { '4', "30360242" }, { '5', "460603334241301001" },
             { '6', "4536160501103041423303" }, { '7', "064610" }, { '8', "13040516364544331302011030414233" }, { '9', "0110304145361605041343" },
             { '/', "0046" }, { '.', "2021" }, { ':', "2122,2425" }, { '-', "0343" }, { '+', "0343,2125" }, { '%', "0046,0506161505,3031414030" },
+            { '?', "05163645442322,2021" }, { '\u00b0', "1636341416" },
         };
     }
 

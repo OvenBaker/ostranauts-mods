@@ -20,7 +20,7 @@ using SolarSystem;
 using Torchship;
 using UnityEngine;
 
-internal static class AirDataTests
+internal static partial class AirDataTests
 {
     private const BindingFlags Any = BindingFlags.Static | BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
     private const double Au = AirDataModel.KmPerAu, Metre = 1.0 / AirDataModel.MetresPerAu, Epoch = 65627498854.0278;
@@ -631,6 +631,7 @@ internal static class AirDataTests
         Bodies();
         Places();
         Board(args[0]);
+        Approach(args[0]);
         Console.WriteLine(bad == 0 ? ran + " checks, all good" : bad + " of " + ran + " FAILED");
         return bad == 0 ? 0 : 1;
     }
