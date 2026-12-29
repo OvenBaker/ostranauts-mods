@@ -49,19 +49,27 @@ internal static partial class YardsRun
 
     private static void Ground()
     {
-        Console.WriteLine("N. The yard on the ground at Port Yangshan (the game's own weight, air, docking, replies and lift)");
+        Console.WriteLine("N. The yard on the ground at Port Yangshan (the game's own weight, air, docking, replies and trains)");
         Type model = torch.GetType("Torchship.DockModel", true), yard_ = torch.GetType("Torchship.Drydock", true), berth = torch.GetType("Torchship.OpenBerth", true), deckOf = torch.GetType("Torchship.DrydockDeck", true);
         object mars = model.GetField("Mars", Any).GetValue(null);
-        Check("not in play, it leaves nothing in the game's lists: no level, no deck, no lift stop", !DataHandler.dictShips.ContainsKey("Station_TsMars") && !DataHandler.dictCOs.ContainsKey("ItmTsDeckMars") && !DataHandler.dictItemDefs.ContainsKey("ItmTsDeckMars") && !DataHandler.dictTransit.ContainsKey("MTRS|"));
+        bool inPlay = (bool)model.GetField("InPlay", Any).GetValue(mars);
+        string[] ours = { "ItmTsKioskHull", "ItmTsKioskRefit" }, lists = { "ItmTsYardHull", "ItmTsYardRefit" };
+        Check("not in play, it leaves nothing in the game's lists: no level, no deck, no stop, no counter", inPlay || !DataHandler.dictShips.ContainsKey("Station_TsMars") && !DataHandler.dictCOs.ContainsKey("ItmTsDeckMars") && !DataHandler.dictItemDefs.ContainsKey("ItmTsDeckMars") && !DataHandler.dictTransit.ContainsKey("MTRS|")
+            && !ours.Any(DataHandler.dictCOOverlays.ContainsKey) && !lists.Any(DataHandler.dictLoot.ContainsKey) && !DataHandler.dictGUIPropMaps.ContainsKey("TraderTsYardHull"));
         WatchTests.Set(mars, "InPlay", true);
+        torch.GetType("Torchship.Yards", true).GetMethod("Define", Any).Invoke(null, null);
         yard_.GetMethod("Define", Any).Invoke(null, null);
         Id = "MTRS|Drydock"; File = "Station_TsMars";
         real = true;
         JsonShip js = DataHandler.dictShips[File];
         List<string> unknown = js.aItems.Where(i => i.strName != "Compartment" && Base(i.strName) == null).Select(i => i.strName).Distinct().ToList();
-        Check("its ship file is read by the game's own reader, and every part in it is one the game or the mod has but the two counters, which are not made yet", js.aItems.Length > 1000 && js.aZones.Length == 3 && unknown.OrderBy(x => x).SequenceEqual(new[] { "ItmTsKioskHull", "ItmTsKioskRefit" }), List(unknown));
+        // The suit locker and the tool rack are Able Spacer's, which is not in this stand-in game. A game without it leaves them out (Ship.CreatePart).
+        string[] spacer = { "ItmAsEvaLocker01", "ItmAsToolRack01" };
+        Check("its ship file is read by the game's own reader, and every part in it is one the game or the mod has, or one of Able Spacer's two", js.aItems.Length > 1000 && js.aZones.Length == 3 && unknown.OrderBy(x => x).SequenceEqual(spacer), List(unknown));
         Func<string, int> of = k => js.aItems.Count(i => i.strName == k);
-        Check("eight bunks, four toilets, four sinks, a fridge, hot food, coffee and a locker for each bunk", of("ItmBed01") == 8 && of("ItmToilet01") == 4 && of("ItmSink01Station") == 4 && of("ItmFridge01") == 1 && of("ItmKioskOKLGFoodCart01") == 1 && of("ItmVendingMachineCoffee") == 1 && of("ItmStorageBin2x101") == 8);
+        Check("eight bunks, four toilets, four sinks, a fridge, coffee and a locker for each bunk", of("ItmBed01") == 8 && of("ItmToilet01") == 4 && of("ItmSink01Station") == 4 && of("ItmFridge01") == 1 && of("ItmVendingMachineCoffee") == 1 && of("ItmStorageBin2x101") == 8);
+        Check("one kiosk for the trains, none for the lifts, and one of each counter", js.aItems.Count(i => i.strName.StartsWith("ItmKioskTransit", StringComparison.Ordinal)) == 1 && of("ItmKioskTransit02") == 1 && ours.All(k => of(k) == 1));
+        Stocked(ours, lists);
 
         // The sky of a new game, and the port where the game puts it: on Mars, at its radius.
         Dictionary<string, JsonStarSystemSave> skies = new Dictionary<string, JsonStarSystemSave>();
@@ -86,7 +94,7 @@ internal static partial class YardsRun
         // As Drydock.Open makes it.
         dock.Classification = Ship.TypeClassification.GroundStation; dock.objSS.bGrounded = true;
 
-        // The lift, the port's page and its bill.
+        // The train, the port's page and its bill.
         WatchTests.Set(player, "_objShip", hers); mine = hers;
         AccessTools.Field(typeof(CrewSim), "aLoadedShips").SetValue(null, new List<Ship> { hers, dock });
         Func<string, string, List<string>> stops = (id, kind) =>
@@ -96,10 +104,22 @@ internal static partial class YardsRun
         };
         string train = DataHandler.dictShips["Station_MTRS"].aItems.Select(i => i.strName).Distinct().First(n => n.StartsWith("ItmKioskTransit", StringComparison.Ordinal) && !DataHandler.GetCondTrigger("TIsTransitLift").Triggered(Thing(n)));
         string up = DataHandler.dictShips["Station_MTRS"].aItems.Select(i => i.strName).Distinct().First(n => n.StartsWith("ItmKioskTransit", StringComparison.Ordinal) && DataHandler.GetCondTrigger("TIsTransitLift").Triggered(Thing(n)));
-        Console.WriteLine("    the lift there goes to: " + string.Join("; ", stops(Id, Lift).ToArray()));
-        Check("the port's lift and the district's each have one stop for it, and the port's train none", stops("MTRS", up).Count(x => x == "Crane Three Drydock > " + Id) == 1 && stops("MTRS_SUB", Lift).Count(x => x == "Crane Three Drydock > " + Id) == 1 && !stops("MTRS", train).Any(x => x.Contains(Id)), List(stops("MTRS", up)) + " | " + List(stops("MTRS_SUB", Lift)) + " | " + List(stops("MTRS", train)));
-        Check("its own goes to the port and to Heifei District, and nowhere else", stops(Id, Lift).Count == 2 && stops(Id, Lift).Any(x => x.EndsWith("> MTRS", StringComparison.Ordinal)) && stops(Id, Lift).Any(x => x.EndsWith("> MTRS_SUB", StringComparison.Ordinal)), List(stops(Id, Lift)));
-        Check("crew left on any of the three find their own way to the others", JsonTransit.IsTransitConnected("MTRS", Id) && JsonTransit.IsTransitConnected(Id, "MTRS_SUB") && !JsonTransit.IsTransitConnected("SVIR", Id));
+        const string Own = "ItmKioskTransit02";
+        Console.WriteLine("    the train there goes to: " + string.Join("; ", stops(Id, Own).ToArray()));
+        Check("the port's kiosk for the trains has one stop for it, and neither the port's lift nor the district's has any", stops("MTRS", train).Count(x => x == "Crane Three Drydock > " + Id) == 1 && !stops("MTRS", up).Concat(stops("MTRS_SUB", Lift)).Any(x => x.Contains(Id)), List(stops("MTRS", train)) + " | " + List(stops("MTRS", up)) + " | " + List(stops("MTRS_SUB", Lift)));
+        Check("its own goes to Tharsis Landing and nowhere else, and shows where it is", stops(Id, Own).OrderBy(x => x).SequenceEqual(new[] { "Crane Three Drydock > " + Id, "Tharsis Landing > MTRS" }), List(stops(Id, Own)));
+        foreach (string there in new[] { "MTAM_LZ", "MLAB" }) if (stars.GetShipByRegID(there) == null) stars.dictShips[there] = Place(there, true, false);
+        Check("nor does it stand at the train's other stops", new[] { "MTAM_LZ", "MLAB" }.All(id => stops(id, train).Any(x => x.EndsWith("> MTRS", StringComparison.Ordinal)) && !stops(id, train).Any(x => x.Contains(Id))));
+        foreach (string there in new[] { "MTAM_LZ", "MLAB" }) stars.dictShips.Remove(there);
+        Func<string, string, string> lands = (id, kind) =>
+        {
+            CondOwner kiosk = Thing(kind); WatchTests.Set(kiosk, "_objShip", stars.GetShipByRegID(id));
+            return DataHandler.GetTransitConnections(id).GetConnectionsForKiosk(kiosk).First(c => c.strTargetRegID != id && (c.strTargetRegID == Id || id == Id)).ctKioskDestination;
+        };
+        Check("whoever takes it, either way, arrives at the kiosk for the trains", DataHandler.GetCondTrigger(lands("MTRS", train)).Triggered(Thing(Own)) && DataHandler.GetCondTrigger(lands(Id, Own)).Triggered(Thing(train)) && !DataHandler.GetCondTrigger(lands(Id, Own)).Triggered(Thing(up)));
+        Check("the game's computer characters and its own search for a way out find the port from there, and never the yard", DataHandler.GetTransitConnections(Id).aConnections.Select(c => c.strTargetRegID).SequenceEqual(new[] { "MTRS" }) && DataHandler.dictTransit.Where(t => t.Key.StartsWith("MT", StringComparison.Ordinal) || t.Key == "MLAB").All(t => t.Value.aConnections.All(c => c.strTargetRegID != Id)));
+        Check("crew left at the port or the yard find their own way to the other; from Heifei there is no straight way, as the game has none from there to the train's other stops", JsonTransit.IsTransitConnected("MTRS", Id) && JsonTransit.IsTransitConnected(Id, "MTRS") && !JsonTransit.IsTransitConnected(Id, "MTRS_SUB") && !JsonTransit.IsTransitConnected("MTRS_SUB", Id)
+            && !JsonTransit.IsTransitConnected("MTAM_LZ", "MTRS_SUB") && !JsonTransit.IsTransitConnected("SVIR", Id));
         Check("Huygens Drydock's lift is as it was", DataHandler.GetTransitConnections("SVIR").GetConnectionsForKiosk(((Func<CondOwner>)(() => { CondOwner k = Thing(Lift); WatchTests.Set(k, "_objShip", cassini); return k; }))()).All(c => c.strTargetRegID != Id));
         object page = FormatterServices_(typeof(MFDComms));
         Interaction reply = DataHandler.GetInteraction("STATIONMultiDockingStartAllow");
@@ -204,7 +224,7 @@ internal static partial class YardsRun
             Check("a counter at " + s.strRegID + " offers the player's ship there as a place to send goods to", Ship.GetOwnedDockedShips(player, s, true).Distinct().SequenceEqual(new[] { "MINE" }), List(Ship.GetOwnedDockedShips(player, s, true)));
 
         // Crew off duty: the game looks for something to do over every ship joined to theirs, moored ones too.
-        foreach (string[] use in new[] { new[] { "ItmBed01", "bunk" }, new[] { "ItmToilet01", "toilet" }, new[] { "ItmFridge01", "fridge" }, new[] { "ItmTV01", "screen" }, new[] { "ItmArcadeGame01", "arcade game" }, new[] { "ItmChair01", "stool" } })
+        foreach (string[] use in new[] { new[] { "ItmBed01", "bunk" }, new[] { "ItmToilet01", "toilet" }, new[] { "ItmFridge01", "fridge" }, new[] { "ItmTV01", "screen" }, new[] { "ItmArcadeGame01", "arcade game" }, new[] { "ItmChair01", "stool" }, new[] { "ItmVendingMachineCoffee", "coffee" } })
         {
             JsonItem i = js.aItems.First(x => x.strName == use[0]);
             CondOwner there = Fitted(use[0], "level " + use[0], i.fX + 0f, i.fY, i.fRotation, dock);
@@ -234,6 +254,36 @@ internal static partial class YardsRun
         Transponders(hers, stands, primary);
         real = false;
     }
+    /// <summary>The yard's two counters: what they are, and what is on their shelves.</summary>
+    private static void Stocked(string[] kiosks, string[] lists)
+    {
+        CondTrigger barter = DataHandler.GetCondTrigger("TIsBarter"), sells = DataHandler.GetCondTrigger("TIsBarterChargen"), spawns = DataHandler.GetCondTrigger("TIsLootSpawnOK");
+        JsonCondOwner like = DataHandler.dictCOs["ItmKioskSupplies01"];
+        string[] never = { "Gong", "Langdon", "Halcyon", "Osei", "Bellandi" };
+        for (int c = 0; c < 2; c++)
+        {
+            string name = c == 0 ? "The hull counter" : "The refit counter";
+            JsonCOOverlay o = DataHandler.dictCOOverlays[kiosks[c]];
+            Dictionary<string, string> map = DataHandler.dictGUIPropMaps[o.mapGUIPropMaps.Last()];
+            Check(name + " is the game's supply kiosk, sign, name and all, until the yard's style is settled" + (c == 0 ? ", and buys nothing" : ", and takes old equipment as Titan's does"), o.strCOBase == like.strName && o.strNameFriendly == like.strNameFriendly && o.strDesc == like.strDesc && o.strImg == DataHandler.dictItemDefs[like.strItemDef].strImg
+                && map["strLoot"] == lists[c] && (map["strLootCTsBuy"] == "TsYardTradeIns") == (c == 1) && (map["strLootBuyDiscount"] == "CONDTsYardTradeIn") == (c == 1));
+            Dictionary<string, int> n = Counts(lists[c]);
+            List<string> bad = n.Keys.Where(p => Base(p) == null || new[] { barter, sells, spawns }.Any(t => !t.Triggered(Thing(p)))).ToList();
+            Check(name + " holds " + n.Values.Sum() + " pieces of " + n.Count + " kinds, each one the game has, shows and sells", bad.Count == 0 && n.Values.Sum() <= 1200, List(bad));
+            Func<string, string> words = p => { JsonCOOverlay ov; JsonCondOwner b = Base(p); return DataHandler.dictCOs.ContainsKey(p) || !DataHandler.dictCOOverlays.TryGetValue(p, out ov) ? b.strNameFriendly + " " + b.strDesc : ov.strNameFriendly + " " + ov.strDesc; };
+            List<string> theirs = n.Keys.Where(p => never.Any(words(p).Contains) || p.StartsWith("ItmTsRail", StringComparison.Ordinal)).ToList();
+            Check(name + " has nothing of Great Gong, Langdon-Phillips, Halcyon-Reyes, Osei-Brandt or Bellandi", theirs.Count == 0, List(theirs));
+        }
+        Dictionary<string, int> hull = Counts(lists[0]), refit = Counts(lists[1]);
+        Check("both of the game's dollies are at the hull counter", hull["ItmDolly01"] == 2 && hull["ItmDolly02"] == 1);
+        Check("enough there for the smallest 20x30 hull in plain plate, or in Minsheng's: 51 walls, 185 floors, 67 conduits", hull[PlainWall] >= 51 && hull[PlainFloor] >= 185 && hull[Conduit] >= 67
+            && hull.Where(p => p.Key.StartsWith("ItmWallMSHG", StringComparison.Ordinal)).Sum(p => p.Value) >= 51 && hull.Where(p => p.Key.StartsWith("ItmFloorMSHG", StringComparison.Ordinal) || p.Key.StartsWith("ItmFloorCross", StringComparison.Ordinal)).Sum(p => p.Value) >= 185);
+        Check("no ring reactor, which is the author's to settle, only its spares and a deuterium tank", !refit.Keys.Any(p => p == "ItmTsRingLoose" || p == "ItmTsRingPlant" || p == "ItmTsRingSet" || p.StartsWith("ItmFusion", StringComparison.Ordinal)) && refit["ItmTsRingPumpLoose"] == 2 && refit["ItmTsRingBankLoose"] == 2 && refit["ItmTsDeuteriumTankLoose"] == 1);
+        foreach (string p in hull.Keys.Concat(refit.Keys).Distinct().OrderBy(x => x)) Priced.Add(p);
+        Console.WriteLine("    prices as paid: " + string.Join("; ", Priced.Select(p => { double v = Thing(p).GetCondAmount("StatBasePrice") * 1.25; return p + " $" + (v * 1.2).ToString("#,0") + " to $" + (v * 1.3).ToString("#,0"); }).ToArray()));
+    }
+    private static readonly List<string> Priced = new List<string>();
+
     private static object FormatterServices_(Type t) { return System.Runtime.Serialization.FormatterServices.GetUninitializedObject(t); }
     private static CondRule CondRuleOf(string name) { Dictionary<string, CondRule> all = new Dictionary<string, CondRule>(); EquipmentTests.Read(new[] { roots0 }, "condrules", all); return all[name]; }
 

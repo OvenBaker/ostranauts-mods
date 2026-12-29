@@ -611,7 +611,7 @@ internal static partial class PeroxideRun
         // The counters at Titan Shipyards are overlays, not parts, so their names and descriptions are looked for by themselves.
         List<string> counters = new List<string>();
         foreach (object c in (Array)torch.GetType("Torchship.YardModel", true).GetField("Counters", Any).GetValue(null))
-            foreach (string of in new[] { "Name", "Desc" }) counters.Add((string)c.GetType().GetField(of, Any).GetValue(c));
+            foreach (string of in new[] { "Name", "Desc" }) if (c.GetType().GetField(of, Any).GetValue(c) != null) counters.Add((string)c.GetType().GetField(of, Any).GetValue(c));      // those at Port Yangshan have none yet
         Check("the names and descriptions of Titan Shipyards' two counters are among the texts read here", counters.Count == 4 && counters.All(s => s.Length > 0 && texts.Contains(s)), string.Join(" | ", counters.Where(s => !texts.Contains(s)).ToArray()));
         Func<string, string, bool> has = (s, words) => System.Text.RegularExpressions.Regex.IsMatch(s, words, System.Text.RegularExpressions.RegexOptions.IgnoreCase);
         List<string> acids = texts.Where(s => has(s, "acid|H2SO4|sul(ph|f)ur|corro|contaminated|impur|sour gas")).OrderBy(s => s, StringComparer.Ordinal).ToList();

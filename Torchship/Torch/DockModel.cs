@@ -15,8 +15,16 @@ namespace Torchship
         internal string Name;
         /// <summary>The port it is a level of, and its own registration. The game takes a name of this shape for a level of the station before the bar.</summary>
         internal string Port, Id;
-        /// <summary>The port's other level, where its shops are: the lift goes there too.</summary>
+        /// <summary>The port's other level, where its shops are.</summary>
         internal string Yard;
+        /// <summary>
+        /// Reached by the port's train, not its lifts: a stop of its own at the kiosk for the trains, straight to the port and nowhere else.
+        /// A lift goes to the port's other level as well.
+        /// </summary>
+        internal bool Train;
+        internal string Way { get { return Train ? "train" : "lift"; } }
+        /// <summary>The game's test for the kiosks its trains, or its lifts, stop at.</summary>
+        internal string Kiosk { get { return Train ? "TIsTransitNotLift" : "TIsTransitLift"; } }
         /// <summary>What people call the port and its whole.</summary>
         internal string PortName;
         /// <summary>The ship file it is made from, and that file's name in the DLL: tools/station-plan.py makes it, and the deck's, from the plan.</summary>
@@ -49,12 +57,12 @@ namespace Torchship
 
         /// <summary>
         /// The civilian yard on the ground at Port Yangshan on Mars. Its name may still change: it stands here and nowhere else in the mod.
-        /// Not made in play until its plan is approved and it has its counters.
+        /// It is out on the open ground, level with the port, so the port's train goes there and its lifts do not. Not made in play until the author says so.
         /// </summary>
         internal static readonly DockModel Mars = new DockModel
         {
             Name = "Crane Three Drydock", Port = "MTRS", Id = "MTRS|Drydock", Yard = "MTRS_SUB", PortName = "Port Yangshan",
-            File = "Station_TsMars", DeckFile = "TsMarsDeck.txt", Deck = "ItmTsDeckMars", BerthCharge = 3500, Ground = true,
+            File = "Station_TsMars", DeckFile = "TsMarsDeck.txt", Deck = "ItmTsDeckMars", BerthCharge = 3500, Ground = true, Train = true,
             Outside = " You will be set down out on the pad, clear of the corridor. The air out there is too thin to breathe, so everyone needs a suit.",
         };
 
@@ -103,7 +111,7 @@ namespace Torchship
             DenyText = "Departure clearance denied. Your ship is not up to code: no exterior airlock fitted. The drydock's hull counter sells them.";
 
         /// <summary>Added when it answers that a ship does not fit, and goods or people are out on the deck, which the game counts against her.</summary>
-        internal string InTheWay { get { return ". There are goods or people on the deck. If they are where you would lie, take the lift from " + PortName + " and clear them."; } }
+        internal string InTheWay { get { return ". There are goods or people on the deck. If they are where you would lie, take the " + Way + " from " + PortName + " and clear them."; } }
 
         // ---------------------------------------------------------------- the bay and the marked zones
 
@@ -123,12 +131,13 @@ namespace Torchship
 
         // ---------------------------------------------------------------- the port it belongs to
 
-        /// <summary>Whether a drydock's lift runs straight between these two.</summary>
-        internal static bool Lift(string from, string to)
+        /// <summary>Whether a drydock's lift or train runs straight between these two.</summary>
+        internal static bool Linked(string from, string to)
         {
             DockModel here = Of(from), there = Of(to);
-            return here != null && (to == here.Port || to == here.Yard) || there != null && (from == there.Port || from == there.Yard);
+            return here != null && here.Goes(to) || there != null && there.Goes(from);
         }
+        private bool Goes(string level) { return level == Port || !Train && level == Yard; }
 
         /// <summary>A line of a screen with a drydock's name in place of its registration, in capitals where the screen has it so.</summary>
         internal static string Named(string line)

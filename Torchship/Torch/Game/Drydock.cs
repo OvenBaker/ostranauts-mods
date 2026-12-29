@@ -17,7 +17,7 @@ namespace Torchship
     /// <summary>
     /// The drydocks (DockModel; docs/YARDS.md): each a level of a port with a berth of its own over an open
     /// deck (DrydockDeck.cs, OpenBerth.cs), a delivery bay and two counters (Yards.cs). The game already knows levels of a station, by the bar in their registration:
-    /// it offers their docks when the port gives clearance, keeps them off the nav map and lets the lift reach them. This
+    /// it offers their docks when the port gives clearance, keeps them off the nav map and lets a lift or a train reach them. This
     /// makes the level, in a new game and in an old save alike, and mends the few places where the game takes every such
     /// level for a private home, or for a port of its own.
     /// </summary>
@@ -49,7 +49,7 @@ namespace Torchship
                 using (Stream s = Assembly.GetExecutingAssembly().GetManifestResourceStream(dock.Resource))
                 using (StreamReader r = new StreamReader(s, Encoding.UTF8))
                     DataHandler.dictShips[dock.File] = JsonMapper.ToObject<JsonShip[]>(r.ReadToEnd())[0];
-                Lift(dock);
+                Stop(dock);
             }
             DrydockDeck.Define();
             OpenBerth.Define();
@@ -57,18 +57,21 @@ namespace Torchship
         }
 
         /// <summary>
-        /// The game looks up where the lift of a level goes by its port and the bar. A port with no such level of its own, as on Mars, has no entry:
-        /// it is given one, of the stops the port's own two levels have for each other.
+        /// The game looks up where one can go from a level by its port and the bar. A port with no such level of its own, as on Mars, has no entry:
+        /// it is given one. By train, that is the port and nowhere else; by lift, the stops the port's own two levels have for each other.
         /// </summary>
-        private static void Lift(DockModel dock)
+        private static void Stop(DockModel dock)
         {
             JsonTransit port, yard;
             Dictionary<string, JsonTransit> all = DataHandler.dictTransit;
             if (all == null || all.ContainsKey(dock.Port + "|") || !all.TryGetValue(dock.Port, out port) || !all.TryGetValue(dock.Yard, out yard)) return;
+            JsonTransitConnection itself = Array.Find(port.aConnections, c => c.strTargetRegID == dock.Port);
             all[dock.Port + "|"] = new JsonTransit
             {
                 strName = dock.Port + "|",
-                aConnections = Array.FindAll(yard.aConnections, c => c.strTargetRegID == dock.Port).Concat(Array.FindAll(port.aConnections, c => c.strTargetRegID == dock.Yard)).ToArray()
+                aConnections = dock.Train
+                    ? new[] { new JsonTransitConnection { strLabelNameOptional = itself != null ? itself.strLabelNameOptional : null, strTargetRegID = dock.Port, ctKioskOrigin = dock.Kiosk, ctKioskDestination = dock.Kiosk } }
+                    : Array.FindAll(yard.aConnections, c => c.strTargetRegID == dock.Port).Concat(Array.FindAll(port.aConnections, c => c.strTargetRegID == dock.Yard)).ToArray()
             };
         }
 
@@ -284,9 +287,9 @@ namespace Torchship
             private static void Prefix(ref string strPayee) { strPayee = DockModel.Payee(strPayee); }
         }
 
-        // ---------------------------------------------------------------- the lift, crew, and other ships
+        // ---------------------------------------------------------------- the lift or train, crew, and other ships
 
-        /// <summary>The game lists every level as somebody's home. A drydock is a stop of its own, for the player and crew, of the lifts and not of the trains.</summary>
+        /// <summary>The game lists every level as somebody's home. A drydock is a stop of its own, for the player and crew, of the lifts or of the trains and never of both.</summary>
         [HarmonyPatch(typeof(JsonTransit), "GetConnectionsForKiosk")]
         internal static class Stops
         {
@@ -296,8 +299,12 @@ namespace Torchship
                 __result.RemoveAll(c => DockModel.Of(c.strTargetRegID) != null);
                 if (coKiosk.ship == null) return;
                 foreach (DockModel dock in DockModel.All)
-                    if (DockModel.Lift(coKiosk.ship.strRegID, dock.Id) && CrewSim.system.GetShipByRegID(dock.Id) != null && DataHandler.GetCondTrigger("TIsTransitLift").Triggered(coKiosk))
-                        __result.Add(new JsonTransitConnection { strLabelNameOptional = dock.Name, strTargetRegID = dock.Id, ctUserOptional = "TIsPlayerOrPlayerCrew", ctKioskDestination = "TIsTransitLift" });
+                {
+                    // A train's kiosk shows where it is as well, as the game's own do: a line with one stop on it is no line.
+                    bool here = dock.Train && coKiosk.ship.strRegID == dock.Id;
+                    if ((here || DockModel.Linked(coKiosk.ship.strRegID, dock.Id)) && CrewSim.system.GetShipByRegID(dock.Id) != null && DataHandler.GetCondTrigger(dock.Kiosk).Triggered(coKiosk))
+                        __result.Add(new JsonTransitConnection { strLabelNameOptional = dock.Name, strTargetRegID = dock.Id, ctUserOptional = "TIsPlayerOrPlayerCrew", ctKioskDestination = dock.Kiosk });
+                }
             }
         }
 
@@ -305,7 +312,7 @@ namespace Torchship
         [HarmonyPatch(typeof(JsonTransit), "IsTransitConnected")]
         internal static class Connected
         {
-            private static void Postfix(string strRegIDHere, string strRegIDThere, ref bool __result) { __result = __result || DockModel.Lift(strRegIDHere, strRegIDThere); }
+            private static void Postfix(string strRegIDHere, string strRegIDThere, ref bool __result) { __result = __result || DockModel.Linked(strRegIDHere, strRegIDThere); }
         }
 
         /// <summary>Asked for the station nearest a place, the game answers the port and never this level of it: prices, news, police and computer ships all go by that.</summary>

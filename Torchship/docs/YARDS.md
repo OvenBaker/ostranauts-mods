@@ -325,16 +325,130 @@ The rule and the words are in `Torch/TransponderModel.cs`, the game side in `Tor
 
 To try in play: ask for the release, let a crew member take it out and fit it elsewhere, and leave. Do the two new lines fit the radio page, and does the button to take it out show no other warning?
 
-## 15. The yard on the ground at Port Yangshan (not in play)
+## 15. Crane Three Drydock, on the ground at Port Yangshan (not in play yet)
 
-A small civilian yard on Mars, a level of Port Yangshan (`MTRS|Drydock`), with a crew floor: eight bunks, two washrooms, a mess. The plan is `ships/mars-drydock.plan`. `DockModel.Mars.InPlay` is false: until the plan is approved and its counters are made, nothing of it is in the game **[tested]**. "Crane Three Drydock" is the author's name for it for now. It may change, and stands in one place, `DockModel.Mars.Name`. The docking list says "Crane Three corridor" and "Crane Three open berth": with the whole name the two would read the same where that list runs to two columns. Nothing else is worded in its style yet: that waits for what culture the game gives Mars.
+A small civilian yard on Mars, a level of Port Yangshan (`MTRS|Drydock`), with a crew floor: eight bunks, two washrooms, a mess. The layout is the author's, approved 29 December 2026. It is `ships/mars-drydock.plan`; move nothing in it without asking. `DockModel.Mars.InPlay` is false, so nothing of it is in the game **[tested]**; the tests also pass with it true.
 
-**The author:** "Smaller hull capacity, but comes with amenities like a pressurised station area with bunks, sinks, toilets for crews to use during the refit period." "It has a larger military yard, but this is a civilian one." "Choice is whether or not you dock with airlock mated or across vacuum. Main point of these bays is to build out your ship, let's not take away from that primary goal."
+"Crane Three Drydock" is the author's name for it for now, and stands in one place, `DockModel.Mars.Name`. The docking list says "Crane Three corridor" and "Crane Three open berth": with the whole name the two would read the same where that list runs to two columns.
 
+**The author:** "Smaller hull capacity, but comes with amenities like a pressurised station area with bunks, sinks, toilets for crews to use during the refit period." "It has a larger military yard, but this is a civilian one." "Choice is whether or not you dock with airlock mated or across vacuum. Main point of these bays is to build out your ship, let's not take away from that primary goal." Of the layout: "Okay, RC1 looks good to me." To the yard being a train stop from Tharsis Landing: "Yes." Of dollies: "No, you'd just steal the dolly. Bring your own or buy one."
+
+### Still open, the author's to settle
+
+- A food kiosk. The plan keeps its place free, 16.5,22.5.
+- Whether meals come with the berth charge.
+- Whether a ring reactor is always in stock. If so it goes at the head of `YardModel.MarsRefit`.
+- The style of signs and counters. Until then both counters bear the game's own supply kiosk's name and sign.
+- The heat and the air, below.
+
+### The place
+
+- **The train.** The Transit Kiosk in the loading hall is a stop of Port Yangshan's train, reached from Tharsis Landing and from nowhere else **[tested]**. The yard stands on open ground, level with the port, so there is no lift to it. People in Heifei District take the lift to Tharsis Landing first. Crew left behind at Tharsis Landing or the yard find their way to the other **[tested]**. Crew left in Heifei District do not: the game looks one ride ahead only, between its own stops too **[code]**. Computer characters are kept off it, as at Huygens **[tested]**.
+- **Where riders arrive** is half on the wall, at 43,21 of the plan. It does no harm: the game starts a walk from the nearest floor **[code]**, and two of its own ports have a kiosk like that **[data]**.
+- **Able Spacer's parts.** The suit locker and the tool rack in the reception are Able Spacer's. Without that mod the game leaves them out and goes on **[code]**.
 - **Weight** is 0.373 g aboard and on the level, at the corridor and in the open berth **[tested]**. The game stops people and loose goods on tiles without floor from falling away only on a ship it calls grounded, and it does not call a docked one that. `Drydock.Grounded` does, for all ships joined to a yard on the ground **[tested]**.
 - **Hauling.** What a person carries or drags counts by weight, themselves and their suit included: about 268, 349 and 509 kg on Mars are the game's three steps, the last a crawl at a twentieth of the pace, not a stop **[code]**. A liquid helium tank is 1,500 kg, a reactor core piece 417, a pile of five Testudo walls 125 **[data]**.
-- **Air** is 0.61 kPa, or 0.75 with Ad Aspera's `RealHeights` **[tested]**. The game calls anything under 3.04 kPa airless, so suits, locks and doors work as in space, and oxygen extractors idle **[code]**.
+- **Air outside** is 0.61 kPa, or 0.75 with Ad Aspera's `RealHeights` **[tested]**. The game calls anything under 3.04 kPa airless, so suits, locks and doors work as in space, and oxygen extractors idle **[code]**.
 - **The ground** is the game's own regolith, 25 pieces edge to edge under the pad and round it. Crew walk on both, goods can be put down, hull can be ordered beside the ship and, her airlock out, ahead of her **[tested]**.
-- **Goods** bought at Port Yangshan, Heifei District or the yard can be sent to a ship berthed here **[tested]**.
+- **Goods** bought at Port Yangshan, Heifei District or the yard can be sent to a ship berthed here **[tested]**. Deliveries has 56 free tiles, Trade-in 16.
 - **What fits:** 127 of stock's 132 ships at the corridor, the same five short as at Huygens; all 132 in the open berth **[tested]**. The pad is 71 tiles wide and 104 deep. Class limits are told, never enforced.
 - **Crew off duty** look for bunks, toilets, screens and seats on every ship joined to theirs, and find these from both berths **[tested]** for the finding. They go only if they have shore leave, which new hires do not, and from the open berth only in a suit **[code]**. For ordinary hunger the game looks aboard one's own ship alone, so the mess fridge is not used by itself **[code]**.
+
+### Heat: too cold, not too warm
+
+The hull editor calls the cooling 1.3 kW short. In play that does not happen: Ad Aspera gives a station's rooms no heat from equipment, and the outside air does not count for one **[code]**. People give off no heat in the game either, so eight aboard are the same as nobody. What is left is the heater, the cooler, and the hull losing heat to space.
+
+Worked out from Ad Aspera's rules at its standard settings, by a sum outside the game, with no sun and the inner doors shut, from 24 C. **[code]**, never seen in play:
+
+| After | Loading hall | Reception | Lounge | Bedrooms | Second washroom | Equipment room |
+|---|---|---|---|---|---|---|
+| 6 hours | 18 C | 19 C | 23 C | 20 C | 43 C | 60 to 70 C |
+| 1 day | 4 C | 9 C | 23 C | 17 to 18 C | 49 C | 75 to 85 C |
+| 2 days | -11 C | 1 C | 23 C | 17 to 18 C | 50 C | 75 to 85 C |
+| 4 days | -30 C | -8 C | 23 C | 17 to 18 C | 52 C | 75 to 85 C |
+
+- The one heater is in the equipment room and its heat gets out only through the second washroom. No vent reaches the reception or the hall.
+- **The equipment room's two full canisters are the danger.** It holds one of oxygen and one of nitrogen. A full canister passes the pressure Ad Aspera lets it bear at about 50 C, and the game then damages it a little at a time until it bursts, with splinters. By the same sum that begins after about 4 hours here. Huygens' plant room has the same two and settles at 52 to 53 C, just over the line, after about 10 hours. The machines themselves take no harm from the heat on a station **[code]**.
+- In full overhead sun nothing of this happens: the hall is still at 20 C after two days, and the heater stays off.
+- Only time played there counts: skipped time does not cool a station, and each arrival sets the air back to 24 C, though not the walls **[code]**.
+- Huygens is spared because its plant room opens into its hall: the hall stays at 23 C by the same sum.
+- **Smallest remedy, not applied:** a heater and a thermostat of its own in the loading hall hold it at 23 C, with the reception at 9 C, or at 21 C with an open vent between the two and another to the lounge. The two vents alone leave the hall near -2 C. An open vent from the equipment room straight to the lounge brings the equipment room to about 45 C, under the canisters' limit, and the second washroom to about 33 C. That vent is the one that matters most.
+- **All of it together** is three open vents (equipment room to lounge, lounge to reception, reception to hall), one heater and one thermostat. By the same sum the hall then holds 23 C, the reception 21, the equipment room 44, and the air below is mended too. The three vents without the heater are not enough: the hall falls to about -2 C, and the equipment room passes 50 C on the second day.
+
+### Air in the reception and the loading hall
+
+No open way leads from them to the scrubber, and nowhere in the yard is there a supply of new oxygen but in the locks. Each arrival by train or ship sets every room back to fresh air **[code]**, so what follows is for one unbroken stay. All worked out from the game's rules **[code]**, with the inner doors shut, never seen in play:
+
+| Who is in there | Stale (CO2 over 1.2 kPa, poison starts to build up) | Oxygen under 18 kPa (slowly short of breath) |
+|---|---|---|
+| One, in the hall | 25 hours | 90 hours |
+| Eight, in the hall | 3 hours | 11 hours |
+| One, in the reception | 8 hours | 29 hours |
+| Eight, in the reception | 1 hour | 4 hours |
+
+- Stale air comes first. Every opening of a door swaps some air and puts it off.
+- Pressure does not drop by itself: people give back as much CO2 as they take oxygen, and shut doors and whole walls leak nothing.
+- **The locks take nothing from the hall while their canisters last.** They fill from their own. But the pumps also run while the outer door is open, so the suit lock's nitrogen lasts about 20 to 28 trips out and back, and its oxygen 40 to 80. After that each trip takes about 8% of the hall's air. Huygens' locks are the same.
+- **Smallest remedy, not applied:** two open vents, lounge to reception and reception to hall. With eight in the hall its CO2 then settles near 0.6 kPa, as the scrubber reaches it. This leaves the oxygen: the scrubber takes CO2 out and puts nothing back, so eight people on the crew side alone use it down to 18 kPa in about 28 hours, and in the whole yard in about 43. Huygens is no different.
+
+### What the counters sell
+
+Goods without a side, by makers Titan does not deal with: Obuya, Tsukuyo, and Valadares for the ring's spares. Nothing by Great Gong, which stays at its own kiosk, nor by Halcyon-Reyes, Osei-Brandt or Langdon-Phillips. New goods cost what they cost at Huygens **[tested]**. The refit counter buys old equipment at an eighth of its worth.
+
+| Hull counter | Count | Paid for one |
+|---|---|---|
+| Wall, Testudo "55 Series" | 80 | $77 to $83 |
+| Floor, Testudo "96 Series" | 200 | $27 to $29 |
+| Conduit | 100 | $120 to $130 |
+| Four Minsheng "和平 Series" walls, each | 20 | $77 to $83 |
+| Seven Minsheng "Inheritance" floors, each | 20 | $83 to $89 |
+| Eight other Minsheng floors, each | 10 | $83 to $89 |
+| Four Minsheng "Coalition Dawn" floors, each | 5 | $83 to $89 |
+| Two Minsheng "Forest 森林" floors, each | 10 | $548 to $593 |
+| Door | 6 | $4,005 to $4,339 |
+| Access hatch | 2 | $803 to $869 |
+| Primary exterior airlock | 1 | $118,416 to $128,284 |
+| Secondary exterior airlock | 1 | $59,208 to $64,142 |
+| Window wall, two kinds, each | 10 | $495 to $536 |
+| Whipple framework | 20 | $132 to $143 |
+| Holden hull patch | 20 | $23 to $24 |
+| Temporary blister seal | 10 | $119 to $128 |
+| Air vent | 10 | $503 to $544 |
+| Auto air vent | 3 | $3,503 to $3,794 |
+| Power vent | 3 | $2,258 to $2,446 |
+| Air pump | 2 | $3,075 to $3,331 |
+| O2 alarm, CO2 alarm, thermostat, each | 2 | as at Huygens |
+| White ceiling light, white wall light, power switch, each | 10 | as at Huygens |
+| Signal box | 5 | $100 to $108 |
+| Dolly, Testudo SuperHandy | 2 | $5,022 to $5,441 |
+| Dolly, Testudo HyperHandy | 1 | $50,220 to $54,405 |
+
+Both dollies are the game's own, so they need no other mod. No trader in the game sells the HyperHandy **[data]**.
+
+| Refit counter | Count | Paid for one |
+|---|---|---|
+| Ring reactor pump (a spare) | 2 | $13,500 to $14,625 |
+| Ring reactor field bank (a spare) | 2 | $27,000 to $29,250 |
+| Deuterium tank | 1 | $14,400 to $15,600 |
+| Jiko jet | 8 | $6,000 to $6,500 |
+| Nue jet | 4 | $28,500 to $30,875 |
+| Nue Pro jet | 4 | $48,000 to $52,000 |
+| Heater Module | 2 | $15,000 to $16,250 |
+| Kiln heater | 2 | $16,500 to $17,875 |
+| Orochi heater | 1 | $63,000 to $68,250 |
+| Kang intake | 4 | $2,538 to $2,750 |
+| Miura Hydra intake | 1 | $48,399 to $52,432 |
+| Nitrogen canister | 4 | $615 to $666 |
+| Nitrogen tanks 1x2 and 1x3, each | 2 | as at Huygens |
+| Nitrogen tanks 2x2, 3x5 and 4x4, each | 1 | as at Huygens |
+| Cross coupler, bar coupler, three blue hoses, each | 4 | as at Huygens |
+| Splitter, switching connector, pressure valve, each | 2 | as at Huygens |
+| Wall coolers, small, standard and large | 2, 4, 2 | as at Huygens |
+| Radiators, 450 K, 3, 5 and 7 wide | 2, 4, 2 | as at Huygens |
+| Radiators, 550 K, each width | 1 | as at Huygens |
+| Radiator pump | 4 | $1,500 to $1,625 |
+| Ship battery | 2 | $3,935 to $4,262 |
+| Conduit | 40 | $120 to $130 |
+| Power switch | 4 | $100 to $108 |
+
+`RING.md` has the ring's parts sold at Tharsis Landing's faction kiosk only, by the author's word of 28 December 2026. The spares and the deuterium tank here follow the list drawn up for this yard; one of the two has to give.

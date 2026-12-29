@@ -533,20 +533,26 @@ def check(world, s):
             if not any(t in live for t in points):
                 bad.append("%s has no power: it wants it at %s" % (here(p), " or ".join(map(spot, points))))
     said.append("power: everything that wants it is on the conduit; %.1f kW if all of it ran at once" % (watts / 1000))
-    lift = [p for p in g.placed if p.kind.name.startswith("ItmKioskTransit")][0]
-    start = g.point(lift, "teleport")
+    kiosk = [p for p in g.placed if p.kind.name.startswith("ItmKioskTransit")][0]      # the lift's, or the train's
+    start = g.point(kiosk, "teleport")
     walk = g.reach(start)
+    beside = [(start[0] + x, start[1] + y) for x in (-1, 0, 1) for y in (-1, 0, 1) if g.walkable((start[0] + x, start[1] + y))]
+    if not walk and beside:
+        # The point can lie between two tiles, floor and wall, as at two of the game's own ports: from the wall the game starts a walk at the nearest
+        # floor (Pathfinder.GetPathToWalkableOrigin).
+        walk = g.reach(beside[0])
+        said.append("transit: whoever arrives stands half on the wall at %s, and walks from the floor beside it" % spot(start))
     for t in s.deck.tiles if s.deck else ():
         if not g.in_grid(s.left + t[0], s.top - t[1]):
             bad.append("the station's tiles do not reach the deck at %d,%d" % t)
             break
     if not walk:
-        bad.append("whoever steps out of the lift at %s cannot walk" % spot(start))
+        bad.append("whoever arrives at the transit kiosk at %s cannot walk" % spot(start))
     for q in s.plan["parts"]:
         if "item" not in q or not q["placed"].kind.co.get("mapPoints") or q["placed"].kind.name.startswith(("ItmRack", "ItmLit")):
             continue
         if not sv.reachable(g, walk, q["placed"]) and not in_bed(g, walk, q["placed"]):
-            bad.append("%s cannot be reached from the lift" % here(q["placed"]))
+            bad.append("%s cannot be reached from the transit kiosk" % here(q["placed"]))
     for p in g.placed:
         ends = g.gas_ends(p)
         if ends:
@@ -599,15 +605,19 @@ def check(world, s):
 
 # ---------------------------------------------------------------- parts of ours not yet made, and the picture
 
+SPACER = ("ItmAsEvaLocker01", "ItmRack1x201"), ("ItmAsToolRack01", "ItmStorageBin3x101")      # Able Spacer's, and what it makes them from
+
+
 def stand_ins(game):
-    """Our two counters, the bay's racking and the deck's pieces as the game would have them (the mod makes them at load), for the checks and the picture.
+    """Our counters, the bay's racking and the deck's pieces, and Able Spacer's suit locker and tool rack, as the game would have them (the mods make
+    them at load), for the checks and the picture. A game without Able Spacer leaves those two out.
     Written under out/, never kept."""
     from PIL import Image
     data = sr.Data(game, [])
     for d in ("data/items", "data/cooverlays", "data/condowners", "images"):
         os.makedirs(os.path.join(STAND_INS, d), exist_ok=True)
     overlays = []
-    for n in ("ItmTsKioskHull", "ItmTsKioskRefit"):      # the Mars yard's, until they are made: the game's own supply counter
+    for n in ("ItmTsKioskHull", "ItmTsKioskRefit"):      # the Mars yard's, which have no sign of their own yet: the game's own supply counter's
         overlays.append({"strName": n, "strCOBase": "ItmKioskSupplies01"})
     for n in ("ItmTsKioskTitanYards", "ItmTsKioskLangdonPhillips", "ItmTsDeliveryBay", "ItmTsDeliveryBayn", "ItmTsBridge", "ItmTsBridgen"):
         Image.open(os.path.join(REPO, "Torchship", "res", n + ".png")).save(os.path.join(STAND_INS, "images", n + ".png"))
@@ -618,6 +628,14 @@ def stand_ins(game):
     ring = lambda loot: ["Blank" if c in (0, wide + 1) or r in (0, deep + 1) else loot for r in range(deep + 2) for c in range(wide + 2)]
     item = dict(strName="ItmTsDeliveryBay", strImg="ItmTsDeliveryBay", strImgNorm="ItmTsDeliveryBayn", fZScale=0.5, nCols=wide,
                 aSocketAdds=["TILFixtureAdds"] * wide * deep, aSocketReqs=ring("TILFloor"), aSocketForbids=ring("TILObstruction"))
+    spacer = [dict(data.t["items"][like], strName=n, strImg=n, strImgNorm=n + "n", strImgDamaged=None) for n, like in SPACER]
+    for n, _ in SPACER:
+        for q in (n, n + "n"):
+            Image.open(os.path.join(REPO, "AbleSpacer", "res", q + ".png")).save(os.path.join(STAND_INS, "images", q + ".png"))
+    rack = spacer[1]                                      # it stands like a rack (AbleSpacer.cs, ToolRack.Stand): a fixture, with clear floor before it
+    rack["aSocketAdds"] = rack["aSocketAdds"][:3] + ["TILFixtureAdds"] * 3
+    rack["aSocketForbids"] = rack["aSocketForbids"][:16] + ["TILObstruction"] * 3 + ["Blank"]
+    rack["aSocketReqs"] = rack["aSocketReqs"][:16] + ["TILFloor"] * 3 + ["Blank"]
     blank = data.t["items"]["Blank"]
     lamp = dict(blank, strName="ItmTsDeckLamp", aLights=["Ceiling1x1White"])
     bridge = dict(blank, strName="ItmTsBridge", strImg="ItmTsBridge", strImgNorm="ItmTsBridgen", fZScale=0.003)
@@ -627,8 +645,8 @@ def stand_ins(game):
     bay = dict(data.t["condowners"]["ItmStorageBin3x101"], strName="ItmTsDeliveryBay", strNameFriendly="Delivery Bay", strItemDef="ItmTsDeliveryBay",
                nContainerWidth=20, nContainerHeight=20, mapPoints=["use,0,-56"])
     plain = data.t["condowners"]["AABarTechnoLowPass"]
-    json.dump([item, lamp, deck, bridge] + unseen, open(os.path.join(STAND_INS, "data/items/ours.json"), "w"))
-    json.dump([dict(data.t["condowners"][q], strName=n, strItemDef=n) for n, q in (("ItmTsBridgeWall", "ItmWall1x1"), ("ItmTsBridgeFloor", "ItmFloorGrate01"))] +
+    json.dump([item, lamp, deck, bridge] + unseen + spacer, open(os.path.join(STAND_INS, "data/items/ours.json"), "w"))
+    json.dump([dict(data.t["condowners"][q], strName=n, strItemDef=n) for n, q in (("ItmTsBridgeWall", "ItmWall1x1"), ("ItmTsBridgeFloor", "ItmFloorGrate01")) + SPACER] +
               [dict(plain, strName="ItmTsBridge", strItemDef="ItmTsBridge", aStartingConds=[]), bay, dict(plain, strName="ItmTsDeckCorner"), dict(plain, strName="ItmTsDeckLamp", strItemDef="ItmTsDeckLamp", aStartingConds=[]),
                dict(plain, strName="ItmTsDeck", strItemDef="ItmTsDeck", aStartingConds=[])], open(os.path.join(STAND_INS, "data/condowners/ours.json"), "w"))
 

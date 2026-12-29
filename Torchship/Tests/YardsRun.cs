@@ -362,7 +362,7 @@ internal static partial class YardsRun
         foreach (string p in new[] { "ItmDoor01ClosedLoose", "ItmDoor05ClosedLoose", "ItmDockSys03ClosedLoose", "ItmWallWindow1x1Loose", "ItmHullPatch01" }) Check("a few of " + p, h.ContainsKey(p) && h[p] > 1);
         // Read from the files, so that nothing the mod adds to other lists counts.
         var raw = new Dictionary<string, Loot>(); EquipmentTests.Read(roots, "loot", raw);
-        List<string> strays = DataHandler.dictLoot.Values.Where(l => l.strName != HullList && l.strName != RefitList && l.aCOs != null && l.aCOs.Concat(l.aLoots ?? new string[0]).Any(x => x.Contains("ItmTsYard") || x.Contains("ItmTsKiosk"))).Select(l => l.strName).ToList();
+        List<string> strays = DataHandler.dictLoot.Values.Where(l => l.strName != HullList && l.strName != RefitList && l.strName != "ItmTsYardHull" && l.strName != "ItmTsYardRefit" && l.aCOs != null && l.aCOs.Concat(l.aLoots ?? new string[0]).Any(x => x.Contains("ItmTsYard") || x.Contains("ItmTsKiosk"))).Select(l => l.strName).ToList();
         Check("no other list holds the counters or their stock lists", strays.Count == 0 && !raw.Keys.Any(k => k.StartsWith("ItmTsYard", StringComparison.Ordinal)), List(strays));
     }
 
@@ -1313,6 +1313,7 @@ internal static partial class YardsRun
         // The drydock's own fittings stay where they are; a valve is clipped on from its menu; a core that runs is shut down first, as the game's is.
         string[] rightly = { "ItmTsBridge uninstall", "ItmTsBridgeFloor uninstall", "ItmTsBridgeWall uninstall", "ItmTsDeck uninstall", "ItmTsDeckCorner uninstall", "ItmTsDeckLamp uninstall", "ItmTsDeliveryBay uninstall",
             "ItmTsPressureValveDmgLoose install", "ItmTsPressureValveOffLoose install", "ItmTsRailChamberBatt uninstall", "ItmTsRailChamberIgnition uninstall" };
+        if (DataHandler.dictCOs.ContainsKey("ItmTsDeckMars")) rightly = rightly.Concat(new[] { "ItmTsDeckMars uninstall" }).OrderBy(x => x, StringComparer.Ordinal).ToArray();      // the yard at Port Yangshan, once it is in play
         Check("none of our " + parts.Count + " forms is without a job it should have (" + rightly.Length + " are so by design)", none.SequenceEqual(rightly), string.Join(", ", none.Except(rightly).Concat(rightly.Except(none).Select(x => "not " + x)).ToArray()));
 
         // Quartermaster's finishwork ends a job by the step the game ends it with: it must know the job, and the part must have that step.
