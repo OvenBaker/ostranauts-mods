@@ -52,6 +52,7 @@ namespace Torchship
                 Stop(dock);
             }
             DrydockDeck.Define();
+            DefineSize();
             OpenBerth.Define();
             Transponders.Define();
         }
@@ -203,7 +204,43 @@ namespace Torchship
                     __result.MessageText += dock.Warning(OpenBerth.Asking);
                 }
                 if (ia.strName.Contains("DoesNotFit") && DrydockDeck.Littered(CrewSim.system.GetShipByRegID(dock.Id))) __result.MessageText += dock.InTheWay;
+                Ship asks = ia.strName == DockModel.DenySize ? CrewSim.system.GetShipByRegID(__result.ReceiverRegId) : null;
+                if (asks != null) __result.MessageText += dock.SizeWords(asks.nCols, asks.nRows);
             }
+        }
+
+        /// <summary>
+        /// A ship above the yard's class is told so in place of the list of ports or a clearance, so before anything is charged, and also in place of the game's own
+        /// "does not fit", which gives no reason. Only a ship that asks to come in: one that lies here already may have been built out past the class, and stays and leaves as any other.
+        /// </summary>
+        [HarmonyPatch(typeof(Comms), "CheckDockingFees")]
+        internal static class Size
+        {
+            private static void Postfix(Ship ____ship, ShipMessage dto, ref Interaction __result)
+            {
+                DockModel dock = At(____ship);
+                if (dock == null || __result == null || dto == null || !Plugin.BerthLimits.Value) return;
+                if (__result.strName != "SHIPMultiDockSelectAllow" && !__result.strName.Contains("DoesNotFit") && !Comms.ContainsClearance(__result.LootCTsThem)) return;
+                Ship asks = CrewSim.system.GetShipByRegID(dto.SenderRegId);
+                if (asks == null || ____ship.IsDockedWith(asks) || !dock.TooLarge(asks.nCols, asks.nRows)) return;
+                Interaction no = DataHandler.GetInteraction(DockModel.DenySize);
+                if (no == null) return;
+                no.objUs = __result.objUs;
+                no.objThem = __result.objThem;
+                __result = no;
+            }
+        }
+
+        /// <summary>The refusal, made from the game's own for a ship that does not fit.</summary>
+        private static void DefineSize()
+        {
+            JsonInteraction like;
+            if (DataHandler.dictInteractions == null || !DataHandler.dictInteractions.TryGetValue("SHIPDockWithShipDenyDoesNotFit", out like)) return;
+            JsonInteraction no = Family.Copy(like);
+            no.strName = DockModel.DenySize; no.strTitle = DockModel.DenySizeTitle; no.strDesc = DockModel.DenySizeText;
+            no.ShipTestUs = null;
+            DataHandler.dictInteractions[no.strName] = no;
+            Equipment.Words(no);
         }
 
         /// <summary>Every other page of the cockpit's side screens.</summary>

@@ -27,7 +27,12 @@ A level of Cassini Spaceport, as Titan Shipyards and the homes are, with the reg
 - **Getting in.** Ask Cassini for a dock. Its list has "Huygens Drydock corridor, $5,000" and "Huygens Drydock open berth, suits, $5,000" beside Cassini's own **[tested]**. Pick one and the drydock answers "..., please choose a docking port. We take ships up to Titanmax. The berth charge is $5,000, on top of Cassini's docking fees." For the open berth it first says: "You will be moored out on the deck, clear of the corridor. There is no air on the way in, so everyone needs a suit." **[tested]**. Once cleared, the DOCKING button is on Cassini's page and on the drydock's **[tested]**.
 - **The lift** runs between the drydock, Cassini and Titan Shipyards, and crew left on one find their own way to another **[tested]**.
 - **Computer ships** are never sent there, and the station nearest to it is always Cassini **[tested]**.
-- **What fits.** 127 of stock's 132 ships fit at the corridor. The CR-53b and four Vector3s run two tiles into the building. All 132 fit the open berth. Every side of a berthed hull can be reached on foot **[tested]**.
+- **What fits.** 127 of stock's 132 ships fit at the corridor. The CR-53b and four Vector3s run two tiles into the building. All 132 fit the open berth. Every side of a berthed hull can be reached on foot **[tested]**. Which of them it takes is the next point.
+- **How large a ship.** Each drydock takes ships up to the class of its deck, Titanmax here and Ceresmax at Crane Three, at the corridor and in the open berth alike. The author, 29 December 2026: "I think docks having nominal size limits makes gameplay sense. At some point, a small berth cannot handle an interplanetary supermax carrier." The class is the game's own: the columns times the rows of her grid, under 250 Small, 900 Medium, 1,600 Lunamax, 2,300 Ceresmax, 3,000 Titanmax, 3,700 Very Large, and Ultra Large from there **[tested]**. Of stock's 132 ships 116 are within Titanmax and 98 within Ceresmax **[data]**.
+  - A larger one is refused over the radio as soon as she picks the berth: "Negative ... Your ship is Very Large, too large for our berth. We take ships up to Titanmax." No port is offered, no clearance given and nothing charged **[tested]**. She hears that even where she would not fit anyway, since the game's own "does not fit" gives no reason.
+  - `Drydocks`, `BerthSizeLimits`, on as standard and read each time a ship asks, turns that off. The author: "My ships may be too big - an option to temporarily disable docking size limit would be helpful." With it off any ship that fits between the walls may berth; the game's own test of that stays **[tested]**.
+  - A ship that lies here already is never affected. Built out past the class she stays, loads from a save and is cleared to leave **[tested]**. To come back she has to fit the class.
+  - The stock ports, Tharsis Landing among them, are as they were **[tested]**.
 
 ## 3. Fees
 
@@ -351,7 +356,7 @@ A small civilian yard on Mars, a level of Port Yangshan (`MTRS|Drydock`), with a
 - **Air outside** is 0.61 kPa, or 0.75 with Ad Aspera's `RealHeights` **[tested]**. The game calls anything under 3.04 kPa airless, so suits, locks and doors work as in space, and oxygen extractors idle **[code]**.
 - **The ground** is the game's own regolith, 25 pieces edge to edge under the pad and round it. Crew walk on both, goods can be put down, hull can be ordered beside the ship and, her airlock out, ahead of her **[tested]**.
 - **Goods** bought at Port Yangshan, Heifei District or the yard can be sent to a ship berthed here **[tested]**. Deliveries has 56 free tiles, Trade-in 16.
-- **What fits:** 127 of stock's 132 ships at the corridor, the same five short as at Huygens; all 132 in the open berth **[tested]**. The pad is 71 tiles wide and 104 deep. Class limits are told, never enforced.
+- **What fits:** 127 of stock's 132 ships at the corridor, the same five short as at Huygens; all 132 in the open berth **[tested]**. The pad is 71 tiles wide and 104 deep. It takes ships up to Ceresmax (section 2).
 - **Crew off duty** look for bunks, toilets, screens and seats on every ship joined to theirs, and find these from both berths **[tested]** for the finding. They go only if they have shore leave, which new hires do not, and from the open berth only in a suit **[code]**. For ordinary hunger the game looks aboard one's own ship alone, so the mess fridge is not used by itself **[code]**.
 
 ### Heat: too cold, not too warm

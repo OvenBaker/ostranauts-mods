@@ -27,7 +27,10 @@ internal static partial class YardsRun
     }
 
     /// <summary>The level as its file has it, with its docking port, and the player's ship of ten by six near it, neither docked: as section K has them at Huygens.</summary>
-    private static Ship Moorable(out CondOwner stands, out CondOwner primary)
+    private static Ship Moorable(out CondOwner stands, out CondOwner primary) { return Moorable(out stands, out primary, 14, 24); }
+
+    /// <summary>The same with a grid of so many tiles, bare but for the same hull: all that the game's classes go by.</summary>
+    private static Ship Moorable(out CondOwner stands, out CondOwner primary, int cols, int rows)
     {
         dock = Dock();
         JsonShip js = DataHandler.dictShips[File];
@@ -35,7 +38,7 @@ internal static partial class YardsRun
         WatchTests.Set(dock, "aDockingPorts", new List<string>());
         stands = Fitted(port.strName, "berth-1", port.fX, port.fY, port.fRotation, dock);
         dock.json = new JsonShip { strName = Id, strRegID = Id, aItems = new JsonItem[0] };
-        Ship hers = Berth(Deck<Ship>("MINE", 14, 24, 200f, 100f), false, false);
+        Ship hers = Berth(Deck<Ship>("MINE", cols, rows, 200f - (cols - 14) / 2, 100f + (rows - 24) / 2), false, false);
         hers.json = new JsonShip { strName = "MINE", strRegID = "MINE", aItems = new JsonItem[0] };
         WatchTests.Set(hers, "aDockingPorts", new List<string>());
         primary = Fitted("ItmDockSys02Closed", "hers-1", 206f, 90.5f, 0f, hers);
@@ -293,12 +296,143 @@ internal static partial class YardsRun
     private static void Transponders(Ship hers, CondOwner stands, CondOwner primary)
     {
         Radio(hers, "MTRS", "corridor", "berth-1");
+        Sizes(mtrs, "Crane Three Drydock", "Ceresmax", 46, 50, 46, 49);
         Id = "SVIR|Huygens"; File = "Station_TsHuygens";
         hers = Moorable(out stands, out primary); mine = hers;
         stars.dictShips = new[] { cassini, yard, dock, hers }.ToDictionary(x => x.strRegID);
         dock.objSS.bIsBO = true; WatchTests.Set(player, "_objShip", hers);
         AccessTools.Field(typeof(CrewSim), "aLoadedShips").SetValue(null, new List<Ship> { hers, dock });
         Radio(hers, "SVIR", "open berth", "berth-1~open");
+        Sizes(cassini, "Huygens Drydock", "Titanmax", 50, 60, 50, 59);
+    }
+
+    // ---------------------------------------------------------------- how large a ship a yard takes
+
+    private static BepInEx.Configuration.ConfigEntry<bool> limits;
+
+    /// <summary>The game's classes, at the last count of tiles in each and the first past it.</summary>
+    private static void Classes()
+    {
+        MethodInfo of = torch.GetType("Torchship.DockModel", true).GetMethod("ClassOf", Any), rate = AccessTools.Method(typeof(Ship), "CalculateRating");
+        string[] names = { "Small", "Medium", "Lunamax", "Ceresmax", "Titanmax", "Very Large", "Ultra Large" };
+        int[] past = { 250, 900, 1600, 2300, 3000, 3700 };
+        List<string> bad = new List<string>();
+        for (int i = 0; i < past.Length; i++)
+            foreach (int more in new[] { -1, 0 })
+                if ((string)of.Invoke(null, new object[] { 1, past[i] + more }) != names[i + 1 + more]) bad.Add((past[i] + more).ToString());
+        Check("a ship's class is the game's own, at both sides of every line between two", bad.Count == 0 && (string)of.Invoke(null, new object[] { 56, 78 }) == "Ultra Large" && (string)of.Invoke(null, new object[] { 1, 1 }) == "Small", List(bad));
+        // The game's own lines, out of its own routine: every number it compares the tiles with.
+        byte[] il = rate.GetMethodBody().GetILAsByteArray();
+        Check("  and the game still draws the lines there", past.All(n => Enumerable.Range(0, il.Length - 4).Any(i => il[i] == 0x20 && BitConverter.ToInt32(il, i + 1) == n)));
+    }
+
+    /// <summary>A ship one step past the yard's class and one just within it, through the game's own radio, books, docking and loading, at both berths.</summary>
+    private static void Sizes(Ship port, string name, string most, int wide, int high, int within, int withinHigh)
+    {
+        Console.WriteLine("P. How large a ship " + name + " takes");
+        Harmony h = new Harmony("test.sizes");
+        h.Patch(typeof(Interaction).GetMethod("ApplyEffects"), new HarmonyMethod(typeof(Quiet).GetMethod("Effects", Any)) { priority = Priority.Last });
+        FieldInfo post = AccessTools.Field(typeof(StarSystem), "_messagesEnRoute");
+        MethodInfo hear = AccessTools.Method(typeof(Comms), "ReceiveMessage"), holds = torch.GetType("Torchship.OpenBerth", true).GetMethod("Holds", Any);
+        Type model = torch.GetType("Torchship.DockModel", true);
+        object yard_ = model.GetMethod("Of", Any).Invoke(null, new object[] { Id }), page = FormatterServices_(typeof(MFDComms));
+        CondOwner stands = null, primary = null;
+        Ship hers = null; ShipMessage heard = null;
+        Action<int, int> make = (c, r) =>
+        {
+            hers = Moorable(out stands, out primary, c, r); mine = hers;
+            stars.dictShips["MINE"] = hers; stars.dictShips[Id] = dock;
+            dock.objSS.bIsBO = true; WatchTests.Set(player, "_objShip", hers); WatchTests.Set(hers.ShipCO, "_objShip", hers); WatchTests.Set(dock.ShipCO, "_objShip", dock);
+            AccessTools.Field(typeof(CrewSim), "aLoadedShips").SetValue(null, new List<Ship> { hers, dock });
+            foreach (Ship s in new[] { hers, dock })
+            {
+                s.objSS.vPosx = port.objSS.vPosx; s.objSS.vPosy = port.objSS.vPosy;
+                FieldInfo path = AccessTools.Field(typeof(ShipSitu), "aPathRecent"); path.SetValue(s.objSS, Activator.CreateInstance(path.FieldType));
+            }
+            Books();
+        };
+        Func<Ship, Interaction, string> say = (to, ia) =>
+        {
+            ia.objUs = player; ia.objThem = to.ShipCO;
+            ShipMessage m = hers.Comms.SendMessage(ia, "");
+            post.SetValue(stars, new Dictionary<string, ShipMessage>());
+            hers.Comms.Clearance = null;
+            hear.Invoke(to.Comms, new object[] { m });
+            heard = to.Comms.GetMessages("MINE").Where(x => x.SenderRegId == to.strRegID).LastOrDefault();
+            return heard == null ? "no answer" : heard.Interaction.strName;
+        };
+        // The two things a pilot says to come in: which berth, and which port of it.
+        Func<bool, string> asks = open => { Interaction ia = DataHandler.GetInteraction("SHIPMultiDockSelect"); ia.strTitle = (string)model.GetProperty(open ? "OpenOffer" : "Corridor", Any).GetValue(yard_, null); return say(dock, ia); };
+        Func<bool, string> picks = open =>
+        {
+            Interaction reply = DataHandler.GetInteraction("SHIPMultiDockSelectAllow"); reply.objUs = dock.ShipCO; reply.objThem = hers.ShipCO;
+            if (open) reply.strTitle = (string)model.GetProperty("OpenOffer", Any).GetValue(yard_, null);
+            Interaction ia = ((List<Interaction>)AccessTools.Method(typeof(MFDComms), "BuildInvIas").Invoke(page, new object[] { reply, dock.ShipCO })).FirstOrDefault(i => i.strName == "SHIPDock");
+            return ia == null ? "no port" : say(dock, ia);
+        };
+        Func<bool> cleared = () => Comms.ContainsClearance(heard.Interaction.LootCTsThem);
+        string account = port.strRegID + DataHandler.GetString("GUI_REFUEL_PORT_SUFFIX");
+        Func<List<LedgerLI>> owed = () => Ledger.GetUnpaidLIs(null, "player", null, true);
+
+        make(wide, high);
+        string hersIs = (string)model.GetMethod("ClassOf", Any).Invoke(null, new object[] { wide, high });
+        foreach (bool open in new[] { false, true })
+        {
+            string where = open ? "the open berth" : "the corridor", first = asks(open), words = heard.MessageText;
+            if (!open) Console.WriteLine("    " + wide + " by " + high + " tiles, it answers: " + words);
+            Check(where + ": a ship of " + wide * high + " tiles is refused when she asks, by her class and the yard's, before a port is offered or a charge named", first == "SHIPTsDockDenyTooLarge" && words.EndsWith("Your ship is " + hersIs + ", too large for our berth. We take ships up to " + most + ".", StringComparison.Ordinal) && !words.Contains("$") && !words.Contains("|") && !words.Contains("["), first + ": " + words);
+            Check("  and if she names a port all the same, with no clearance and nothing on any account", picks(open) == "SHIPTsDockDenyTooLarge" && !cleared() && owed().Count == 0, heard.Interaction.strName + " " + owed().Count);
+        }
+        Interaction there = DataHandler.GetInteraction("SHIPMultiDockSelect");
+        Check("the port itself does not mind her size", !say(port, there).Contains("TooLarge"), heard == null ? null : heard.Interaction.strName);
+
+        limits.Value = false;
+        foreach (bool open in new[] { false, true })
+        {
+            string first = asks(open), words = heard.MessageText, second = picks(open);
+            Check((open ? "the open berth" : "the corridor") + " with the setting off: told the charge, and cleared", first == "SHIPMultiDockSelectAllow" && words.Contains("The berth charge is") && cleared(), first + " " + second);
+        }
+        // Off, the walls still count: one of the yard's, stood where a piece of her hull would come to lie.
+        CondOwner plate = Aboard[hers].First(c => c.strCODef == "ItmWallTSDO01");
+        CondOwner wall = Fitted("ItmWallTSDO01", "yard-wall", stands.tf.position.x + plate.tf.position.x - primary.tf.position.x, stands.tf.position.y - 2f + plate.tf.position.y - primary.tf.position.y, 0f, dock);
+        string tight = asks(false);
+        Check("  but one that would lie in the yard's own walls does not fit, as before", tight.Contains("DoesNotFit") && !cleared(), tight);
+        limits.Value = true;
+        Check("  and with it on is told of her size, which she can look up", asks(false) == "SHIPTsDockDenyTooLarge");
+        limits.Value = false;
+        dock.RemoveCO(wall);
+
+        foreach (bool open in new[] { false, true })
+        {
+            string where = open ? "in the open berth" : "at the corridor";
+            limits.Value = false;
+            if (open) make(wide, high);
+            hers.Comms.Clearance = new Clearance { TargetRegId = Id, DockID = open ? "berth-1~open" : "berth-1" };
+            CrewSim.DockShip(hers, Id, null, null, hers.Comms.Clearance);
+            limits.Value = true;
+            Func<bool> lies = () => hers.IsDockedWith(dock) && dock.IsDockedWith(hers) && (bool)holds.Invoke(null, new object[] { hers }) == open;
+            bool at = lies();
+            foreach (bool herFirst in new[] { true, false })
+            {
+                foreach (Ship x in new[] { hers, dock }) { WatchTests.Set(x, "aDocked", new Dictionary<string, Ship>()); x.ResetDockedCache(); x.objSS._dockGroup = null; }
+                (herFirst ? hers : dock).InitDocking(Ship.Loaded.Full);
+                at &= lies();
+            }
+            Check(where + " a ship past the class, as one built out there is, stays with the setting on, and through a save", at);
+            string bill = say(dock, DataHandler.GetInteraction("SHIPUnDock"));
+            foreach (LedgerLI l in Ledger.GetUnpaidLIs(null, "player", null, true)) l.fTimePaid = 1.0;
+            string go = say(dock, DataHandler.GetInteraction("SHIPUnDock"));
+            Check("  she hears of her bill as any ship does, and paid up is cleared to leave", bill == "SHIPUndockDenyUnpaidFee" && cleared(), bill + " " + go);
+            CrewSim.UndockShip(hers, dock, false);
+            Check("  and goes; to come back she would have to fit the class", !hers.IsDocked() && asks(open) == "SHIPTsDockDenyTooLarge");
+        }
+        make(within, withinHigh);
+        foreach (bool open in new[] { false, true })
+        {
+            string first = asks(open), second = picks(open);
+            Check((open ? "the open berth" : "the corridor") + ": a ship of " + within * withinHigh + " tiles, just within the class, is told the charge and cleared", first == "SHIPMultiDockSelectAllow" && cleared(), first + " " + second);
+        }
+        h.UnpatchSelf();
     }
 
     private static class Quiet { internal static bool Effects(Interaction __instance) { return !__instance.strName.StartsWith("SHIP", StringComparison.Ordinal) && !__instance.strName.StartsWith("MS", StringComparison.Ordinal); } }

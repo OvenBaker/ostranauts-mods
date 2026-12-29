@@ -106,6 +106,26 @@ namespace Torchship
             return (open ? Outside : "") + " We take ships up to " + Plan.Class + ". The berth charge is " + ChargeText + ", on top of " + PortName + "'s docking fees.";
         }
 
+        // ---------------------------------------------------------------- how large a ship it takes
+
+        /// <summary>
+        /// The game's classes of ship, by the tiles of her grid, width times height (Ship.CalculateRating), and the first count that is past each.
+        /// The plan names the largest the yard takes. She may be built out past it once she lies here.
+        /// </summary>
+        internal static readonly string[] Classes = { "Small", "Medium", "Lunamax", "Ceresmax", "Titanmax", "Very Large", "Ultra Large" };
+        private static readonly int[] Past = { 250, 900, 1600, 2300, 3000, 3700 };
+        internal static string ClassOf(int wide, int high)
+        {
+            int n = 0;
+            while (n < Past.Length && wide * high >= Past[n]) n++;
+            return Classes[n];
+        }
+        internal bool TooLarge(int wide, int high) { return Array.IndexOf(Classes, ClassOf(wide, high)) > Array.IndexOf(Classes, Plan.Class); }
+
+        /// <summary>What it tells a ship it is too small for, and the rest of the answer, which goes by the ship.</summary>
+        internal const string DenySize = "SHIPTsDockDenyTooLarge", DenySizeTitle = "Docking clearance denied. Ship too large", DenySizeText = "Negative [them-captain].";
+        internal string SizeWords(int wide, int high) { return " Your ship is " + ClassOf(wide, high) + ", too large for our berth. We take ships up to " + Plan.Class + "."; }
+
         /// <summary>What a port says to a ship that asks to leave with nothing to dock by.</summary>
         internal const string DenyAirlock = "SHIPTsUndockDenyNoAirlock", DenyTitle = "Undocking Denied - Not Up To Code",
             DenyText = "Departure clearance denied. Your ship is not up to code: no exterior airlock fitted. The drydock's hull counter sells them.";

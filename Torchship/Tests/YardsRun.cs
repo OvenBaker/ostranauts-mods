@@ -1422,11 +1422,13 @@ internal static partial class YardsRun
         string why = (string)torch.GetType("Torchship.Equipment", true).GetMethod("Make", Any).Invoke(null, new object[] { true });
         Check("the mod makes its parts", why == null, why);
         torch.GetType("Torchship.Plugin", true).GetField("Log", Any).SetValue(null, log);
+        limits = new BepInEx.Configuration.ConfigFile(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "ts-yards.cfg"), false) { SaveOnConfigSet = false }.Bind("Drydocks", "BerthSizeLimits", true, "");
+        torch.GetType("Torchship.Plugin", true).GetField("BerthLimits", Any).SetValue(null, limits);
         // The words of the game's own grammar, for texts with names and registrations in them.
         DataHandler.dictVerbs = new Dictionary<string, string[]>(); DataHandler.dictJsonTokens = new Dictionary<string, JsonCustomTokens>(); DataHandler.listCustomTokens = new List<string>();
         EquipmentTests.Read(roots, "tokens", DataHandler.dictJsonTokens);
         typeof(DataHandler).GetMethod("UnpackTokens", Any).Invoke(null, null);
-        foreach (string n in new[] { "SHIPUnDock", "SHIPUndockAllow", "SHIPUndockDenyUnpaidFee", "SHIPMultiDockSelectAllow" }) typeof(DataHandler).GetMethod("PrepareInflectedString", Any, null, new[] { typeof(object), typeof(string) }, null).Invoke(null, new object[] { DataHandler.dictInteractions[n], DataHandler.dictInteractions[n].strDesc });
+        foreach (string n in new[] { "SHIPUnDock", "SHIPUndockAllow", "SHIPUndockDenyUnpaidFee", "SHIPMultiDockSelectAllow", "SHIPMultiDockSelect", "SHIPDock", "SHIPDockWithShipDenyDoesNotFit" }) typeof(DataHandler).GetMethod("PrepareInflectedString", Any, null, new[] { typeof(object), typeof(string) }, null).Invoke(null, new object[] { DataHandler.dictInteractions[n], DataHandler.dictInteractions[n].strDesc });
         // In the order Equipment.Define has them, and twice, as a reload of the data would.
         torch.GetType("Torchship.Airlocks", true).GetMethod("Ready", Any).Invoke(null, null);
         foreach (string t in new[] { "Availability", "Yards", "Drydock", "Yards", "Drydock" }) torch.GetType("Torchship." + t, true).GetMethod("Define", Any).Invoke(null, null);
@@ -1514,6 +1516,7 @@ internal static partial class YardsRun
             Unbreakable();
             InAndOut();
         }
+        Classes();
         Ground();
         Check("the game itself logged nothing wrong", GameLog.Bad.Count == 0, List(GameLog.Bad));
         Console.WriteLine(passed + " passed, " + failed + " failed");

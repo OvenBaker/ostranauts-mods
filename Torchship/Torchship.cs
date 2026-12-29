@@ -41,7 +41,7 @@ namespace Torchship
         internal static ConfigEntry<bool> TraceTorch, NewTorch, TorchPanelOn, TorchLiner, TorchRates, TorchNoWake;
         internal static ConfigEntry<float> TorchIdle, TorchThrust, TorchTopG, TubeGlow;
         internal static ConfigEntry<string> LimiterList;
-        internal static ConfigEntry<bool> FuelPrices, WreckHelium, TwoPanel, Tandem, Wide;
+        internal static ConfigEntry<bool> FuelPrices, WreckHelium, TwoPanel, Tandem, Wide, BerthLimits;
         internal static ConfigEntry<int> WideSize;
         internal static ConfigEntry<float> PriceHe3, PriceHeavyWater, PricePeroxide, PriceDeuterium, SealedOdds, VentedMost, SealedLeast, FuelBuyback;
         internal static ConfigEntry<bool> PilotEntry, PilotAvoid;
@@ -122,6 +122,9 @@ namespace Torchship
             WideSize = Config.Bind("Console", "WideModuleSize", ConsoleModel.Kinds[2].Drawn, new ConfigDescription(
                 "The size modules are drawn at on the Zhuangzi Wide Nav Console, in percent: 80, 90 or 100. Raise it if 80 is hard to read on your screen. The larger they are, the fewer fit. Its modules are arranged again to suit when the console is next opened, and any with no room go to the edit tray.",
                 new AcceptableValueList<int>(ConsoleModel.Sizes)));
+
+            BerthLimits = Flag("Drydocks", "BerthSizeLimits", true,
+                "A drydock refuses a ship of a larger class than it is built for: Huygens Drydock at Cassini takes ships up to Titanmax, Crane Three Drydock at Port Yangshan up to Ceresmax. Off = any ship that fits between the walls may berth. A ship already berthed is never affected. Takes effect at once.");
 
             PilotEntry = Flag("Pilot", "EntryPoints", true,
                 "With a qualified pilot at the nav console (Spaceship Operations), a torch ship's nav map shows an entry point straight above every station that lies inside a planet's air, outside the no-wake zones: plot to it, arrive at rest above the station, and drop in from there. Without a pilot it is not shown.");

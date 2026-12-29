@@ -4,6 +4,12 @@ What changed for players in each version, newest first. For game version 1.1.0.7
 
 Nothing has been released yet.
 
+## 0.26.0
+
+Test build. Not released. Needs Ad Aspera 0.15.0.
+
+- **Drydocks take ships up to a size.** Huygens Drydock takes ships up to Titanmax, at the corridor and in the open berth. A larger one is told so over the radio when she picks the berth, and nothing is charged. The setting `BerthSizeLimits`, in the new `Drydocks` section, turns this off at once: then any ship that fits between the walls may berth. A ship already berthed is never affected, even one you have built out past the class.
+
 ## 0.25.2
 
 Test build. Not released. Needs Ad Aspera 0.15.0.
