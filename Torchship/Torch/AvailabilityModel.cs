@@ -59,8 +59,6 @@ namespace Torchship
         AtmosphericScrap,
         /// <summary>The faction kiosk that sells Brave New World's railgun (the game's ItmFactionKioskBCRSInv).</summary>
         Railguns,
-        /// <summary>The faction kiosk at Tharsis Landing on Mars (the game's ItmFactionKioskMTRSInv).</summary>
-        Tharsis,
         /// <summary>The supply kiosks that sell the stock Course Plot module.</summary>
         NavModules,
         /// <summary>The Polaris trader at the San Diego Mall.</summary>
@@ -272,15 +270,7 @@ namespace Torchship
             add(Shop.Railguns, "rail", "ItmTsRailCrossingLoose=" + Chance(Ordinary) + "x1");
             add(Shop.Railguns, "rail", "ItmTsRailChamberLoose=" + Chance(Ordinary) + "x1");
 
-            // The ring reactor's parts, only at its maker's home, Tharsis Landing, from the faction kiosk there: the twin of the one at Ceres
-            // that sells the Gong. It comes with everything the mod makes for it, each its own thing to buy, and the ring itself always whole, as its
-            // four sections with the manual in one of them. The rest are spares. There is always a tank for its fuel. Nothing of it at K-Leg.
-            // All of this is the author's, 28 December 2026.
-            add(Shop.Tharsis, "ring", "ItmTsRingPlant=" + Chance(Ordinary) + "x1");
-            add(Shop.Tharsis, "ring", "ItmTsRingPumpLoose=" + Chance(Everyday) + "x0-2");
-            add(Shop.Tharsis, "ring", "ItmTsRingBankLoose=" + Chance(Everyday) + "x0-2");
-            add(Shop.Tharsis, "ring", "ItmTsRingMeterLoose=" + Chance(Ordinary) + "x1");
-            add(Shop.Tharsis, "ring", "ItmTsDeuteriumTankLoose=1x1");
+            // The ring reactor's parts are in none of these lists: its maker has counters of its own (RingShopModel).
 
             // The two extractors, where the stock scrubbers are sold; the gas extractor not at Kang's own counter. Damaged, at K-Leg.
             add(Shop.Scrubbers, "oxygen", "ItmTsOxygenOffLoose=" + Chance(Ordinary) + "x0-2");
@@ -307,7 +297,7 @@ namespace Torchship
             return s.ToArray();
         }
 
-        private static string Chance(double c) { return c.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture); }
+        internal static string Chance(double c) { return c.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture); }
         private static string Each(Func<string, string> name, string[] keys, double each) { return string.Join("|", keys.Select(k => name(k) + "=" + Chance(each) + "x1").ToArray()); }
         private static string Each(Func<string, string> name, KeyValuePair<string, double>[] picks) { return string.Join("|", picks.Select(p => name(p.Key) + "=" + Chance(p.Value) + "x1").ToArray()); }
 

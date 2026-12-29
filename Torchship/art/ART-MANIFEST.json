@@ -9610,6 +9610,24 @@
    "placeholder": null,
    "art_priority": 1,
    "notes": "The head in the deck, 3 by 3 of its 7 by 7 tiles. Copied unchanged from studies/ring/dewar/out/tankDmgLoose.png on the design site (approved 28 December 2026)."
+  },
+  {
+   "file": "ItmTsKioskValadares",
+   "part": "Valadares, the ring reactor's maker's counters, sign",
+   "milestone": 10,
+   "footprint_tiles": [
+    5,
+    1
+   ],
+   "pixels": [
+    80,
+    16
+   ],
+   "kind": "installed",
+   "form": "installed",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "One picture for both counters. Drawn by studies/ring/kiosk on the design site; approved by the author 29 Dec 2026. Uses the stock kiosks' own normal map (ItmKioskFurnishings01n)."
   }
  ]
 }

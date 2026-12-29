@@ -25,7 +25,7 @@ namespace Torchship
             JsonCondOwner co = Family.Copy(stock);
             co.strName = Item;
             co.strNameShort = "Manual"; co.strNameFriendly = "Manual: Valadares Ring";
-            co.strDesc = "The operating manual that Forjas Valadares of Porto Novo, Mars, packs with each ring reactor. Portuguese on the left, English on the right. It covers cooling, tuning, lighting and running the ring. Kept in the pocket on the ring's cradle, it can be read at the ring's panels.";
+            co.strDesc = "The operating manual that Forjas Valadares of the Labyrinth, Mars, packs with each ring reactor. Portuguese on the left, English on the right. It covers cooling, tuning, lighting and running the ring. Kept in the pocket on the ring's cradle, it can be read at the ring's panels.";
             // The stock book's marks but for the maker's and the one that says which reactor it is about.
             co.aStartingConds = Array.FindAll(stock.aStartingConds, l => { string head = TankModel.Head(l); return head != "IsSulaiman" && head != "IsFusionManual"; });
             co.mapGUIPropMaps = new[] { stock.mapGUIPropMaps[0], PanelMap };
