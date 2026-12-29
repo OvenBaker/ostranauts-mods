@@ -35,7 +35,7 @@ def pair(s):
 
 def read(path):
     """The plan: {"head": {}, "legend": {char: [layer, part]}, "map": [rows], "conduits": [[x0, y0, x1, y1]], "parts": [...], "zones": [...]}."""
-    plan = {"head": {}, "legend": {}, "map": [], "conduits": [], "parts": [], "zones": [], "labels": [], "path": path}
+    plan = {"head": {}, "legend": {}, "map": [], "conduits": [], "parts": [], "zones": [], "labels": [], "under": {}, "path": path}
     at = "head"
     for n, raw in enumerate(open(path, encoding="utf-8").read().split("\n"), 1):
         m = re.match(r"\[(\w+)\]$", raw)
@@ -56,6 +56,7 @@ def read(path):
                 plan["head"][w[0]] = " ".join(w[1:])
             elif at == "legend":
                 plan["legend"][w[0]] = w[1:3]
+                plan["under"].update({w[0]: w[4]} if w[3:4] == ["on"] else {})
             elif at == "conduits":
                 a, b = pair(w[0]), pair(w[2])
                 plan["conduits"].append([int(v) for v in a + b])
@@ -263,11 +264,11 @@ class Station:
                     die("the map has %r at %d,%d and the legend does not" % (ch, c, r))
                 layer, name = plan["legend"][ch]
                 if (c, r) in cover:
-                    if (c, r) in way:
-                        items.append((plan["legend"][first][1], c, r, 0))
+                    if (c, r) in way or layer == "floor":                 # a floor drawn under a door is that floor, its two ends included
+                        items.append((name if layer == "floor" else plan["legend"][first][1], c, r, 0))
                     walls.append((c, r))
                 elif layer == "wall":
-                    items.append((name, c, r, 0))
+                    items += [(n, c, r, 0) for n in [plan["under"].get(ch), name] if n]
                     walls.append((c, r))
                 else:
                     items.append((name, c, r, 0))
@@ -523,6 +524,13 @@ def check(world, s):
         room = where.get(r * s.nc + c)
         if s.plan["legend"][ch][0] == "floor" and room and room["void"]:
             bad.append("the floor at %d,%d is open to space" % (c, r))
+    # A thermostat reads the room it hangs in and no other. One in a colder room keeps a heater going until its own room is an oven, and the canisters in it burst.
+    inside = lambda q: {id(where.get(int(t[1] * -1 + s.top) * s.nc + int(t[0] - s.left))) for t in sr.footprint(q["placed"]) if (int(t[1] * -1 + s.top) * s.nc + int(t[0] - s.left)) in where}
+    for q in s.plan["parts"]:
+        if q["name"].startswith("ItmHeater") and q["from"]:
+            sensor = next(o for o in s.plan["parts"] if o["id"] == q["from"])
+            if not inside(q) & inside(sensor):
+                bad.append("%s listens to a thermostat in another room, and would not stop when its own is hot" % here(q["placed"]))
     live, watts = g.powered(), 0.0
     for p in g.placed:
         marks, points = world.starting(p.kind.name), g.power_points(p)

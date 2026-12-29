@@ -2,7 +2,7 @@
 
 Working notes for Torchship 0.22.0. A level of Cassini Spaceport at Titan with a berth of its own: dock there, buy hull parts and reactors at two counters, and fit them from a racking bay in the hall. An open deck lies under the ship. She lies at the end of a corridor or, to have her own airlock moved, out on the deck in the open berth. Loose hull walls pile in fives.
 
-Marks: **[code]** read in the game's code (decompiled 1.1.0.13). **[data]** read in the game's data. **[tested]** tested outside the game, on the game's own code and data. **[untested]** needs a running game.
+Marks: **[code]** read in the game's code (decompiled 1.1.0.13). **[data]** read in the game's data. **[tested]** tested outside the game, on the game's own code and data. **[run]** the same, by hand and not among the repo's tests. **[untested]** needs a running game.
 
 Test build. Not installed, untested in play. Every figure is a placeholder. The same build holds 0.21.0's work, which was never installed by itself: see `ACID.md`.
 
@@ -332,20 +332,20 @@ To try in play: ask for the release, let a crew member take it out and fit it el
 
 ## 15. Crane Three Drydock, on the ground at Port Yangshan (in play since 0.26.0)
 
-A small civilian yard on Mars, a level of Port Yangshan (`MTRS|Drydock`), with a crew floor: eight bunks, two washrooms, a mess. The layout is the author's, approved 29 December 2026. It is `ships/mars-drydock.plan`; move nothing in it without asking. Asked on 29 December 2026 whether to install it with the game's own signs, a $3,500 berth charge and the jet prices below, the author said "Yes". So it is in play since 0.26.0. A yard still being drawn has `DockModel.InPlay` false and leaves nothing in anybody's game; the tests keep that true with this one standing in **[tested]**.
+A small civilian yard on Mars, a level of Port Yangshan (`MTRS|Drydock`), with a crew floor: two bedrooms of two bunks, each with a washroom of its own, a mess and a room with two terminals. The layout is the author's, the second they drew (RC2), approved 29 December 2026. It is `ships/mars-drydock.plan`; move nothing in it without asking. Asked on 29 December 2026 whether to install it with the game's own signs, a $3,500 berth charge and the jet prices below, the author said "Yes". So it is in play since 0.26.0. A yard still being drawn has `DockModel.InPlay` false and leaves nothing in anybody's game; the tests keep that true with this one standing in **[tested]**.
 
 "Crane Three Drydock" is the author's name for it for now, and stands in one place, `DockModel.Mars.Name`. The docking list says "Crane Three corridor" and "Crane Three open berth": with the whole name the two would read the same where that list runs to two columns.
 
-**The author:** "Smaller hull capacity, but comes with amenities like a pressurised station area with bunks, sinks, toilets for crews to use during the refit period." "It has a larger military yard, but this is a civilian one." "Choice is whether or not you dock with airlock mated or across vacuum. Main point of these bays is to build out your ship, let's not take away from that primary goal." Of the layout: "Okay, RC1 looks good to me." To the yard being a train stop from Tharsis Landing: "Yes." Of dollies: "No, you'd just steal the dolly. Bring your own or buy one."
+**The author:** "Smaller hull capacity, but comes with amenities like a pressurised station area with bunks, sinks, toilets for crews to use during the refit period." "It has a larger military yard, but this is a civilian one." "Choice is whether or not you dock with airlock mated or across vacuum. Main point of these bays is to build out your ship, let's not take away from that primary goal." Of the first layout: "Okay, RC1 looks good to me." Of the second, which replaced it the same day: "Tweaked the bathroom transition. Otherwise 100%". Of the equipment room, too hot in the first: "Why is the heater running non-stop? Link it to a thermostat." To the yard being a train stop from Tharsis Landing: "Yes." Of dollies: "No, you'd just steal the dolly. Bring your own or buy one."
 
 ### Still open, the author's to settle
 
-- A food kiosk. The plan keeps its place free, 16.5,22.5.
+- A food kiosk. No place is kept for one: a heater stands where the first layout left it.
 - Whether meals come with the berth charge.
-- Whether a ring reactor is always in stock. If so it goes at the head of `YardModel.MarsRefit`.
 - Whether $250 an hour is right (Fees, below).
 - A style of its own for signs and counters. Until then both counters bear the game's own supply kiosk's name and sign, as the author approved.
-- The heat and the air, below.
+- Oxygen: nothing in the yard makes any (Air, below).
+- Huygens' hall, which goes cold (Heat, below).
 
 ### Fees
 
@@ -371,48 +371,52 @@ The author, on being told of the berth charge: "Yes, but how much does this bert
 - **What fits:** 127 of stock's 132 ships at the corridor, the same five short as at Huygens; all 132 in the open berth **[tested]**. The pad is 71 tiles wide and 104 deep. It takes ships up to Ceresmax (section 2).
 - **Crew off duty** look for bunks, toilets, screens and seats on every ship joined to theirs, and find these from both berths **[tested]** for the finding. They go only if they have shore leave, which new hires do not, and from the open berth only in a suit **[code]**. For ordinary hunger the game looks aboard one's own ship alone, so the mess fridge is not used by itself **[code]**.
 
-### Heat: too cold, not too warm
+### Heat
 
-The hull editor calls the cooling 1.3 kW short. In play that does not happen: Ad Aspera gives a station's rooms no heat from equipment, and the outside air does not count for one **[code]**. People give off no heat in the game either, so eight aboard are the same as nobody. What is left is the heater, the cooler, and the hull losing heat to space.
+How these figures were got: the station was laid out from its ship file outside the game, and the game's own rooms, vents, heaters, cooler, thermostats, scrubber, breathing and pressure check were run on it a second at a time, with Ad Aspera 0.23.0's own hooks at its standard settings. Two days of unbroken play, all doors shut, from 24 C. **[run]** below means that; it is not one of the repo's tests, and nobody has seen it in play.
 
-Worked out from Ad Aspera's rules at its standard settings, by a sum outside the game, with no sun and the inner doors shut, from 24 C. **[code]**, never seen in play:
-
-| After | Loading hall | Reception | Lounge | Bedrooms | Second washroom | Equipment room |
-|---|---|---|---|---|---|---|
-| 6 hours | 18 C | 19 C | 23 C | 20 C | 43 C | 60 to 70 C |
-| 1 day | 4 C | 9 C | 23 C | 17 to 18 C | 49 C | 75 to 85 C |
-| 2 days | -11 C | 1 C | 23 C | 17 to 18 C | 50 C | 75 to 85 C |
-| 4 days | -30 C | -8 C | 23 C | 17 to 18 C | 52 C | 75 to 85 C |
-
-- The one heater is in the equipment room and its heat gets out only through the second washroom. No vent reaches the reception or the hall.
-- **The equipment room's two full canisters are the danger.** It holds one of oxygen and one of nitrogen. A full canister passes the pressure Ad Aspera lets it bear at about 50 C, and the game then damages it a little at a time until it bursts, with splinters. By the same sum that begins after about 4 hours here. Huygens' plant room has the same two and settles at 52 to 53 C, just over the line, after about 10 hours. The machines themselves take no harm from the heat on a station **[code]**.
-- In full overhead sun nothing of this happens: the hall is still at 20 C after two days, and the heater stays off.
+- **A heater obeys the thermostat it is linked to, and a thermostat reads the room it hangs in, no other [code, run].** So a heater in a small closed room, on a thermostat in a larger one that never gets warm, never stops. `tools/station-plan.py check` refuses a plan with a heater whose thermostat hangs in another room.
+- **People and equipment give no heat to a station's rooms [code].** What is left is the heaters, the cooler, the sun, and the hull losing heat.
+- **A full canister** of the kind in both equipment rooms bears 45,792 kPa there, which it passes at about 51 C. Then the game damages it until it bursts, with splinters.
 - Only time played there counts: skipped time does not cool a station, and each arrival sets the air back to 24 C, though not the walls **[code]**.
-- Huygens is spared because its plant room opens into its hall: the hall stays at 23 C by the same sum.
-- **Smallest remedy, not applied:** a heater and a thermostat of its own in the loading hall hold it at 23 C, with the reception at 9 C, or at 21 C with an open vent between the two and another to the lounge. The two vents alone leave the hall near -2 C. An open vent from the equipment room straight to the lounge brings the equipment room to about 45 C, under the canisters' limit, and the second washroom to about 33 C. That vent is the one that matters most.
-- **All of it together** is three open vents (equipment room to lounge, lounge to reception, reception to hall), one heater and one thermostat. By the same sum the hall then holds 23 C, the reception 21, the equipment room 44, and the air below is mended too. The three vents without the heater are not enough: the hall falls to about -2 C, and the equipment room passes 50 C on the second day.
 
-### Air in the reception and the loading hall
+| Crane Three after | Hall | Reception | Common area | Bedrooms | Their washrooms | Terminals | Equipment room |
+|---|---|---|---|---|---|---|---|
+| 6 hours | 23 C | 21 C | 23 C | 20 to 21 C | 20 C | 21 C | 21 C |
+| 1 day | 23 C | 21 C | 23 C | 17 to 19 C | 16 to 18 C | 21 C | 21 C |
+| 2 days | 23 C | 20 C | 23 C | 17 to 18 C | 16 to 17 C | 21 C | 21 C |
 
-No open way leads from them to the scrubber, and nowhere in the yard is there a supply of new oxygen but in the locks. Each arrival by train or ship sets every room back to fresh air **[code]**, so what follows is for one unbroken stay. All worked out from the game's rules **[code]**, with the inner doors shut, never seen in play:
+- That is with no sun **[run]**. With the sun overhead for the whole two days every room stays between 22 and 25 C **[run]**.
+- Its canisters reach 41,535 kPa in the first case and 41,958 in the second, about 3,800 under what they bear **[run]**.
+- The hall's heater works a quarter of the time, the common area's two fifths, the cooler not at all **[run]**.
+- The equipment room takes its air and its warmth from the passage, through the vent beside its locked door. The vent stands on the door's end piece, not on a plain wall, and works there as anywhere **[run]**.
+- **The first layout** had its one heater in the equipment room. That room reached 103 C, both canisters burst after 7 hours, and the hall fell to -9 C in two days **[run]**.
 
-| Who is in there | Stale (CO2 over 1.2 kPa, poison starts to build up) | Oxygen under 18 kPa (slowly short of breath) |
+**Huygens.** As first made it has the same fault: its plant room's heater was on the thermostat in the hall. The room reaches 61 C and both canisters burst after 8.6 hours, while the hall holds 23 C on the heat that leaks out **[run]**. Since 0.26.0 the plan has a thermostat in the plant room, and the heater on it. The room then holds 23 C and the canisters 41,812 kPa, but nothing warms the hall: 15 C after 12 hours, 10 after a day, 5 after two **[run]**. Moving that one heater out into the hall, on the hall's thermostat, holds the hall at 23 C and the plant room at 20 **[run]**; the author's to settle. A level is made once in a save, so a Huygens already there keeps its old link.
+
+### Air
+
+With the common area, reception and hall joined by vents the scrubber reaches all of them. **[run]**, over two days, doors shut:
+
+| Who | CO2 | Oxygen, from 22.0 kPa |
 |---|---|---|
-| One, in the hall | 25 hours | 90 hours |
-| Eight, in the hall | 3 hours | 11 hours |
-| One, in the reception | 8 hours | 29 hours |
-| Eight, in the reception | 1 hour | 4 hours |
+| Three, two in a bedroom and one in the common area | settles at 0.28 to 0.32 kPa | 21.3 after 12 hours, 20.9 after a day, 19.9 after two |
+| Eight in the common area, for a day | settles at 0.28 to 0.29 kPa | 21.0 after 8 hours, 19.4 after a day |
 
-- Stale air comes first. Every opening of a door swaps some air and puts it off.
-- Pressure does not drop by itself: people give back as much CO2 as they take oxygen, and shut doors and whole walls leak nothing.
+- CO2 starts to do harm over 1.2 kPa, and oxygen falls short under 18 **[code]**. Three people use about 1 kPa of oxygen a day.
+- **Nothing makes new oxygen** but the locks, for themselves: the scrubber takes CO2 out and puts nothing back. Each arrival by train or ship sets every room back to fresh air **[code]**. Huygens is no different.
 - **The locks take nothing from the hall while their canisters last.** They fill from their own. But the pumps also run while the outer door is open, so the suit lock's nitrogen lasts about 20 to 28 trips out and back, and its oxygen 40 to 80. After that each trip takes about 8% of the hall's air. Huygens' locks are the same.
-- **Smallest remedy, not applied:** two open vents, lounge to reception and reception to hall. With eight in the hall its CO2 then settles near 0.6 kPa, as the scrubber reaches it. This leaves the oxygen: the scrubber takes CO2 out and puts nothing back, so eight people on the crew side alone use it down to 18 kPa in about 28 hours, and in the whole yard in about 43. Huygens is no different.
+
+### Terminals and charger
+
+- **The two terminals** have power and stay on **[run]**. The game offers there what it offers at a terminal aboard one's own ship: studying Software Engineering, two at a time, spicy media, and looking things up or breaking into records for a story that asks for it. Three stories want a terminal on one station or in one place, K-Leg among them, and do not offer themselves here. San Diego's shop terminals ask for a mark ours have not got **[data]**.
+- **The charger in the reception** takes eight suit batteries and fills them from the station's power: one near empty, 0.1 of 0.82 kWh, is half full after 10 minutes and 0.80 after an hour **[run]**.
 
 ### What the counters sell
 
 No Nue Pro since the author's word of 29 December 2026: "Nue Pro's are not common gear." It is a rare find elsewhere (`AVAILABILITY.md`).
 
-Goods without a side, by makers Titan does not deal with: Obuya, Tsukuyo, and Valadares for the ring's spares. Nothing by Great Gong, which stays at its own kiosk, nor by Halcyon-Reyes, Osei-Brandt or Langdon-Phillips. New goods cost what they cost at Huygens **[tested]**. The refit counter buys old equipment at an eighth of its worth.
+Goods without a side, by makers Titan does not deal with: Obuya and Tsukuyo. Nothing of the ring reactor: see `RING.md`. Nothing by Great Gong, which stays at its own kiosk, nor by Halcyon-Reyes, Osei-Brandt or Langdon-Phillips. New goods cost what they cost at Huygens **[tested]**. The refit counter buys old equipment at an eighth of its worth.
 
 | Hull counter | Count | Paid for one |
 |---|---|---|
@@ -446,9 +450,6 @@ Both dollies are the game's own, so they need no other mod. No trader in the gam
 
 | Refit counter | Count | Paid for one |
 |---|---|---|
-| Ring reactor pump (a spare) | 2 | $13,500 to $14,625 |
-| Ring reactor field bank (a spare) | 2 | $27,000 to $29,250 |
-| Deuterium tank | 1 | $14,400 to $15,600 |
 | Jiko jet | 8 | $6,000 to $6,500 |
 | Nue jet | 4 | $28,500 to $30,875 |
 | Heater Module | 2 | $15,000 to $16,250 |

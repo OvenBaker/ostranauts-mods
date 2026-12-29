@@ -419,16 +419,16 @@ A new level of Cassini Spaceport at Titan, with a berth of its own: a working be
 
 ## Crane Three Drydock
 
-A small civilian yard on the ground at Port Yangshan on Mars, a level of the port, with a crew floor: eight bunks with lockers, two washrooms, a mess and a lounge. You and your crew can live there while your ship is refitted. New games and old saves both have it, and no setting turns it off. It works as Huygens Drydock does, both berths, the bay, the zones and old equipment included. What differs:
+A small civilian yard on the ground at Port Yangshan on Mars, a level of the port, with a crew floor: two bedrooms, each with two bunks, lockers and a washroom of its own, a mess, a lounge, and a room with two terminals to study at. A charger in the reception fills suit batteries. You and your crew can live there while your ship is refitted. New games and old saves both have it, and no setting turns it off. It works as Huygens Drydock does, both berths, the bay, the zones and old equipment included. What differs:
 
 - **Getting there.** Ask Port Yangshan for a dock and pick Crane Three from its list, or take the train from Tharsis Landing. The lifts do not go there, so from Heifei District take the lift to Tharsis Landing first.
 - **Fees.** $3,500 each time you dock and $250 an hour for the berth and the crew quarters, the first hour on docking, on top of Port Yangshan's usual charges. The hours are counted in play and over skipped time alike, whichever berth you take. The list and the yard's answer say both before you commit. All of it is paid at the fuel kiosk there or at the port's, and you cannot undock until it is. The hourly charge stops as the ship leaves.
 - **How large a ship.** Up to Ceresmax. The same setting, `BerthSizeLimits`, turns the limit off.
 - **On the ground.** Your ship stands on a pad on open Martian ground. Aboard and outside there is Mars's weight, about 0.37 g, and the air is too thin to breathe, so outside takes a suit, as in space. The pad is 71 tiles wide and 104 deep, and you can walk and build beyond it.
 - **Hull counter.** Enough plain Testudo plate for a 20x30 hull at every restock, plates and floors by Minsheng, doors, hatches, windows, exterior airlocks, vents, alarms, lights, and the game's two dollies.
-- **Refit counter.** Jets and heat for a small ship: eight Jikos, four Nues and gas heaters, with intakes, canisters, nitrogen tanks, couplers, hoses, coolers, radiators and batteries. Also spare pumps and field banks for a Valadares ring reactor and a deuterium tank, but no whole reactor. It takes old equipment for an eighth of its worth.
+- **Refit counter.** Jets and heat for a small ship: eight Jikos, four Nues and gas heaters, with intakes, canisters, nitrogen tanks, couplers, hoses, coolers, radiators and batteries. It takes old equipment for an eighth of its worth.
 - **Signs.** Both counters and the kiosk look like the game's own supply kiosks for now.
-- **Look out for the cold.** By our sums the loading hall falls below freezing within two days, and the reception not long after. Its air goes stale if people stay in there with the doors shut. The bunks and the lounge stay warm, but the second washroom and the equipment room get very hot, and the two gas canisters in the equipment room may burst after some hours. Do not leave anybody in there.
+- **Heat and air.** The rooms keep themselves between about 16 and 25 C, and the scrubber keeps the air fit for a crew. Nothing there makes oxygen: three people use up about a twentieth of it in a day, and it is fresh again when next you arrive.
 
 ## Moving your transponder
 

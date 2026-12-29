@@ -92,7 +92,7 @@ internal static partial class YardsRun
         string[] spacer = { "ItmAsEvaLocker01", "ItmAsToolRack01" };
         Check("its ship file is read by the game's own reader, and every part in it is one the game or the mod has, or one of Able Spacer's two", js.aItems.Length > 1000 && js.aZones.Length == 3 && unknown.OrderBy(x => x).SequenceEqual(spacer), List(unknown));
         Func<string, int> of = k => js.aItems.Count(i => i.strName == k);
-        Check("eight bunks, four toilets, four sinks, a fridge, coffee and a locker for each bunk", of("ItmBed01") == 8 && of("ItmToilet01") == 4 && of("ItmSink01Station") == 4 && of("ItmFridge01") == 1 && of("ItmVendingMachineCoffee") == 1 && of("ItmStorageBin2x101") == 8);
+        Check("four bunks with a locker each, two washrooms of a toilet and a sink, a fridge, coffee, two terminals and a charger for suit batteries", of("ItmBed01") == 4 && of("ItmStorageBin2x101") == 4 && of("ItmToilet01") == 2 && of("ItmSink01Station") == 2 && of("ItmFridge01") == 1 && of("ItmVendingMachineCoffee") == 1 && of("ItmTerminal01") == 2 && of("ItmChargerBattEVA") == 1);
         string[] ours = MarsKiosks, lists = MarsLists;
         Check("one kiosk for the trains, none for the lifts, and one of each counter", js.aItems.Count(i => i.strName.StartsWith("ItmKioskTransit", StringComparison.Ordinal)) == 1 && of("ItmKioskTransit02") == 1 && ours.All(k => of(k) == 1));
         Stocked(ours, lists);
@@ -304,7 +304,7 @@ internal static partial class YardsRun
         Check("both of the game's dollies are at the hull counter", hull["ItmDolly01"] == 2 && hull["ItmDolly02"] == 1);
         Check("enough there for the smallest 20x30 hull in plain plate, or in Minsheng's: 51 walls, 185 floors, 67 conduits", hull[PlainWall] >= 51 && hull[PlainFloor] >= 185 && hull[Conduit] >= 67
             && hull.Where(p => p.Key.StartsWith("ItmWallMSHG", StringComparison.Ordinal)).Sum(p => p.Value) >= 51 && hull.Where(p => p.Key.StartsWith("ItmFloorMSHG", StringComparison.Ordinal) || p.Key.StartsWith("ItmFloorCross", StringComparison.Ordinal)).Sum(p => p.Value) >= 185);
-        Check("no ring reactor, which is the author's to settle, only its spares and a deuterium tank", !refit.Keys.Any(p => p == "ItmTsRingLoose" || p == "ItmTsRingPlant" || p == "ItmTsRingSet" || p.StartsWith("ItmFusion", StringComparison.Ordinal)) && refit["ItmTsRingPumpLoose"] == 2 && refit["ItmTsRingBankLoose"] == 2 && refit["ItmTsDeuteriumTankLoose"] == 1);
+        Check("nothing of the ring reactor, nor its deuterium tank (docs/RING.md)", !refit.Keys.Concat(hull.Keys).Any(p => p.StartsWith("ItmTsRing", StringComparison.Ordinal) || p.StartsWith("ItmTsDeuterium", StringComparison.Ordinal) || p.StartsWith("ItmFusion", StringComparison.Ordinal)));
         foreach (string p in hull.Keys.Concat(refit.Keys).Distinct().OrderBy(x => x)) Priced.Add(p);
         Console.WriteLine("    prices as paid: " + string.Join("; ", Priced.Select(p => { double v = Thing(p).GetCondAmount("StatBasePrice") * 1.25; return p + " $" + (v * 1.2).ToString("#,0") + " to $" + (v * 1.3).ToString("#,0"); }).ToArray()));
     }

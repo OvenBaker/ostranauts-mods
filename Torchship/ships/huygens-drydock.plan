@@ -141,7 +141,8 @@ ItmTable02                32.5,18.5  0
 ItmDoor01ClosedOn         31,6       0     the plant room
 ItmReactorIC02IgnitionMini 35,2       0     power
 ItmCooler01On             39,3.5     270   from=heat
-ItmHeater01               32.5,2.5   270   from=heat
+ItmHeater01               32.5,2.5   270   from=plantheat   its own room's thermostat: on the hall's, two doors off, it would never stop
+ItmAlarmTempOnW           33,5       180   id=plantheat
 ItmAtmoScrubber01         28.5,4     270   from=co2
 ItmRTACO2                 29,5       0
 ItmVent01Open             34,6       0     the plant room breathes the hall's air
