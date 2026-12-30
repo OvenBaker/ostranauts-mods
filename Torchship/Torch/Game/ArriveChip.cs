@@ -12,7 +12,7 @@ namespace Torchship.NavMods
     {
         internal const string Panel = "NavModApproach", Item = "Itm" + Panel, Dmg = "Dmg", Place = "0.65|0.4|0.9|0.6";
         private const string Words = "A hot-swappable control module by Testudo. Fits the Polaris \"Standard Navigation Console\" (PSNC) and others like it.\n\n"
-            + "Takes the ship to whatever ship or station is under the crosshair, at the speed you set, and stops it at the distance you set. Then it lets go; where the ship would fall it holds her up until somebody takes over. "
+            + "Takes the ship to whatever ship or station is under the crosshair, at the speed you set, and stops it at the distance you set. Then it turns on the console's station keeping, which goes by your throttle, and lets go. "
             + "Runs on thrusters or lift rotors, whichever the engine mode says. Touch the controls and it lets go. It will not go nearer than 1 km, does not look at what is in the way, and does not ask whether there is gas enough. Testudo recommends asking.";
 
         internal static bool In(CondOwner nav, bool damagedToo) { return Chip.Has(nav, Panel, damagedToo); }

@@ -104,6 +104,11 @@ internal static partial class CruiseTests
     private static readonly Dictionary<Ship, Extra> extras = new Dictionary<Ship, Extra>();
     private static readonly List<string> log = new List<string>(), crewLog = new List<string>(), alarm = new List<string>();
     private static readonly HashSet<string> pilots = new HashSet<string>();
+    private static Ostranauts.Ships.AIPilots.AIShip keeper;         // the game's station keeping, when it has the ship
+    private static float step;                                      // the frame's length, for it
+    private static float Speed() { return step > 0.1f ? 16f : 1f; }
+    private delegate float SpeedFn();
+    private static readonly SpeedFn Runs = Speed;
     private static bool fitted = true;
     private static CondOwner board;
 
@@ -155,7 +160,17 @@ internal static partial class CruiseTests
         internal static bool Log(string strEntry) { log.Add(strEntry); return false; }
         internal static bool Crew(string strMsg) { crewLog.Add(strMsg); return false; }
         internal static bool Alarm(string strMessageName) { alarm.Add(strMessageName); return false; }
-        internal static bool Pilot(string shipId, ref Ostranauts.Ships.AIPilots.AIShip __result) { __result = pilots.Contains(shipId) ? Blank<Ostranauts.Ships.AIPilots.AIShip>() : null; return false; }
+        internal static bool Pilot(string shipId, ref Ostranauts.Ships.AIPilots.AIShip __result) { __result = pilots.Contains(shipId) ? Blank<Ostranauts.Ships.AIPilots.AIShip>() : keeper != null && keeper.Ship.strRegID == shipId ? keeper : null; return false; }
+        /// <summary>AIShipManager.AddAIToShip less its lists of all the ships there are: the game's own autopilot, run by Tick.</summary>
+        internal static bool Hire(Ship ship, JsonAIShipSave jSave, ref Ostranauts.Ships.AIPilots.AIShip __result)
+        {
+            keeper = __result = new Ostranauts.Ships.AIPilots.AIShip(jSave, ship);
+            keeper.AddCommandLoot(jSave.strActiveCommand, jSave.strActiveCommandPayload);
+            return false;
+        }
+        /// <summary>The pilot is aboard, as Ad Aspera's station keeping wants. No loaded ship is stood up for anything else.</summary>
+        internal static bool Loaded(ref Ship.Loaded __result) { __result = keeper != null ? Ship.Loaded.Full : Ship.Loaded.Shallow; return false; }
+        internal static bool Clock(ref float __result) { __result = step; return false; }
         internal static bool Within(CondOwner __instance, CondTrigger objCondTrig, ref List<CondOwner> __result)
         {
             __result = __instance.objContainer != null ? Inside(__instance.objContainer).Where(c => objCondTrig == null || objCondTrig.Triggered(c)).ToList() : fitted ? new List<CondOwner> { board } : new List<CondOwner>();
@@ -216,7 +231,7 @@ internal static partial class CruiseTests
             ((List<Cruising>)typeof(Cruise).GetField("All", Any).GetValue(null)).Clear();
             ((List<Flight>)typeof(Flights).GetField("All", Any).GetValue(null)).Clear();
             Clear();
-            extras.Clear(); log.Clear(); crewLog.Clear(); alarm.Clear(); pilots.Clear();
+            extras.Clear(); log.Clear(); crewLog.Clear(); alarm.Clear(); pilots.Clear(); keeper = null;
             fitted = true;
             board = Thing(CruiseChip.Item);
             StarSystem.fEpoch = Epoch;
@@ -294,7 +309,8 @@ internal static partial class CruiseTests
             Skips.Clear();
             Flights.Step(sky, dt);
             Move(dt);
-            if (Open) Ship.Maneuver(0f, 0f, 0f, 0, (float)dt, (Ship.EngineMode)3);
+            if (keeper != null) { step = (float)dt; keeper.RunAI(); }
+            else if (Open) Ship.Maneuver(0f, 0f, 0f, 0, (float)dt, (Ship.EngineMode)3);
         }
 
         internal void Move(double dt)
@@ -1700,11 +1716,11 @@ internal static partial class CruiseTests
         says.LogEvent += (o, e) => { if (e.Level == BepInEx.Logging.LogLevel.Error || e.Level == BepInEx.Logging.LogLevel.Warning) Check("nothing goes wrong inside a mod", false, Convert.ToString(e.Data)); };
         plugin.GetField("Log", Any).SetValue(null, says);
         Plugin.Log = says;
-        foreach (string s in new[] { "AtmoEnabled", "CarriedGravity", "AccurateStep", "OrbitFresh" }) Setting(plugin, s, true);
+        foreach (string s in new[] { "AtmoEnabled", "CarriedGravity", "AccurateStep", "OrbitFresh", "HoldStation" }) Setting(plugin, s, true);
         Setting(plugin, "RealHeights", false);
         Setting(plugin, "RealLift", false);
         Setting(plugin, "RotorThinAir", 0.3);
-        foreach (string c in new[] { "RailVelocityPatch", "CarryShipPatch", "CarryGroupsPatch", "CarryGroupPatch", "CarryStepPatch", "RealAirPatch", "RealDensityPatch", "RealAirEdgePatch", "RotorThinAirPatch", "RealLiftOwnPatch", "RealLiftShipPatch", "RealLiftStepPatch", "RealLiftCoursePatch", "RealLiftGroupPatch", "RealLiftMeanPatch" }) h.CreateClassProcessor(ad.GetType("AdAspera." + c, true)).Patch();
+        foreach (string c in new[] { "RailVelocityPatch", "CarryShipPatch", "CarryGroupsPatch", "CarryGroupPatch", "CarryStepPatch", "RealAirPatch", "RealDensityPatch", "RealAirEdgePatch", "RotorThinAirPatch", "RealLiftOwnPatch", "RealLiftShipPatch", "RealLiftStepPatch", "RealLiftCoursePatch", "RealLiftGroupPatch", "RealLiftMeanPatch", "HoldStationPatch" }) h.CreateClassProcessor(ad.GetType("AdAspera." + c, true)).Patch();
         int hooks = 0;
         foreach (Type t in typeof(Cruise).Assembly.GetTypes().Where(t => t.Namespace == Torchship.Plugin.NavModules && t.GetCustomAttributes(typeof(HarmonyPatch), false).Length > 0)) { h.CreateClassProcessor(t).Patch(); if (t.Name.StartsWith("Cruise")) hooks++; }
         Check("Cruise's hooks fit the game's routines", hooks == 9, hooks.ToString());
@@ -1727,12 +1743,17 @@ internal static partial class CruiseTests
         stub(typeof(Container), "RemoveCOSimple", "OutOf");
         stub(typeof(Container), "Redraw", "Skip");
         h.Patch(AccessTools.Method(typeof(AIShipManager), "GetAIShipByRegID"), new HarmonyMethod(typeof(Stubs).GetMethod("Pilot", Any)));
+        h.Patch(AccessTools.Method(typeof(AIShipManager), "AddAIToShip", new[] { typeof(Ship), typeof(AIType), typeof(string), typeof(JsonAIShipSave), typeof(bool) }), new HarmonyMethod(typeof(Stubs).GetMethod("Hire", Any)));
+        stub(typeof(Ostranauts.Ships.AIPilots.BaseCharacter), "AssignCaptain", "Skip");
+        stub(typeof(CrewSim), "TimeElapsedScaled", "Clock");
+        stub(typeof(Ship), "get_LoadState", "Loaded");
         CrewSim.bPoolShipUpdates = true;
     }
 
     private static int Main(string[] args)
     {
         mono_add_internal_call("UnityEngine.Object::GetOffsetOfInstanceIDInCPlusPlusObject", Marshal.GetFunctionPointerForDelegate(Offset));
+        mono_add_internal_call("UnityEngine.Time::get_timeScale", Marshal.GetFunctionPointerForDelegate(Runs));
         native = Marshal.AllocHGlobal(64);
         for (int i = 0; i < 64; i++) Marshal.WriteByte(native, i, 0);
         Hooks();

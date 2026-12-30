@@ -1,6 +1,6 @@
 # The Approach module
 
-Testudo's. It takes the ship to a stop near its target, and lets go. What it does for the player is in the README; its place among the others is in `NAV-MODULES.md`.
+Testudo's. It takes the ship to a stop near its target, turns on station keeping there, and lets go. What it does for the player is in the README; its place among the others is in `NAV-MODULES.md`.
 
 | File | What is in it |
 |---|---|
@@ -17,13 +17,14 @@ It is called Arrive in the code because Approach was taken by Approach View. **T
 ## The author's rulings
 
 - "An approach module - takes you to min 1km off target at a given speed."
-- "If you want to station keep you toggle that on when you arrive."
+- "If you want to station keep you toggle that on when you arrive." Changed on 30 December 2026: "After approach completes, it activates station hold automatically." And of station keeping being held to the throttle: "If it's capped, it's capped. That's a you problem." So it is turned on whatever the throttle, and nothing is said about it.
 - "Number 2 layout. If you try to drop approach distance under 1km the read flashes "ERR". It does not warn you if your dV exceeds reserves. Don't step through values, hold the button and it changes. Buttons accelerate the longer you hold them, in game time - don't tune this during 16x." (30 December 2026)
 - "Don't forget AdAspera changes orbit mechanics. And atmospheric rotor flight." (30 December 2026)
 
 ## Ours
 
-- **In a planet's pull it does not let go on arrival.** The ruling is that it stops and lets go, and in orbit it does. Beside a city in Venus's air that would drop her at 9 m/s2, so from 0.1 m/s2 of pull that the target does not feel (Approach View's own figure for showing the ground) it holds her there, STOP and ENGAGE lit, says so once, and lets go when anything else takes the ship.
+- **Station keeping is turned on as the console's own switch does it** (`GUIOrbitDraw.ToggleStationKeeping`), with the console open or closed, and always for the target flown to, whatever is under the crosshair by then. The autopilot is given the console's engine mode and throttle, which it cannot read while the console is closed. It takes the thrust over as it stands, so there is no jolt.
+- **What it can do is its own.** With Ad Aspera's `HoldStation` on it holds her up beside a floating city, within the throttle. With that off it is the game's own, which at an open throttle on strong rotors shakes the crew at many g.
 - **No more than a g of its own.** A small ship on thrusters can push 6 g. The game warns of passing out from 4, and from 2.5 for the feeble. It means to brake at three quarters of a g, so there is some in hand.
 - **What the crew feel is eased, thrust and air together,** by Cruise's own bounds (0.19 g a step). Easing the thrust alone let the air throw a Boomerang's crew about at 400 m/s with RealLift off.
 - **A press** is 1 m/s or 0.1 km. After 0.35 s it runs, 8 x t^2.5 m/s and 0.4 x t^2.5 km in t seconds of the game's time: 100 m/s in about 3 s, 1,000 in about 7. While paused only the press counts.
@@ -43,4 +44,4 @@ It is called Arrive in the code because Approach was taken by Approach View. **T
 
 1,500 approaches of a point by the sums alone; then the game's own ships over Venus: to a station held in orbit and to one going round free, with a ship in tow, on worn thrusters, with each and both of Ad Aspera's orbit settings off; and in the air on rotors, to a floating station along, up and down, with RealLift and RealHeights each way, to 400 m/s, at 1x and 16x. It stopped within half a metre of the distance set each time, never sank for want of thrust, and the crew felt no more than about 1.7 g. Also every reason to let go or refuse, the save, the skip screen, the shops, and what the display reads.
 
-**Untested:** everything on screen, the keys' sounds and feel, the default place, and the game's station keeping taking over beside a floating city.
+**Untested:** everything on screen, the keys' sounds and feel, the default place, and the station keeping switch coming on while the console is open. That station keeping takes her over without a jolt, and has her there ten minutes on in orbit and 20 seconds on in the air, was checked with Ad Aspera's.

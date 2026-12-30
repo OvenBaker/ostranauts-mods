@@ -257,7 +257,8 @@ The Testudo Navigation Approach Module flies your ship to a stop near the ship o
 | BRAKE | Slowing down. |
 | STOP | The last stretch. It stays lit as long as you lie at the distance you set, whether or not Approach is on. |
 
-- **On arrival it lets go.** To stay there, turn on station keeping. Where something pulls you away from the target, as in a planet's air, letting go would drop you. There it stays on and holds the ship up until you, station keeping or a flight plan take over.
+- **On arrival it turns on station keeping** beside the target and lets go: ENGAGE goes dark, and the console's station keeping switch comes on. To go on to another target, turn station keeping off first.
+- **Mind the throttle.** Approach does not go by your throttle, but station keeping does. In a planet's air, open it far enough to hold the ship up before you arrive, or you will sink.
 - **1 km is the least.** Try to go under it and STOP AT flashes ERR.
 - **It does not warn you** if the delta-v is more than you have, and does not look at what is in the way. The course is straight, through a planet if there is one.
 - **Speed and distance can be changed on the way.** Changing the crosshair makes no odds: it goes to the target it was engaged on.

@@ -42,7 +42,7 @@ internal static partial class CruiseTests
 
     private sealed class Way { internal double Time, SaidTime, SaidDv, Gas, Least = 1e12, Fastest, Lowest = 1e12, Off, Slip; internal string Phases = ""; internal bool There, Calm; public override string ToString() { return Time.ToString("0") + " s (said " + SaidTime.ToString("0") + "), " + Off.ToString("0.0") + " m out at " + Slip.ToString("0.00") + " m/s, " + Phases; } }
 
-    /// <summary>Engages and flies until it lets go, or stands there holding her up.</summary>
+    /// <summary>Engages and flies until it lets go.</summary>
     private static Way Go(World w, double speed, double km, double step, double limit = 3000)
     {
         Way y = new Way();
@@ -71,7 +71,7 @@ internal static partial class CruiseTests
             y.Fastest = Math.Max(y.Fastest, (was - gap) / dt);
             was = gap;
             if (c != null && c.Last.Phase != last && c.Last.Phase != ArrivePhase.None) { last = c.Last.Phase; y.Phases += (y.Phases == "" ? "" : " ") + last; }
-            if (Arrive.From(w.Nav) == null || Arrive.From(w.Nav).Told) { y.There = true; break; }
+            if (Arrive.From(w.Nav) == null) { y.There = true; break; }
         }
         y.Off = Gap(w) - km * 1000;
         y.Slip = Slip(w);
@@ -96,7 +96,9 @@ internal static partial class CruiseTests
                 Check("200 km to a station " + (how == "orbit" ? "held in its orbit" : "going round by itself") + ", at 300 m/s" + (step == Play ? "" : ", at 16x"), y.There && Math.Abs(y.Off) < 3 && y.Slip < 0.3 && y.Least > 940 && y.Fastest < 306 && y.Phases == "Turn Close Brake Stop" && y.Calm, y.ToString());
                 Check("  as long as it said", Math.Abs(y.Time - y.SaidTime) < 0.08 * y.Time);
                 for (int i = 0; i < 60; i++) w.Tick(Play);
-                Check("  then it lets go, says so once, and its thrust is gone", Arrive.From(w.Nav) == null && w.Ship.objSS.vAccRCS.magnitude == 0f && log.Count == 1 && log[0] == "Approach is off: stopped beside h-stn." && !w.Memory.ContainsKey(Arrive.OnKey), string.Join(" / ", log));
+                Check("  then it lets go, says so once, and the game's station keeping has her", Arrive.From(w.Nav) == null && Kept(w) && log.Count == 1 && log[0] == "Approach is off: stopped beside h-stn, station keeping is on." && !w.Memory.ContainsKey(Arrive.OnKey), string.Join(" / ", log));
+                for (int i = 0; i < 600 / step; i++) w.Tick(Frame(step));
+                Check("  and ten minutes on has her there still", Math.Abs(Gap(w) - 1000) < 5 && Slip(w) < 1.0, (Gap(w) - 1000).ToString("0.0") + " m out, " + Slip(w).ToString("0.00") + " m/s");
                 Check("  STOP stays lit while she lies there, and ENGAGE is dark", Lamps(w) == "Stop, dark", Lamps(w));
             }
         {
@@ -132,11 +134,12 @@ internal static partial class CruiseTests
                     {
                         World w = Bound(kind, 50, 30000, 200, "held", 0, 20, 3).Trim();
                         w.Open = true;
+                        w.Memory["slidThrottle"] = "1";
                         Way y = Go(w, 100, 1, step);
                         Check(kind.Name + ", 30 km along to a floating station at 100 m/s" + (step == Play ? "" : ", at 16x"), y.There && Math.Abs(y.Off) < 5 && y.Slip < 0.5 && y.Least > 940 && y.Lowest > 49700 && y.Calm, y + "; lowest " + y.Lowest.ToString("0") + " m; " + w.Crew);
                         double up = w.Up;
                         for (int i = 0; i < 20 / step; i++) w.Tick(Frame(step));
-                        Check("  there it holds her up, lit, having said so once", Arrive.From(w.Nav) != null && Math.Abs(w.Up - up) < 5 && Math.Abs(Gap(w) - 1000) < 8 && log.Count == 1 && log[0].Contains("holding the ship up") && Lamps(w) == "Stop, lit", (w.Up - up).ToString("0.0") + " m in 20 s; " + log.LastOrDefault());
+                        Check("  and the game's station keeping holds her up there, the throttle open", Kept(w) && Math.Abs(w.Up - up) < 8 && Math.Abs(Gap(w) - 1000) < 10 && log.Count == 1 && w.Calm, (w.Up - up).ToString("0.0") + " m in 20 s, " + (Gap(w) - 1000).ToString("0.0") + " m out; " + Lamps(w) + "; " + w.Crew + "; " + log.LastOrDefault());
                     }
                 {
                     World w = Bound(Squall, 50, 9000, 8000, "held", 0, 0, 3).Trim();
@@ -148,6 +151,11 @@ internal static partial class CruiseTests
                         y = Go(w, 400, 1, 16.0 / 30);
                         Check("  and " + kind.Name + " 60 km at 400 m/s, wings and all, at 16x", y.There && Math.Abs(y.Off) < 5 && y.Slip < 0.5 && y.Least > 940 && y.Lowest > 49500 && y.Calm, y + "; fastest " + y.Fastest.ToString("0") + ", lowest " + y.Lowest.ToString("0") + " m; " + w.Crew);
                     }
+                    w = Bound(Squall, 50, 9000, 0, "held", 0, 0, 3).Trim();
+                    y = Go(w, 150, 2, Play);
+                    double from = w.Up;
+                    for (int i = 0; i < 300; i++) w.Tick(Play);
+                    Check("  with the throttle low, station keeping is turned on all the same, and she sinks: that is the pilot's to set", y.There && Kept(w) && w.Up < from - 20, (w.Up - from).ToString("0") + " m in 10 s");
                     w = Bound(Squall, 58, 9000, -8000, "held", 0, 0, 3).Trim();
                     y = Go(w, 150, 2, Play);
                     Check("  and 8 km down to one", y.There && Math.Abs(y.Off) < 5 && y.Slip < 0.5 && y.Least > 1900, y.ToString());
@@ -155,6 +163,9 @@ internal static partial class CruiseTests
             }
         Lifting(false); Real(false);
     }
+
+    /// <summary>The game's station keeping is on, beside the target, and the console says so to its switch.</summary>
+    private static bool Kept(World w) { return keeper != null && keeper.ActiveCommandName == "HoldStationAutoPilot" && ReferenceEquals(w.Ship.shipStationKeepingTarget, Goal) && w.Memory["chkStationKeeping"] == "True"; }
 
     private static string Lamps(World w) { ArriveShown s = Arrive.Shown(w.Nav, false, false); return s.Phase + ", " + (s.On ? "lit" : "dark"); }
 

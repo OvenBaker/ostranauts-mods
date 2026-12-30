@@ -32,7 +32,6 @@ namespace Torchship.NavMods
         internal double HadX = double.NaN, HadY;                    // the thrust in the last step, m/s2; NaN before the first
         internal double SpareX, SpareY;                             // how they part besides what is reckoned, m/s2
         internal double WasVX = double.NaN, WasVY, WasDt, ThenX, ThenY;     // the motion at the last step, its length, and what was reckoned for it, thrust and all
-        internal bool Bears, Told;          // something would draw her off if it let go; and the pilot has been told that it holds her
         internal bool Off, Swung;           // it has let go, and its thrust is dying away; it was turning her when it did
         internal readonly HashSet<string> Alongside = new HashSet<string>();        // what was docked when it began
     }
@@ -199,8 +198,6 @@ namespace Torchship.NavMods
             ArriveOrder o = c.Off ? ArriveLaw.Fade(s, c.Swung) : ArriveLaw.Step(SetOf(c.Nav), s);
             c.Pointed = o.Pointed || !c.Off && (c.Turning += dt) > ArriveLaw.Patience;
             c.Last = o;
-            c.Bears = gravity.magnitude * Metres >= ApproachModel.Falls;
-            if (o.Done && !c.Bears) return;
             at.vAccRCS = Vector2.zero;
             at.fA = 0f;
             Ours = true;
@@ -316,15 +313,34 @@ namespace Torchship.NavMods
             if (why != null) { Drop(c, why, own, idle); return; }
             if (c.Ship.objSS.bOrbitLocked) c.Ship.UnlockFromOrbit();
             Fly(c, dt);
-            if (c.Last.Phase != ArrivePhase.Stop) c.Told = false;
             if (!c.Last.Done) return;
-            if (!c.Bears) { Drop(c, "STOPPED BESIDE " + c.TargetId, true); return; }
-            // To let go here would be to let her fall. It holds her there until the pilot, station keeping or a plan has her.
-            if (c.Told) return;
-            c.Told = true;
-            string say = "Approach: stopped beside " + c.TargetId + " and holding the ship up. It lets go when something else takes her.";
-            c.Ship.LogAdd(say, StarSystem.fEpoch, true);
-            Say.Crew(c.Ship, say, "Neutral");
+            bool kept = Stay(c);        // it takes the thrust over as it stands, so there is nothing to let die away
+            Drop(c, "STOPPED BESIDE " + c.TargetId + (kept ? ", STATION KEEPING IS ON" : ""), true, !kept);
+        }
+
+        /// <summary>
+        /// Turns the game's station keeping on beside the target, as the console's own switch does (GUIOrbitDraw.ToggleStationKeeping),
+        /// whether or not the console is open. The console's throttle and engine mode are its own business from here: it goes by them.
+        /// </summary>
+        private static bool Stay(Arriving c)
+        {
+            Ship ship = c.Ship;
+            GUIOrbitDraw open = GUIOrbitDraw.Instance;
+            if (ReferenceEquals(open, null) || open == null || open.IsPDANav || open.chkStationKeeping == null || open.COSelfBase() == null || !ReferenceEquals(open.COSelfBase().ship, ship)) open = null;
+            Dictionary<string, string> map = open != null ? open.GetPropMap() : Flights.Memory(c.Nav);
+            string mode, throttle;
+            if (map == null || !map.TryGetValue("nKnobEngineMode", out mode)) mode = "1";
+            if (map == null || !map.TryGetValue("slidThrottle", out throttle)) throttle = 0.25f.ToString();
+            ship.shipStationKeepingTarget = c.Target;
+            // The switch sends no payload, for the console is open. With it closed the autopilot has nowhere else to read these two.
+            if (AIShipManager.AddAIToShip(ship, AIType.Auto, "INTERREGIONAL", new JsonAIShipSave
+            {
+                strATCLast = AIShipManager.strATCLast, strRegId = ship.strRegID, strHomeStation = "OKLG", enumAIType = AIType.Auto,
+                strActiveCommand = "HoldStationAutoPilot", strActiveCommandPayload = new[] { mode, throttle }
+            }) == null) { ship.shipStationKeepingTarget = null; return false; }
+            if (map != null) map["chkStationKeeping"] = true.ToString();
+            if (open != null) open.chkStationKeeping.SetIsOnWithoutNotify(true);        // told, it would go to whatever is under the crosshair now, or off
+            return true;
         }
 
         /// <summary>One more step of letting go: until the thrust is gone, or there is somebody else flying.</summary>

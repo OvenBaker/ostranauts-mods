@@ -8,7 +8,7 @@
 - "I do not want an auto-nav module like I've seen already on the workshop. But I do want you to be able to buy modules and use them to do a lot of that job." "Multiple clicks, across different modules, each of which has a specific use." So no module starts, sets or finishes another.
 - "I'd like to be able to dock from the console, instead of the comms panel."
 - "These are mostly NOT polaris modules. They are compatible but they come from other companies."
-- "If you want to station keep you toggle that on when you arrive." (29 December 2026, asked whether Approach should hold her there.) So Approach stops her and lets go.
+- "If you want to station keep you toggle that on when you arrive." (29 December 2026, asked whether Approach should hold her there.) Changed on 30 December 2026: "After approach completes, it activates station hold automatically." So Approach stops her, turns station keeping on, and lets go.
 - "I think adding undock buttons would crowd the panel." (29 December 2026) So Docking only docks. Leaving stays on the comms panel.
 - "Dyonn make instruments, no. Bieler for docking, sure." (29 December 2026) And: "No, approach view is not dyonn." So Bieler makes Docking, and Dyonn does not make Approach View.
 - **How panels should look** (29 and 30 December 2026). Every maker uses the stock mount plate and its lettering: "They still end up using the same standard mount plates." No scuffing: "I don't think stock console art has that." But not stock parts alone ("the parts bin approach though doesn't deliver"), and nothing that looks generated ("your work just screams AI concept art. Proportions do not match stock equipment, and it's all in different styles for the sake of it"). "It is all Ostranauts, just different companies during a 20-30 year mixing pot of "old technology". Some things like the MFD are influenced by 80s tech. Some like the torch controls are much more 60s. They have to work together [...] It's... NASA-punk?"
@@ -47,7 +47,7 @@ Target Data (stock) already prints speed, crossing speed, range, bearing and ETA
 - **It corrects,** unlike Flight Plan. It does not look for anything in the way.
 - The panel shows the time and the delta-v the approach will take. From 300 km: about 10 minutes at 500 m/s for 1,000 m/s of delta-v (up to speed and back down), 5 minutes at 1,000 m/s for 2,000, before gravity and the time to speed up.
 - Lets go for the same reasons Cruise does, and refuses a super fast-forward as Cruise does.
-- **On arrival it lets go** and ENGAGE goes dark. Keeping her there is the stock station keeping switch, and the pilot's to turn on. In a planet's gravity it stays on until something else has her (ours: letting go would drop her).
+- **On arrival it turns on station keeping** beside the target, and ENGAGE goes dark.
 
 ## Docking: ask, choose, clamp
 
