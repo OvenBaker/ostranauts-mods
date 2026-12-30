@@ -153,6 +153,7 @@ So a player who buys at K-Leg's Scrap Kiosk and the furnishings kiosks, and not 
 | Flight Plan module (0.29.0; before that a mod of its own) | not made | the same 16, and the Polaris trader at the San Diego Mall: 50% |
 | Cruise module (0.29.0; before that Flight Plan's) | not made | the same 16: 50%. Not the Polaris trader: it is Van Hummel's |
 | Approach View module (0.27.0) | not made | the 16 supply kiosk lists that sell the stock Course Plot module: 27%. Not the Polaris trader: it is Zhuangzi's |
+| Approach module (0.29.0) | not made | the same 16: 27%. Not the Polaris trader: it is Testudo's |
 | Rail reactor, whole (0.24.3) | not made | only the railgun's seller, the CCRE faction kiosk (`ItmFactionKioskBCRSInv`), 27%: breech, six sections, crossing and chamber, on one line |
 | Rail reactor, spare breech, crossing, chamber (0.18.0) | not made | the same, 27% each, each on a line of its own |
 | Rail section, spare (0.18.0) | not made | the same, 50%, one to four at a time |

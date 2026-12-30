@@ -23,7 +23,8 @@ namespace Torchship
     /// and (0.15.0) the electrojets, the stock Chimera among them. The two-panel nav console (0.9.0)
     /// and the tandem one, with two seats (0.10.0), are made the same way, from the stock console. The Air Data module
     /// (0.23.0, until then in Flight Plan) is a nav console module that shows the air the scoop works in; Approach
-    /// View (0.27.0) one that draws the way to the target; Flight Plan and Cruise (0.29.0, until then a mod of their own) fly.
+    /// View (0.27.0) one that draws the way to the target; Flight Plan and Cruise (0.29.0, until then a mod of their own) fly,
+    /// and Approach (0.29.0) flies to a stop beside another ship.
     ///
     /// It needs Ad Aspera Per Ostra (the author, 22 Dec 2026: "AdAspera is a dependency"): its tanks' weights are set
     /// beside those Ad Aspera gives the stock gas vessels, and its wall coolers and hull radiators (stage B) are run by

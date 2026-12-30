@@ -109,6 +109,53 @@ namespace Torchship.NavMods
         /// <summary>Whether a ship's push is still to be worked out as she takes the step.</summary>
         internal static bool On { get { return !broken && Found && Real(); } }
 
+        /// <summary>What a module would order, as shares of full thrust in the ship's own axes, if the air pushed so.</summary>
+        internal delegate void Answer(double airX, double airY, out double x, out double y, out double r);
+
+        /// <summary>
+        /// The push that goes with the thrust it calls forth. It is guessed, an order worked out for it, and the guess put right
+        /// by what that order would really bring, until they agree. In thick air and a long step the push gives way almost as
+        /// much as the thrust changes, and more across the hull than along it, so each round learns from the last how the two
+        /// hang together (Broyden's method). False if nothing better than what the ship has now is to be had.
+        /// </summary>
+        internal static bool Agree(Ship ship, BodyOrbit body, double dt, double rot, double spin, double twist, double full, double hadX, double hadY, Answer order, out double airX, out double airY)
+        {
+            // The game moves the body before the ship, so what RealLift is told of its pull points to where it will be by then.
+            Vector2 told = CrewSim.system.GetGravAccelPoint(body, ship.objSS.vPosx - body.dVelX * dt, ship.objSS.vPosy - body.dVelY * dt);
+            double x, y, least = double.PositiveInfinity, cos = Math.Cos(rot), sin = Math.Sin(rot);
+            airX = airY = 0.0;
+            if (!Push(ship, dt, hadX, hadY, told, spin, out x, out y)) return false;
+            bool any = false;
+            double a = 1.0, b = 0.0, d = 0.0, e = 1.0, wasX = 0.0, wasY = 0.0, stepX = 0.0, stepY = 0.0;       // the guess is moved by (a b; d e) times what it is out by
+            for (int i = 0; i < 12; i++)
+            {
+                double ox, oy, r, px, py;
+                order(x, y, out ox, out oy, out r);
+                if (!Push(ship, dt, (ox * cos - oy * sin) * full, (ox * sin + oy * cos) * full, told, spin + (r + twist) * dt, out px, out py)) return any;
+                double outX = px - x, outY = py - y, off = outX * outX + outY * outY;
+                if (off < least) { least = off; airX = x; airY = y; any = true; }
+                if (off < 1e-6) break;
+                if (i > 0)
+                {
+                    double lessX = wasX - outX, lessY = wasY - outY, hx = a * lessX + b * lessY, hy = d * lessX + e * lessY, by = stepX * hx + stepY * hy;
+                    if (Math.Abs(by) > 1e-9 * (stepX * stepX + stepY * stepY))
+                    {
+                        double ux = (stepX - hx) / by, uy = (stepY - hy) / by, vx = stepX * a + stepY * d, vy = stepX * b + stepY * e;
+                        a += ux * vx; b += ux * vy; d += uy * vx; e += uy * vy;
+                    }
+                }
+                wasX = outX;
+                wasY = outY;
+                stepX = a * outX + b * outY;
+                stepY = d * outX + e * outY;
+                double far = Math.Sqrt(stepX * stepX + stepY * stepY), most = 20.0 * Math.Sqrt(off);
+                if (!(far <= most)) { if (double.IsNaN(far)) return any; stepX *= most / far; stepY *= most / far; }
+                x += stepX;
+                y += stepY;
+            }
+            return any;
+        }
+
         /// <summary>
         /// The mean push, m/s2, over the coming dt seconds, with this thrust (m/s2, on the map), pull and turning speed held
         /// through it. It is written where the ship keeps her lift and drag, and written there again when she takes the step.

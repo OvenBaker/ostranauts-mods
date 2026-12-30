@@ -71,7 +71,7 @@ namespace Torchship.NavMods
         }
 
         /// <summary>The one flying this ship, or one docked to it: they move as one. off: the one letting go of it.</summary>
-        private static Cruising Over(Ship ship, bool off = false)
+        internal static Cruising Over(Ship ship, bool off = false)
         {
             DockGroup g = ship == null || ship.objSS == null ? null : ship.objSS._dockGroup;
             for (int i = 0; i < All.Count; i++) if (All[i].Off == off && (ReferenceEquals(All[i].Ship, ship) || (g != null && All[i].Ship.objSS != null && ReferenceEquals(All[i].Ship.objSS._dockGroup, g)))) return All[i];
@@ -92,10 +92,10 @@ namespace Torchship.NavMods
         /// <summary>From the body's middle to where the ship would touch its ground, m.</summary>
         internal static double Ground(Ship ship, BodyOrbit body) { return (body.fRadiusKM / KmPerAu + ship.objSS.GetRadiusAU()) * Metres; }
 
-        private static double Weight(Ship s) { double m = s.Mass; return m > 0.0 && !double.IsInfinity(m) ? m : 0.0; }
+        internal static double Weight(Ship s) { double m = s.Mass; return m > 0.0 && !double.IsInfinity(m) ? m : 0.0; }
 
         /// <summary>The lift and drag of the coming step, m/s2: the ship's own, or shared out by mass among all that are docked, as DockGroup has it.</summary>
-        private static void Air(Ship ship, out double x, out double y)
+        internal static void Air(Ship ship, out double x, out double y)
         {
             DockGroup g = ship.DockGroup;
             double sum = 0.0;
@@ -115,7 +115,7 @@ namespace Torchship.NavMods
             y *= Metres / sum;
         }
 
-        private static readonly Func<Ship, float> Momentum = Find();
+        internal static readonly Func<Ship, float> Momentum = Find();
         private static Func<Ship, float> Find()
         {
             MethodInfo m = AccessTools.Method(typeof(Ship), "GetRotorMomentum");
@@ -127,7 +127,7 @@ namespace Torchship.NavMods
         private static readonly AccessTools.FieldRef<Ship, float> Jets = AccessTools.FieldRefAccess<Ship, float>("fRCSCount");
 
         /// <summary>What a full order on one axis gives, m/s2, as Ship.Maneuver works it out: the rotors' part and the thrusters'. The mode is settled if it was AUTO.</summary>
-        private static void Power(Ship ship, ref Ship.EngineMode mode, out double rotors, out double jets)
+        internal static void Power(Ship ship, ref Ship.EngineMode mode, out double rotors, out double jets)
         {
             double strength = ship.LiftRotorsThrustStrength, grip = ship.CurrentRotorEfficiency, mass = Weight(ship);
             if (mode == Ship.EngineMode.AUTO) mode = strength > 0.0 && grip > 0.0 ? Ship.EngineMode.MIXED : Ship.EngineMode.RCS;
@@ -140,7 +140,7 @@ namespace Torchship.NavMods
         }
 
         /// <summary>The console's engine mode, as the game's own hold-thrust button reads it.</summary>
-        private static Ship.EngineMode Mode(CondOwner nav)
+        internal static Ship.EngineMode Mode(CondOwner nav)
         {
             Dictionary<string, string> map = Flights.Memory(nav);
             string s;
@@ -230,54 +230,28 @@ namespace Torchship.NavMods
 
         private static CruiseOrder Order(Cruising c, CruiseSight s) { return c.Off ? CruiseLaw.Fade(s) : CruiseLaw.Step(c.Set, s); }
 
-        /// <summary>
-        /// The order when the air answers to the thrust: the one that is right for the push it will itself bring about. The push is
-        /// guessed, an order worked out for it, and the guess put right by what that order would really bring, until they agree.
-        /// In thick air and a long step the push gives way almost as much as the thrust changes, and more across the hull than
-        /// along it, so each round learns from the last how the two hang together (Broyden's method).
-        /// </summary>
+        /// <summary>The order when the air answers to the thrust: AirAhead.Agree finds the push it will itself bring about.</summary>
         private static CruiseOrder Ahead(Cruising c, ref CruiseSight s, BodyOrbit body)
         {
             Vector2 pull = CrewSim.system.GetGravAccel(body, c.Ship.objSS);
-            // The game moves the body before the ship, so what RealLift is told of its pull points to where it will be by then.
-            Vector2 told = CrewSim.system.GetGravAccelPoint(body, c.Ship.objSS.vPosx - body.dVelX * s.Dt, c.Ship.objSS.vPosy - body.dVelY * s.Dt);
-            double inX = c.Ship.objSS.vAccIn.x * Metres, inY = c.Ship.objSS.vAccIn.y * Metres, x, y, least = double.PositiveInfinity;
-            double cos = Math.Cos(s.Rot), sin = Math.Sin(s.Rot);
-            CruiseOrder best = Order(c, s);
-            if (!AirAhead.Push(c.Ship, s.Dt, s.HadX, s.HadY, told, s.Spin, out x, out y)) return best;
-            double a = 1.0, b = 0.0, d = 0.0, e = 1.0, wasX = 0.0, wasY = 0.0, stepX = 0.0, stepY = 0.0;       // the guess is moved by (a b; d e) times what it is out by
-            for (int i = 0; i < 12; i++)
+            double inX = c.Ship.objSS.vAccIn.x * Metres, inY = c.Ship.objSS.vAccIn.y * Metres, x, y;
+            CruiseSight from = s;
+            AirAhead.Answer answer = (double airX, double airY, out double ox, out double oy, out double r) =>
             {
-                CruiseSight t = s;
-                t.AirX = x + inX;
-                t.AirY = y + inY;
-                t.PullX = pull.x * Metres + t.AirX;
-                t.PullY = pull.y * Metres + t.AirY;
-                CruiseOrder o = Order(c, t);
-                double px, py;
-                if (!AirAhead.Push(c.Ship, s.Dt, (o.X * cos - o.Y * sin) * s.Full, (o.X * sin + o.Y * cos) * s.Full, told, s.Spin + (o.R + s.Twist) * s.Dt, out px, out py)) return best;
-                double outX = px - x, outY = py - y, off = outX * outX + outY * outY;
-                if (off < least) { least = off; best = o; s = t; }
-                if (off < 1e-6) break;
-                if (i > 0)
-                {
-                    double lessX = wasX - outX, lessY = wasY - outY, hx = a * lessX + b * lessY, hy = d * lessX + e * lessY, by = stepX * hx + stepY * hy;
-                    if (Math.Abs(by) > 1e-9 * (stepX * stepX + stepY * stepY))
-                    {
-                        double ux = (stepX - hx) / by, uy = (stepY - hy) / by, vx = stepX * a + stepY * d, vy = stepX * b + stepY * e;
-                        a += ux * vx; b += ux * vy; d += uy * vx; e += uy * vy;
-                    }
-                }
-                wasX = outX;
-                wasY = outY;
-                stepX = a * outX + b * outY;
-                stepY = d * outX + e * outY;
-                double far = Math.Sqrt(stepX * stepX + stepY * stepY), most = 20.0 * Math.Sqrt(off);
-                if (!(far <= most)) { if (double.IsNaN(far)) return best; stepX *= most / far; stepY *= most / far; }
-                x += stepX;
-                y += stepY;
-            }
-            return best;
+                CruiseOrder o = Order(c, With(from, pull, airX + inX, airY + inY));
+                ox = o.X; oy = o.Y; r = o.R;
+            };
+            if (AirAhead.Agree(c.Ship, body, s.Dt, s.Rot, s.Spin, s.Twist, s.Full, s.HadX, s.HadY, answer, out x, out y)) s = With(from, pull, x + inX, y + inY);
+            return Order(c, s);
+        }
+
+        private static CruiseSight With(CruiseSight s, Vector2 pull, double airX, double airY)
+        {
+            s.AirX = airX;
+            s.AirY = airY;
+            s.PullX = pull.x * Metres + airX;
+            s.PullY = pull.y * Metres + airY;
+            return s;
         }
 
         /// <summary>Remembers what those aboard feel with this thrust: the sum the game takes for it.</summary>
@@ -299,6 +273,7 @@ namespace Torchship.NavMods
             if (Over(ship) != null) return "ANOTHER CRUISE IS ON";
             if (Flights.Held(ship)) return "SHIP HELD: UNDOCK FIRST";
             if (Flights.On(ship) != null) return "FLIGHT PLAN IS RUNNING";
+            if (Arrive.Over(ship) != null) return "APPROACH IS ON";
             if (Piloted(ship)) return "AUTOPILOT IS ON";
             BodyOrbit body = Body(ship);
             if (body == null) return "NO PLANET TO HOLD TO";
@@ -347,7 +322,7 @@ namespace Torchship.NavMods
         }
 
         /// <summary>Another pilot has the ship, or one docked to it: station keeping, hold thrust, a plotted course.</summary>
-        private static bool Piloted(Ship ship)
+        internal static bool Piloted(Ship ship)
         {
             if (ship.objSS.HasNavData() || AIShipManager.GetAIShipByRegID(ship.strRegID) != null) return true;
             IReadOnlyList<Ship> docked = ship.GetAllDockedShips();
@@ -406,7 +381,7 @@ namespace Torchship.NavMods
         {
             Ship ship = c.Ship;
             if (ship == null || ship.bDestroyed || ship.objSS == null) { All.Remove(c); return; }
-            if (Say.Hand(ship) || Flights.On(ship) != null || Piloted(ship)) { All.Remove(c); return; }
+            if (Say.Hand(ship) || Flights.On(ship) != null || Arrive.Over(ship) != null || Piloted(ship)) { All.Remove(c); return; }
             BodyOrbit body = Body(ship);
             if (body != null && !Flights.Held(ship) && dt < Flights.SkipFrom)
             {

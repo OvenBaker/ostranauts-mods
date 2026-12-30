@@ -12,7 +12,7 @@ namespace Torchship
     internal static class ApproachArt
     {
         private static readonly Color32 Fair = new Color32(186, 255, 110, 255), Bad = new Color32(255, 104, 48, 255);
-        private static readonly float[] Wider = { 6f, 2.2f, 0f }, Shows = { 0.09f, 0.2f, 1f };
+        private static readonly float[] Wider = { 3f, 1.1f, 0f }, Shows = { 0.05f, 0.13f, 1f };
         private const float Soft = 0.45f;               // TubeGraphic feathers every stroke by this much beyond its width: half of it a side is ink
 
         /// <summary>glow: the player's setting, 1 as drawn.</summary>

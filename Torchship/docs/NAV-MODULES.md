@@ -11,6 +11,9 @@
 - "If you want to station keep you toggle that on when you arrive." (29 December 2026, asked whether Approach should hold her there.) So Approach stops her and lets go.
 - "I think adding undock buttons would crowd the panel." (29 December 2026) So Docking only docks. Leaving stays on the comms panel.
 - "Dyonn make instruments, no. Bieler for docking, sure." (29 December 2026) And: "No, approach view is not dyonn." So Bieler makes Docking, and Dyonn does not make Approach View.
+- **How panels should look** (29 and 30 December 2026). Every maker uses the stock mount plate and its lettering: "They still end up using the same standard mount plates." No scuffing: "I don't think stock console art has that." But not stock parts alone ("the parts bin approach though doesn't deliver"), and nothing that looks generated ("your work just screams AI concept art. Proportions do not match stock equipment, and it's all in different styles for the sake of it"). "It is all Ostranauts, just different companies during a 20-30 year mixing pot of "old technology". Some things like the MFD are influenced by 80s tech. Some like the torch controls are much more 60s. They have to work together [...] It's... NASA-punk?"
+- No knobs: "On a mouse it just feels miserable and sloppy." No counter wheels on the console: "On equipment, sure. Not on the primary control surface." The segment display is Testudo's: "Distinctive but not vibe breaking." The amber airliner display was "a very close second", and is free for another maker. No button that switches what the keys set.
+- Cruise's green thrust bars "are already bad and should be fixed". To do with its new face.
 - Standing: nothing typed, + and - keys. No label changes its words or colour on a hardware panel. A module that lacks the thrust keeps trying and does not say why. Touch the controls and it lets go. No setting to turn a module off.
 
 ## A long trip, start to finish
@@ -37,12 +40,14 @@ Target Data (stock) already prints speed, crossing speed, range, bearing and ETA
 
 ## Approach: flies to a stop near the target
 
-- **Set:** SPEED, and STOP AT (1 km at the least). Keys - and +, -- and ++. **ENGAGE** lights while it has the ship.
+**Built,** 0.29.0: `APPROACH.md`.
+
+- **Set:** SPEED, and STOP AT (1 km at the least). Keys - and + for each. **ENGAGE** lights while it has the ship.
 - It kills the crossing speed, closes at the speed set, brakes, and stops relative to the target. Thrusters or rotors as the engine mode says. Never the torch.
 - **It corrects,** unlike Flight Plan. It does not look for anything in the way.
 - The panel shows the time and the delta-v the approach will take. From 300 km: about 10 minutes at 500 m/s for 1,000 m/s of delta-v (up to speed and back down), 5 minutes at 1,000 m/s for 2,000, before gravity and the time to speed up.
 - Lets go for the same reasons Cruise does, and refuses a super fast-forward as Cruise does.
-- **On arrival it lets go** and ENGAGE goes dark. Keeping her there is the stock station keeping switch, and the pilot's to turn on. In a planet's gravity she starts to fall away until then.
+- **On arrival it lets go** and ENGAGE goes dark. Keeping her there is the stock station keeping switch, and the pilot's to turn on. In a planet's gravity it stays on until something else has her (ours: letting go would drop her).
 
 ## Docking: ask, choose, clamp
 

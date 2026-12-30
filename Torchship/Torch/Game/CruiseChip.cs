@@ -23,8 +23,16 @@ namespace Torchship.NavMods
 
         internal static bool In(CondOwner nav, bool damagedToo) { return Chip.Has(nav, Panel, damagedToo); }
 
+        /// <summary>What is a module's own among those made this way: Cruise and Approach.</summary>
+        internal struct Board { internal string Panel, Place, Words, Name, Short, Shops; internal int Price, DmgPrice; }
+
         /// <summary>Makes the module. Null, or why it could not be. Plain code with no Unity in it, so the tests can run it on the game's own data.</summary>
         internal static string Make(out int sold)
+        {
+            return Make(new Board { Panel = Panel, Place = Place, Words = Words, Name = "Van Hummel Navigation Cruise Module", Short = "Cruise", Price = 380, DmgPrice = 80, Shops = "cruise" }, out sold);
+        }
+
+        internal static string Make(Board b, out int sold)
         {
             sold = 0;
             JsonCOOverlay good, bad;
@@ -33,32 +41,33 @@ namespace Torchship.NavMods
             if (!DataHandler.dictCOOverlays.TryGetValue(Stock, out good) || !DataHandler.dictCOOverlays.TryGetValue(Stock + Dmg, out bad)) return "the Course Plot module it is copied from is not in this version of the game";
             if (!DataHandler.dictCOs.ContainsKey(good.strCOBase) || !DataHandler.dictCOs.ContainsKey(bad.strCOBase)) return "the module board is not in this version of the game";
             if (Register == null) return "the traders' register is not as it was in this version of the game";
-            DataHandler.dictGUIPropMaps[Panel] = new Dictionary<string, string> { ["strGUIPrefab"] = Panel, ["strGUIPrefabDmg"] = Panel + Dmg, ["strDefaultPos"] = Place };
-            Copy(good, "", "Van Hummel Navigation Cruise Module", "Cruise", 380);
-            Copy(bad, Dmg, "Van Hummel Navigation Cruise Module (Damaged)", "Cruise (Dmg)", 80);
-            foreach (KeyValuePair<string, string> l in Availability.NamedShops("cruise")) if (Availability.Add(l)) sold++;
+            DataHandler.dictGUIPropMaps[b.Panel] = new Dictionary<string, string> { ["strGUIPrefab"] = b.Panel, ["strGUIPrefabDmg"] = b.Panel + Dmg, ["strDefaultPos"] = b.Place };
+            Copy(b, good, "", b.Name, b.Short, b.Price);
+            Copy(b, bad, Dmg, b.Name + " (Damaged)", b.Short + " (Dmg)", b.DmgPrice);
+            foreach (KeyValuePair<string, string> l in Availability.NamedShops(b.Shops)) if (Availability.Add(l)) sold++;
             // The ship editor's console has one of everything.
-            if (DataHandler.dictLoot.TryGetValue("ItmNavStationModsAll", out every)) every.aCOs = Chip.With(every.aCOs, Item + "=1.0x1");
+            if (DataHandler.dictLoot.TryGetValue("ItmNavStationModsAll", out every)) every.aCOs = Chip.With(every.aCOs, "Itm" + b.Panel + "=1.0x1");
             return null;
         }
 
         /// <summary>The stock module's overlay again as one of ours. The price is on top of the bare board's, as stock's are.</summary>
-        private static void Copy(JsonCOOverlay from, string end, string name, string shortName, int price)
+        private static void Copy(Board b, JsonCOOverlay from, string end, string name, string shortName, int price)
         {
+            string item = "Itm" + b.Panel;
             JsonCOOverlay c = (JsonCOOverlay)Clone.Invoke(from, null);
             foreach (FieldInfo f in typeof(JsonCOOverlay).GetFields(BindingFlags.Instance | BindingFlags.NonPublic))
                 if (f.Name.StartsWith("map", StringComparison.Ordinal)) f.SetValue(c, null);       // what it has already looked up belongs to the stock module
-            c.strName = Item + end;
+            c.strName = item + end;
             c.strNameFriendly = name;
             c.strNameShort = shortName;
-            c.strDesc = Words;
+            c.strDesc = b.Words;
             c.strImg = c.strPortraitImg = Folder + c.strName;
             c.strImgNorm = c.strImg + "n";
-            c.strCondLoot = "CNDOL" + Panel + end;
-            c.mapGUIPropMaps = new[] { "NavMod", Panel };
-            c.mapModeSwitches = new[] { Mobo, Item, Mobo + Dmg, Item + Dmg };
+            c.strCondLoot = "CNDOL" + b.Panel + end;
+            c.mapGUIPropMaps = new[] { "NavMod", b.Panel };
+            c.mapModeSwitches = new[] { Mobo, item, Mobo + Dmg, item + Dmg };
             DataHandler.dictCOOverlays[c.strName] = c;
-            // The bare board carries Polaris's mark. The game has none for Van Hummel.
+            // The bare board carries Polaris's mark. The game has none for Van Hummel or Testudo.
             DataHandler.dictLoot[c.strCondLoot] = new Loot { strName = c.strCondLoot, strType = "condition", aCOs = new[] { "-IsPolaris=1.0x1.0", "StatBasePrice=1.0x" + price }, aLoots = new string[0] };
             DataHandler.dictLoot[c.strName] = new Loot { strName = c.strName, strType = "item", aCOs = new[] { c.strName + "=1.0x1" }, aLoots = new string[0] };
             Register.Invoke(null, new object[] { c.strName, c, null });     // the traders' register, as in Chip.cs

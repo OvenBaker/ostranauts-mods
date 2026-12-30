@@ -199,7 +199,7 @@ namespace Torchship
         /// How the target itself is drawn toward the body, AU/s2. A free one falls as the ship does. One on rails goes round at
         /// its own speed: a station in orbit falls too, while one standing in the air or on the ground hardly does.
         /// </summary>
-        private static Vector2 Feels(BodyOrbit by, ShipSitu it, BodyOrbit body, double x, double y, double vx, double vy)
+        internal static Vector2 Feels(BodyOrbit by, ShipSitu it, BodyOrbit body, double x, double y, double vx, double vy)
         {
             if (body == by) return Vector2.zero;
             if (it != null && !OutsideAir.Held(it)) return CrewSim.system.GetGravAccel(by, it);

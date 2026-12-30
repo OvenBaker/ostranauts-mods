@@ -80,13 +80,13 @@ namespace Torchship
 
         private static readonly Dictionary<string, Texture2D> pictures = new Dictionary<string, Texture2D>();
 
-        internal static Texture2D Picture(string name)
+        internal static Texture2D Picture(string name, bool smaller = false)
         {
             Texture2D t;
             if (pictures.TryGetValue(name, out t) && t != null) return t;
             byte[] data = Equipment.Art(name);
             if (data == null) return null;
-            t = new Texture2D(2, 2, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp, hideFlags = HideFlags.HideAndDontSave, name = name };
+            t = new Texture2D(2, 2, TextureFormat.RGBA32, smaller) { filterMode = smaller ? FilterMode.Trilinear : FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp, hideFlags = HideFlags.HideAndDontSave, name = name };
             if (!t.LoadImage(data, true)) { Destroy(t); return null; }
             return pictures[name] = t;
         }

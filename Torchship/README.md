@@ -241,6 +241,35 @@ The Zhuangzi Navigation Approach View Module is a narrow screen for the nav cons
 - **The line is straight.** It does not bend for gravity, so if you are falling, watch CLIMB.
 - **Sold** at the supply kiosks that sell the stock Course Plot, about one restock in four, and not at the Polaris counter in San Diego, which does not buy it either. $1,187 before the shop's own prices ($249 damaged). The figures are placeholders.
 
+## Approach module
+
+The Testudo Navigation Approach Module flies your ship to a stop near the ship or station under the crosshair. Test build: untested in play.
+
+1. Put the crosshair on the target.
+2. Set **SPEED**, the fastest it will close, and **STOP AT**, how far off it stops. Each has a - and a + key. A press changes the figure by 1 m/s or 0.1 km. Hold the key and it runs, faster the longer you hold it. It runs by the game's clock, so at 16x it runs away from you.
+3. **TIME** and **DELTA-V** show what it will take from where you are. An H after the time means hours and minutes.
+4. Press **ENGAGE**. If its light stays dark, the ship's log and yours say why.
+
+| Lit | What it is doing |
+|---|---|
+| TURN | Swinging the nose to the target. It gathers no speed until that is done, but brakes and stops any sideways drift at once. |
+| CLOSE | Gathering speed, then coasting. |
+| BRAKE | Slowing down. |
+| STOP | The last stretch. It stays lit as long as you lie at the distance you set, whether or not Approach is on. |
+
+- **On arrival it lets go.** To stay there, turn on station keeping. Where something pulls you away from the target, as in a planet's air, letting go would drop you. There it stays on and holds the ship up until you, station keeping or a flight plan take over.
+- **1 km is the least.** Try to go under it and STOP AT flashes ERR.
+- **It does not warn you** if the delta-v is more than you have, and does not look at what is in the way. The course is straight, through a planet if there is one.
+- **Speed and distance can be changed on the way.** Changing the crosshair makes no odds: it goes to the target it was engaged on.
+- **It is gentle:** about 1 g at the most beyond holding the ship up, 1.4 g if it has to brake from more than the speed set.
+- **Thrusters or rotors** as the engine mode on your console says, never the torch. Your throttle does not limit it.
+- **Rotors in a planet's air:** it reckons with the wind on the hull and, under Ad Aspera's `RealLift`, with the lift. It will not engage if your thrust cannot hold you still at the target.
+- **The figures leave out drag,** and a second or two of easing at each change, so expect to be some seconds later. With time sped up it takes a little longer to settle.
+
+**It lets go** if you press ENGAGE again, touch a thrust or turn key, start an autopilot or a flight plan, or dock. Also if the target is gone, the console loses power, or the module is taken out or damaged. It says so in the logs, and sounds the console's alarm if it was not your doing. Cruise and Approach cannot both be on. **Super fast-forward is refused** while it is on; 16x is fine. A saved game carries on.
+
+**Sold** at the supply kiosks that sell the stock Course Plot, about one restock in four, and not at the Polaris counter in San Diego, which does not buy it either. $440 on top of a bare module board ($90 damaged). The figures are placeholders. How it works, and which choices are ours: [docs/APPROACH.md](docs/APPROACH.md).
+
 ## Flight Plan module
 
 It flies a short list of steps by the clock: turn, burn, wait, light the torch. It is a manual autopilot. It does not know where the ship is, where it is going or what is in the way, and it corrects nothing. If your ship has taken on cargo, the burn does less. If you were pointing the wrong way, you still are. It was a mod of its own, Flight Plan, until 0.29.0: modules and plans in your saves carry on. Test build: untested in play.

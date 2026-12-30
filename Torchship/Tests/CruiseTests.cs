@@ -24,7 +24,7 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
-internal static class CruiseTests
+internal static partial class CruiseTests
 {
     private const BindingFlags Any = BindingFlags.Static | BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
     private const double Epoch = 65627498854.0278, Km = 149597872.0, Metre = 1.0 / Cruise.Metres;
@@ -215,6 +215,7 @@ internal static class CruiseTests
         {
             ((List<Cruising>)typeof(Cruise).GetField("All", Any).GetValue(null)).Clear();
             ((List<Flight>)typeof(Flights).GetField("All", Any).GetValue(null)).Clear();
+            Clear();
             extras.Clear(); log.Clear(); crewLog.Clear(); alarm.Clear(); pilots.Clear();
             fitted = true;
             board = Thing(CruiseChip.Item);
@@ -289,6 +290,7 @@ internal static class CruiseTests
         internal void Tick(double dt)
         {
             Cruise.Step(sky, dt);
+            Arrive.Step(dt);
             Skips.Clear();
             Flights.Step(sky, dt);
             Move(dt);
@@ -1739,7 +1741,7 @@ internal static class CruiseTests
         string[] both = { "clocks", "changing", "jets", "wings", "company" };       // Ad Aspera's two readings of the air
         string only = args.Length > 1 ? args[1] : "";
         Lifting(args.Length > 2 && args[2] == "lift");
-        foreach (KeyValuePair<string, Action> t in new Dictionary<string, Action> { { "places", Places }, { "lift", Lifted }, { "keys", Keys }, { "holding", Holding }, { "clocks", Clocks }, { "changing", Changing }, { "trim", Trimming }, { "weak", Weak }, { "jets", Jets }, { "wings", Wings }, { "company", Company }, { "go", LettingGo }, { "saved", Saved } })
+        foreach (KeyValuePair<string, Action> t in new Dictionary<string, Action> { { "places", Places }, { "lift", Lifted }, { "keys", Keys }, { "holding", Holding }, { "clocks", Clocks }, { "changing", Changing }, { "trim", Trimming }, { "weak", Weak }, { "jets", Jets }, { "wings", Wings }, { "company", Company }, { "go", LettingGo }, { "saved", Saved }, { "arrive", Arriving_ }, { "arrivelets", ArriveLets }, { "arriveboard", ArriveBoard } })
             if (only == "" || only == t.Key) { Real(false); t.Value(); if (Array.IndexOf(both, t.Key) >= 0) { Real(true); t.Value(); } }
         Console.WriteLine(bad == 0 ? ran + " checks, all good" : bad + " of " + ran + " FAILED");
         return bad == 0 ? 0 : 1;

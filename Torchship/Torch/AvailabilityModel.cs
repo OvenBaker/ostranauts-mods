@@ -260,6 +260,8 @@ namespace Torchship
             add(Shop.NavModules, "cruise", "ItmNavModCruise=" + Chance(Everyday) + "x1");
             // Zhuangzi's, so not at Polaris's counter.
             add(Shop.NavModules, "approach", "ItmNavModApproachView=" + Chance(Ordinary) + "x1");
+            // Testudo's, so not there either.
+            add(Shop.NavModules, "arrive", "ItmNavModApproach=" + Chance(Ordinary) + "x1");
 
             // The rail reactor's parts, only where the maker's railgun is sold, never at the Sulaiman counter (the author: "Their
             // reactor counter won't be selling a competitors gear"). Each has a line of its own: a whole one is too much for one
