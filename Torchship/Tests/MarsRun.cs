@@ -227,11 +227,25 @@ internal static partial class YardsRun
         Torchship.DeckModel sheet = new Torchship.DeckModel(new System.IO.StreamReader(torch.GetManifestResourceStream("TsMarsDeck.txt")).ReadToEnd());
         List<string> lack = new List<string>();
         Func<string, KeyValuePair<int, byte[]>> art = n => { if (!System.IO.File.Exists(roots0 + "/../images/" + n + ".png")) lack.Add(n); return new KeyValuePair<int, byte[]>(16, Enumerable.Repeat((byte)255, 1024).ToArray()); };
+        JsonItemDef under = DataHandler.dictItemDefs[DataHandler.dictCOs[sheet.Ground].strItemDef];
+        sheet.GroundPicture = under.strImg; sheet.GroundRelief = under.strImgNorm;
+        // Ground whose every pixel says where in its picture it is.
+        int across = sheet.GroundTiles * 16;
+        byte[] marked = new byte[4 * across * across];
+        for (int i = 0; i < across * across; i++) { int gx = i % across, gy = i / across; marked[4 * i] = (byte)gx; marked[4 * i + 1] = (byte)gy; marked[4 * i + 2] = (byte)(gx / 256 * 16 + gy / 256); marked[4 * i + 3] = 255; }
+        Func<string, KeyValuePair<int, byte[]>> plates_ = art;
+        art = n => { KeyValuePair<int, byte[]> got = plates_(n); return n == under.strImg || n == under.strImgNorm ? new KeyValuePair<int, byte[]>(across, marked) : got; };
         int bare = sheet.Rows.Sum(r => r.Count(c => c == Torchship.DeckModel.Bare)) * 256;
         foreach (bool norm in new[] { false, true })
         {
             byte[] whole = sheet.Compose(art, norm);
-            Check("the pad's " + (norm ? "relief" : "picture") + " is made of pictures the game has, and open only where the ground shows", lack.Count == 0 && Enumerable.Range(0, whole.Length / 4).Count(i => whole[4 * i + 3] == 0) == bare, string.Join(", ", lack.Distinct().ToArray()));
+            int wide_ = sheet.Wide * 16, high_ = sheet.High * 16, same = 0;
+            for (int i = 0; i < wide_ * high_; i++)
+            {
+                int x = i % wide_, y = i / wide_, gx = x + across / 2 - wide_ / 2, gy = y + across / 2 - high_ / 2;
+                if (sheet.Rows[y / 16][x / 16] == Torchship.DeckModel.Bare && whole[4 * i] == (byte)gx && whole[4 * i + 1] == (byte)gy && whole[4 * i + 2] == (byte)(gx / 256 * 16 + gy / 256)) same++;
+            }
+            Check("the pad's " + (norm ? "relief" : "picture") + " is made of pictures the game has, clear nowhere, and where it has no plate it is the ground that lies there", lack.Count == 0 && bare > 0 && same == bare && Enumerable.Range(0, whole.Length / 4).All(i => whole[4 * i + 3] == 255), same + " of " + bare + " " + string.Join(", ", lack.Distinct().ToArray()));
         }
 
         // Building out, from the corridor.
@@ -300,6 +314,7 @@ internal static partial class YardsRun
             List<string> theirs = n.Keys.Where(p => never.Any(words(p).Contains) || p.StartsWith("ItmTsRail", StringComparison.Ordinal)).ToList();
             Check(name + " has nothing of Great Gong, Langdon-Phillips, Halcyon-Reyes, Osei-Brandt or Bellandi", theirs.Count == 0, List(theirs));
         }
+        Check("everything on both has a picture of its own, not one of the game's stand-ins", StandIns(lists[0]).Concat(StandIns(lists[1])).Count() == 0, List(StandIns(lists[0]).Concat(StandIns(lists[1])).ToList()));
         Dictionary<string, int> hull = Counts(lists[0]), refit = Counts(lists[1]);
         Check("both of the game's dollies are at the hull counter", hull["ItmDolly01"] == 2 && hull["ItmDolly02"] == 1);
         Check("enough there for the smallest 20x30 hull in plain plate, or in Minsheng's: 51 walls, 185 floors, 67 conduits", hull[PlainWall] >= 51 && hull[PlainFloor] >= 185 && hull[Conduit] >= 67

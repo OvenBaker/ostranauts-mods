@@ -7,21 +7,26 @@ namespace Torchship
     /// is pulled up, up in a quarter of a second, and it can be dragged aside while the ship flies on. One of these is kept for
     /// each ring and both panels show it, so it is the same book at the same page on either.
     ///
-    /// Places are in panel units from the panel's bottom left, y up, and the book is placed by its middle.
+    /// Places are in panel units from the panel's bottom left, y up, and the book is placed by its middle. The game shows nothing past
+    /// the edges of the space it gives a panel, so the panel is drawn a little smaller than that, at the top of it, and the manual lies on
+    /// the ledge left below.
     /// </summary>
     internal sealed class RingBook
     {
         /// <summary>Leaves in the book, Portuguese on the left and the same page in English on the right: the two covers, then fourteen pages.</summary>
         internal const int Leaves = 16;
-        internal const float LeafW = 480f, LeafH = LeafW * 842f / 650f, BarH = LeafW * 60f / 650f, Wide = 2f * LeafW, High = LeafH + BarH;
+        internal const float LeafW = 463f, LeafH = LeafW * 842f / 650f, BarH = LeafW * 60f / 650f, Wide = 2f * LeafW, High = LeafH + BarH;
         /// <summary>The leaf that shows each panel.</summary>
         internal const int CoolingLeaf = 2, RingLeaf = 4;
         internal const float Seconds = 0.25f;
-        private const float RestX = 605.5f, RestY = 308f, Under = 760f, Lean = 6.4f;
+        private const float RestX = 605.5f, RestY = RingFace.H - 2f - High / 2f, Under = 760f, Lean = 6.4f;
+
+        /// <summary>The panel's size in the space the game gives it, and how much of that is left below it, in panel units.</summary>
+        internal const float Board = 0.944f, Ledge = RingFace.H / Board - RingFace.H;
 
         // the strip that shows of it when it is tucked: its top right corner, how far it leans and how much of it there is to press
-        internal const float TuckX = 1185f, TuckW = 430f, TuckH = 120f, TuckLean = 3f;
-        private const float TuckY = -14f, TuckShows = 32f;
+        internal const float TuckX = 1185f, TuckW = 430f, TuckH = 120f, TuckLean = 1f;
+        private const float TuckY = 2f;
 
         internal enum Part { None, Tuck, Back, On, Shut, Page }
 
@@ -29,9 +34,6 @@ namespace Torchship
         internal int Leaf;                                                                // the left-hand one of the two that show: even
         internal float X, Y;                                                              // how far it has been dragged from the middle of the panel
         private int from = -1;                                                            // the panel it was last pulled up on
-
-        /// <summary>The lowest place on the screen, in the panel's units: the tucked book keeps above it.</summary>
-        internal float ScreenFoot = -52f;
 
         internal bool CanBack { get { return Leaf > 0; } }
         internal bool CanOn { get { return Leaf + 2 < Leaves; } }
@@ -52,11 +54,11 @@ namespace Torchship
         }
         internal void Drop() { Raised = false; }
 
-        /// <summary>Moves it with the hand, always leaving enough on the panel to take hold of again.</summary>
+        /// <summary>Moves it with the hand, always leaving enough on the panel to take hold of again, and never its bar above the panel's top.</summary>
         internal void Move(float x, float y)
         {
             X = Math.Max(180f - Wide / 2f - RestX, Math.Min(RingFace.W - 180f + Wide / 2f - RestX, x));
-            Y = Math.Max(60f - High / 2f - RestY, Math.Min(RingFace.H - High / 2f + 30f - RestY, y));
+            Y = Math.Max(60f - High / 2f - RestY, Math.Min(RingFace.H - High / 2f - RestY, y));
         }
 
         /// <summary>Where its middle is and how far it leans, in degrees clockwise, with it this far up: 0 out of sight, 1 up.</summary>
@@ -66,7 +68,7 @@ namespace Torchship
             x = RestX + X; y = RestY + Y - (1f - t) * Under; lean = (1f - t) * Lean;
         }
 
-        internal float TuckTop(float up) { return Math.Max(TuckY, ScreenFoot + TuckShows) - 60f * up; }
+        internal float TuckTop(float up) { return TuckY - 60f * up; }
 
         /// <summary>What is under the hand, with the book up or tucked. at: from the middle of the book when it is up, else from the panel's corner.</summary>
         internal Part At(float x, float y, float up)

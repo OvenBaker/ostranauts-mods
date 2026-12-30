@@ -74,7 +74,7 @@ namespace Torchship
                 Of("ItmWallThin1x1Loose", 40),      // Testudo's outer framework: Langdon-Phillips makes none
                 Of("ItmHullPatch01", 30), Of("ItmSealTemp01Loose", 20),
                 // What a new room needs besides: air, light and a switch.
-                Of("ItmVent01Loose", 20), Of("ItmVent02Loose", 6), Of("ItmVent03Loose", 6), Of("ItmAirPump02OffLoose", 4),
+                Of("ItmVent01Loose", 20), Of("ItmVent02Loose", 6), Of("ItmVent03Loose", 6), Of("ItmAirPump03OffLoose", 4),
                 Of("ItmAlarmO2OffLoose", 4), Of("ItmAlarmCO2OffLoose", 4), Of("ItmAlarmTempOffLoose", 4),
                 Of("ItmLitCeiling1x1WhiteOffLoose", 20), Of("ItmLitWall1x0WhiteOffLoose", 20), Of("ItmSwitch01Loose", 20), Of("ItmElectricalBox01Loose", 10),
             });
@@ -131,7 +131,7 @@ namespace Torchship
                 Of("ItmDoor01ClosedLoose", 6), Of("ItmHatch01Loose", 2), Of("ItmDockSys03ClosedLoose", 1), Of("ItmDockSys02Loose", 1),
                 Of("ItmWallWindow1x1Loose", 10), Of("ItmWallWindow1x1SqLoose", 10), Of("ItmWallThin1x1Loose", 20),
                 Of("ItmHullPatch01", 20), Of("ItmSealTemp01Loose", 10),
-                Of("ItmVent01Loose", 10), Of("ItmVent02Loose", 3), Of("ItmVent03Loose", 3), Of("ItmAirPump02OffLoose", 2),
+                Of("ItmVent01Loose", 10), Of("ItmVent02Loose", 3), Of("ItmVent03Loose", 3), Of("ItmAirPump03OffLoose", 2),
                 Of("ItmAlarmO2OffLoose", 2), Of("ItmAlarmCO2OffLoose", 2), Of("ItmAlarmTempOffLoose", 2),
                 Of("ItmLitCeiling1x1WhiteOffLoose", 10), Of("ItmLitWall1x0WhiteOffLoose", 10), Of("ItmSwitch01Loose", 10), Of("ItmElectricalBox01Loose", 5),
                 Of("ItmDolly01", 2), Of("ItmDolly02", 1),

@@ -105,6 +105,8 @@ namespace Torchship
         protected RingFace Face;
         private RingGraphic graphic;
         private RingManualView manual;
+        /// <summary>What everything is laid on: the panel's own size and shape, at the top of the space the game gives it, with a ledge below for the manual (RingBook).</summary>
+        protected RectTransform Board { get; private set; }
         private float quiet;                                                              // when the next small click may sound
 
         protected override void Awake()
@@ -114,6 +116,7 @@ namespace Torchship
             strCOKey = ""; strFriendlyName = "";
         }
 
+        private static readonly Color Surround = new Color32(21, 24, 28, 255);
         private static string sheet;
         internal static string PartList { get { return sheet ?? (sheet = System.Text.Encoding.UTF8.GetString(Equipment.Art("RingParts.txt") ?? new byte[0])); } }
         internal static bool Ready { get { return PartList.Length > 0 && BnwPanel.Picture("RingParts.png") != null && BnwPanel.Picture("RingCooling.png") != null && BnwPanel.Picture("RingPanel.png") != null; } }
@@ -122,16 +125,23 @@ namespace Torchship
         protected void Build(CondOwner core, RingState state, string back, RingFace face, int leaf)
         {
             for (int i = transform.childCount - 1; i >= 0; i--) { GameObject old = transform.GetChild(i).gameObject; old.SetActive(false); Destroy(old); }
-            RawImage plate = BnwPanel.Layer<RawImage>(transform, "plate");
+            RawImage round = BnwPanel.Layer<RawImage>(transform, "surround");
+            round.color = Surround; round.raycastTarget = true;
+            GameObject on = new GameObject("board", typeof(RectTransform));
+            on.transform.SetParent(transform, false);
+            Board = (RectTransform)on.transform;
+            Board.anchorMin = new Vector2((1f - RingBook.Board) / 2f, 1f - RingBook.Board); Board.anchorMax = new Vector2((1f + RingBook.Board) / 2f, 1f);
+            Board.offsetMin = Board.offsetMax = Vector2.zero;
+            RawImage plate = BnwPanel.Layer<RawImage>(Board, "plate");
             plate.texture = BnwPanel.Picture(back); plate.raycastTarget = true;
             Face = face; Face.S = state; Face.Cue = Did;
             Under();
-            graphic = BnwPanel.Layer<RingGraphic>(transform, "face");
+            graphic = BnwPanel.Layer<RingGraphic>(Board, "face");
             graphic.Sheet = BnwPanel.Picture("RingParts.png"); graphic.raycastTarget = true;
             RingHand hand = graphic.gameObject.AddComponent<RingHand>();
-            hand.Panel = (RectTransform)transform;
+            hand.Panel = Board;
             hand.Down = Face.Down; hand.Drag = Face.Drag; hand.Up = Face.Up; hand.Wheel = Face.Wheel;
-            manual = RingManualView.On((RectTransform)transform, core, leaf, Face.Find("tuck"));
+            manual = RingManualView.On(Board, core, leaf, Face.Find("tuck"));
         }
         /// <summary>Lays what goes over the panel's picture and under its moving parts.</summary>
         protected abstract void Under();
@@ -199,7 +209,7 @@ namespace Torchship
             Init(core, dict, key);
             bActive = true;
         }
-        protected override void Under() { film = BnwPanel.Layer<RingGraphic>(transform, "film"); film.Sheet = BnwPanel.Picture("RingParts.png"); }
+        protected override void Under() { film = BnwPanel.Layer<RingGraphic>(Board, "film"); film.Sheet = BnwPanel.Picture("RingParts.png"); }
         protected override void Move(RingState s, float seconds)
         {
             // the film creeps a quarter of a unit in a second, and in fast time a few units
@@ -226,7 +236,7 @@ namespace Torchship
         protected override void Under() { glow = Glass("glow", RingScope.Soft); trace = Glass("trace", RingScope.Fine); Load(glow, scope.Glow); Load(trace, scope.Trace); }
         private Texture2D Glass(string name, int points)
         {
-            RawImage image = BnwPanel.Layer<RawImage>(transform, name);
+            RawImage image = BnwPanel.Layer<RawImage>(Board, name);
             RectTransform rt = image.rectTransform;
             const float x = ThrustFace.ScopeX, y = ThrustFace.ScopeY, r = ThrustFace.ScopeR;
             rt.anchorMin = new Vector2((x - r) / RingFace.W, (y - r) / RingFace.H); rt.anchorMax = new Vector2((x + r) / RingFace.W, (y + r) / RingFace.H);

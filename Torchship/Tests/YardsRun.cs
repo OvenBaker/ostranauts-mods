@@ -93,7 +93,13 @@ internal static partial class YardsRun
             s.vShipPos = new Vector2(s.aTiles[0].tf.position.x, s.aTiles[0].tf.position.y);
             return false;
         }
-        internal static bool Spawns(string __0, ref Ship __result) { if (!real) return true; __result = stars.GetShipByRegID(__0); return false; }
+        internal static bool Spawns(string __0, Ship.Loaded __1, ref Ship __result)
+        {
+            if (!real) return true;
+            __result = stars.GetShipByRegID(__0);
+            if (__result != null && __result.LoadState >= __1) __result.InitShip(false, __1);        // as the game does each time it asks for a ship, near or not: nothing of its own, but every hook on it runs
+            return false;
+        }
         internal static bool Wires(string strDef) { if (recording) Wired.Add(strDef); return !recording; }
         internal static bool Untrimmed() { return !real; }        // section J trims in earnest; here nothing may, there being no way to take a tile away
         internal static bool Saves(Ship __0) { Stored.Add(__0.strRegID); return false; }
@@ -274,6 +280,17 @@ internal static partial class YardsRun
         return l.aCOs.Concat(l.aLoots).ToDictionary(x => x.Substring(0, x.IndexOf('=')), x => int.Parse(x.Substring(x.LastIndexOf('x') + 1)));
     }
 
+    /// <summary>The goods on a list that the game draws with one of its own stand-in pictures: a part others are made from, never meant to be seen.</summary>
+    private static List<string> StandIns(string list)
+    {
+        return Counts(list).Keys.Where(k =>
+        {
+            JsonCOOverlay over;
+            string img = !DataHandler.dictCOs.ContainsKey(k) && DataHandler.dictCOOverlays.TryGetValue(k, out over) && !string.IsNullOrEmpty(over.strImg) ? over.strImg : Base(k) == null ? "" : DataHandler.dictItemDefs[Base(k).strItemDef].strImg;
+            return img.IndexOf("Debug", StringComparison.OrdinalIgnoreCase) >= 0;
+        }).ToList();
+    }
+
     private static string Id = "SVIR|Huygens", File = "Station_TsHuygens";      // the yard under test: MarsRun.cs changes to the other
     private const string Bay = "ItmTsDeliveryBay", Fuel = "ItmKiosk01", Lift = "ItmKioskTransit03b";
 
@@ -356,6 +373,7 @@ internal static partial class YardsRun
             int pieces = n.Values.Sum();
             Check(name + " holds " + pieces + " pieces of " + n.Count + " kinds, about the 1,150 of stock's Testudo kiosk at the mall or fewer", pieces <= 1200);
         }
+        Check("everything on both has a picture of its own, not one of the game's stand-ins", StandIns(HullList).Concat(StandIns(RefitList)).Count() == 0, List(StandIns(HullList).Concat(StandIns(RefitList)).ToList()));
         Dictionary<string, int> h = Counts(HullList);
         Check("one visit is the largest 20x30 hull in Testudo's plain plate: 120 walls, 333 floors, 123 conduits", h[PlainWall] >= 120 && h[PlainFloor] >= 333 && h[Conduit] >= 123);
         Check("and the smallest one's 51 walls and 185 floors in Langdon-Phillips' own", h[Wall] >= 51 && h.Where(p => p.Key.StartsWith("ItmFloorLDPH", StringComparison.Ordinal)).Sum(p => p.Value) >= 185);

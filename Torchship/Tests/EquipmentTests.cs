@@ -29,6 +29,7 @@ using Ostranauts.Trading;
 //  15 Regions: every kiosk station's region; making twice changes nothing.
 internal static partial class EquipmentTests
 {
+    private static HashSet<string> stockActions;
     private static int passed, failed;
     private static Type equipment, prices;
 
@@ -74,6 +75,7 @@ internal static partial class EquipmentTests
         Read(roots, "condtrigs", DataHandler.dictCTs);
         Read(roots, "loot", DataHandler.dictLoot);
         Read(roots, "interactions", DataHandler.dictInteractions);
+        stockActions = new HashSet<string>(DataHandler.dictInteractions.Keys);
         Read(roots, "conditions", DataHandler.dictConds);
         Read(roots, "gasrespires", DataHandler.dictGasRespires);
         Read(roots, "powerinfos", DataHandler.dictPowerInfo);
@@ -540,6 +542,21 @@ internal static partial class EquipmentTests
         var fittingNames = fkinds.SelectMany(k => forms.Select(f => "ItmTs" + k.Key + f)).Concat(new[] { "ItmTsSwitchConnShut", "ItmTsSwitchConnB", "ItmTsPressureValveOffLoose", "ItmTsPressureValveDmgLoose" })
             .Concat(new[] { "R", "L" }.SelectMany(hd => lpForms.Select(f => "ItmTsLPump" + hd + f))).OrderBy(n => n, StringComparer.Ordinal).ToList();
         HashSet<string> fitSet = new HashSet<string>(fitOurs);
+
+        // A word in square brackets the game does not know is shown to the player as it is written: "[us.his] suit bottle".
+        Func<JsonInteraction, IEnumerable<string>> tags = a => new[] { a.strTitle, a.strDesc, a.strTooltip }.Where(x => x != null).SelectMany(x => System.Text.RegularExpressions.Regex.Matches(x, @"\[[^\]]*\]").Cast<System.Text.RegularExpressions.Match>()).Select(m => m.Value);
+        HashSet<string> spoken = new HashSet<string>(ias.Where(a => stockActions.Contains(a.Key)).SelectMany(a => tags(a.Value)));
+        var oursActs = ias.Where(a => !stockActions.Contains(a.Key)).ToList();
+        string[] unknown = oursActs.SelectMany(a => tags(a.Value).Where(t => !spoken.Contains(t)).Select(t => a.Key + " " + t)).Distinct().ToArray();
+        Check("every bracketed word in the texts of our " + oursActs.Count + " actions is one the game's own actions use", oursActs.Count > 50 && unknown.Length == 0, Join(unknown));
+
+        // The game writes "the " and a thing's short name with a small first letter: "the valadares Ring Reactor". Asked of the game's own code.
+        equipment.GetMethod("Speak", BindingFlags.Static | BindingFlags.NonPublic).Invoke(null, null);
+        string[] shorts = DataHandler.dictCOs.Where(c => c.Key.StartsWith("ItmTs", StringComparison.Ordinal) && !string.IsNullOrEmpty(c.Value.strNameShort)).Select(c => c.Value.strNameShort).Distinct().OrderBy(n => n, StringComparer.Ordinal).ToArray();
+        Console.WriteLine("      in a sentence: " + string.Join("; ", shorts.Select(n => "the " + GrammarUtils.GetLower(n)).ToArray()));
+        string[] halfway = shorts.Where(n => GrammarUtils.GetLower(n) != n && System.Text.RegularExpressions.Regex.IsMatch(GrammarUtils.GetLower(n), @"\b[A-Z][a-z]")).ToArray();
+        Check("each of our " + shorts.Length + " parts' short names reads in a sentence as it is written or small throughout, never half and half", shorts.Length > 30 && halfway.Length == 0, Join(halfway));
+        Check("the ring reactor, its section and the Gong's breech keep or lose their capitals as names do", GrammarUtils.GetLower("Valadares Ring Reactor") == "Valadares Ring Reactor" && GrammarUtils.GetLower("Ring Section") == "ring section" && GrammarUtils.GetLower("Gong Breech") == "Gong Breech");
 
         Console.WriteLine("9. Fittings: the forms");
         Check(fittingNames.Count + " fitting, valve and L-pump forms, and nothing else of ours besides the tanks, hoses, sleeves, coolant, peroxide parts, electrojets, scoop, extractors, rail and ring reactors and the deuterium tank", fitOurs.SequenceEqual(fittingNames), Join(fitOurs.Except(fittingNames).Concat(fittingNames.Except(fitOurs).Select(n => "missing " + n))));
